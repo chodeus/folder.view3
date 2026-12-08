@@ -12,7 +12,7 @@
     {
       "github": "wikimedia/jquery.i18n",
       "branch": "master",
-      "commit": "92e607d26efe1bfc00fc4c0a1191b58ca9f10b91",
+      "commit": "9f48b38bfb832664d99c74e219172777731cbf44",
       "files": {
         "src/jquery.i18n.js": "scripts/include/jquery.i18n.js",
         "src/jquery.i18n.messagestore.js": "scripts/include/jquery.i18n.messagestore.js",
