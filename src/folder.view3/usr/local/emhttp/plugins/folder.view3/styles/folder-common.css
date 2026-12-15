@@ -417,12 +417,12 @@ tr.folder-element {
     transition: background-color 0.15s ease-in-out;
 }
 
-/* Unraid's tablesorter stripes rows by position, hidden ones too: a row whose shown position has the other parity swaps colour */
-#docker_list > tr:nth-child(even):nth-child(odd of :not(.folder-child-hidden)) {
-    background-color: transparent;
+/* Docker rows striped by the rows shown (Unraid's tablesorter counts hidden ones too), in the CSS Tool's row colours as on the VMs page */
+#docker_list > tr:nth-child(odd of :not(.folder-child-hidden)) {
+    background-color: var(--fv3-row-bg);
 }
-#docker_list > tr:nth-child(odd):nth-child(even of :not(.folder-child-hidden)) {
-    background-color: var(--dynamix-tablesorter-tbody-row-alt-bg-color, rgba(128, 128, 128, 0.08));
+#docker_list > tr:nth-child(even of :not(.folder-child-hidden)) {
+    background-color: var(--fv3-row-alt-bg);
 }
 
 #docker_containers tr.folder > td:nth-child(3),

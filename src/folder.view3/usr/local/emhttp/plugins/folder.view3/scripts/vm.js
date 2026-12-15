@@ -155,7 +155,7 @@ const createFolders = async () => {
     folderDebugMode  = false;
 };
 
-// The rows under a list entry, up to the next sortable row: a VM's detail rows, an opened folder's VMs
+// The rows under a list entry, up to the next sortable row: a VM's detail rows, a folder's VMs (hidden or not)
 const fv3RowsUnder = ($tr) => $tr.nextUntil('tr.sortable');
 
 // Render one folder. Returns the number of elements removed before the folder's position.
@@ -316,7 +316,8 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
                 fv3Debug('vm', `${newFolder[container].id}(${offsetIndex}, ${index}) => ${id}`);
             }
             
-            const isHiddenFromPreview = (folder.hidden_preview || []).includes(container);
+            // No row, no preview: the decorations below would land on the previous VM's preview
+            const isHiddenFromPreview = (folder.hidden_preview || []).includes(container) || !$vmTR.length;
             if (!isHiddenFromPreview) {
                 addPreview(id, ct.autostart, $vmTR);
                 $(`tr.folder-id-${id} div.folder-preview span.inner > a`).css("width", folder.settings.preview_text_width || '');

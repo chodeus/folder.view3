@@ -1,7 +1,7 @@
 // node .github/scripts/rows_in_table_test.js — a Docker folder's rows stay in Unraid's list right under it, hidden while it is shut:
 // where they land, opening and shutting, the stripes, a drag, and the preview's status icons (npm ci in this folder first)
 'use strict';
-const { drawDocker, check, done, read } = require('./preview_pages_harness.js');
+const { drawDocker, drawVms, check, done, read } = require('./preview_pages_harness.js');
 
 const folder = (name, containers, settings = {}) => ({ name, containers, regex: '', settings });
 
@@ -21,15 +21,16 @@ const folder = (name, containers, settings = {}) => ({ name, containers, regex: 
     p.g("dropDownButton('f')");
     check('opening the folder shows its containers in place', list() === 'a [f] m1 m2 m3 b [g] x~', list());
 
-    // Unraid's tablesorter rule (alt colour on every even row) under folder-common.css's own rules, as the cascade ranks them
+    // folder-common.css's stripe rules (an id selector, so they outrank Unraid's tablesorter rule): each row shown takes exactly one,
+    // --fv3-row-bg (-) or --fv3-row-alt-bg (#); ? = none or both
     const style = p.w.document.createElement('style');
     style.textContent = read('styles/folder-common.css');
     p.w.document.head.append(style);
     const ours = [...style.sheet.cssRules].filter((r) => (r.selectorText || '').startsWith('#docker_list > tr:nth-child'));
     const stripes = () => $('#docker_list > tr').toArray().filter((tr) => !tr.classList.contains('folder-child-hidden')).map((tr) => {
-        const rule = ours.find((r) => tr.matches(r.selectorText));
-        if (rule) return rule.style.backgroundColor === 'transparent' ? '-' : '#';
-        return [...tr.parentNode.children].indexOf(tr) % 2 ? '#' : '-';
+        const hit = ours.filter((r) => tr.matches(r.selectorText)).map((r) => r.cssText);
+        if (hit.length !== 1) return '?';
+        return hit[0].includes('var(--fv3-row-alt-bg)') ? '#' : hit[0].includes('var(--fv3-row-bg)') ? '-' : '?';
     }).join('');
     check('with the folder open, the rows shown alternate', ours.length === 2 && stripes() === '-#-#-#-', stripes());
     p.g("dropDownButton('f')");
@@ -54,5 +55,16 @@ const folder = (name, containers, settings = {}) => ({ name, containers, regex: 
     await next.draw();
     const order = next.p.$('#docker_list > tr').toArray().map((tr) => (tr.className.match(/folder-id-(\S+)/) || [])[1] || tr.id.replace(/^ct-/, '')).join(' ');
     check('a folder drawn after a shut one lands below that folder\'s rows', order === 'f m1 g x', order);
+    // VMs: Unraid's detail toggle (.show(), an inline display) on a shut folder's VM leaves the detail row hidden until the folder opens
+    const vms = await drawVms({ folders: { lab: { name: 'Lab', icon: '', regex: '', containers: ['vm-a'], settings: {}, hidden_preview: [], actions: [] } },
+        names: ['vm-a', 'vm-b'], prefs: ['folder-lab', 'vm-b'] });
+    const vmStyle = vms.w.document.createElement('style');
+    vmStyle.textContent = read('styles/folder-common.css');
+    vms.w.document.head.append(vmStyle);
+    vms.$('#name-0').show();
+    const shown = () => vms.w.getComputedStyle(vms.$('#name-0')[0]).display;
+    check('VMs: a shut folder\'s VM detail row stays hidden when Unraid shows it', shown() === 'none', shown());
+    vms.g("dropDownButton('lab')");
+    check('VMs: opening the folder shows that detail row', shown() !== 'none', shown());
     done();
 })();

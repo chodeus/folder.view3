@@ -1,7 +1,7 @@
 // node .github/scripts/folder_placement_test.js — where each folder lands in the list Unraid renders: every folder is shown,
 // at its saved place, on the VMs and Docker pages and the Dashboard, also next to another folder or in a list with no entries
 'use strict';
-const { makePage, drawDocker, check, done } = require('./preview_pages_harness.js');
+const { makePage, drawDocker, check, done, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
 
 const F = (name, containers, settings = {}) => ({ name, icon: '', regex: '', containers, settings, hidden_preview: [], actions: [] });
 const xhr = (p) => {
@@ -24,9 +24,10 @@ const vmRow = (name, i) => `<tr parent-id="${i}" class="sortable"><td class="vm-
 const NO_VMS = '<tr><td colspan="8" style="text-align:center;padding-top:12px">No Virtual Machines installed</td></tr>';
 
 // The VMs page after one list load: its rows (`[name:vm,vm]` a folder, `msg` Unraid's message) and whether each detail row
-// was under its VM when the page reported its folders built. `listed`: the VMs Unraid's list holds, when not all of them
-const vmPage = async (vms, folders, prefs, listed = vms) => {
-    const info = Object.fromEntries(vms.map((n, i) => [n, { uuid: `u${i}`, state: 'shutoff', autostart: false }]));
+// was under its VM when the page reported its folders built. `listed`: the VMs Unraid's list holds, when not all of them; `more`: VM name =>
+// more of its libvirt info (state, vnc_port). `previews`: each preview in the folder rows, as name/state/console buttons
+const vmPage = async (vms, folders, prefs, listed = vms, more = {}) => {
+    const info = Object.fromEntries(vms.map((n, i) => [n, { uuid: `u${i}`, state: 'shutoff', autostart: false, ...more[n] }]));
     const p = await makePage({ page: 'vm', api: false, answers: {
         'read.php': () => JSON.stringify(folders), 'read_order.php': () => JSON.stringify(prefs),
         'read_unraid_order.php': () => JSON.stringify(vms), 'read_info.php': () => JSON.stringify(info),
@@ -48,7 +49,9 @@ const vmPage = async (vms, folders, prefs, listed = vms) => {
         if (p.$(tr).hasClass('folder')) return `[${p.$(tr).find('.folder-appname').first().text()}:${p.$(tr).nextUntil('tr.sortable, tr.folder').filter(`.folder-${tr.className.match(/folder-id-(\S+)/)[1]}-element:not([child-id])`).find('td.vm-name span.inner a').toArray().map((a) => a.textContent).join(',')}]`;
         return tr.hasAttribute('parent-id') ? p.$(tr).find('td.vm-name span.inner a').first().text() : 'msg';
     }).join(' ');
-    return { rows, paired, warns, errors: p.errors };
+    const previews = p.$('tr.folder div.folder-preview > div.folder-preview-wrapper > span').toArray()
+        .map((s) => `${p.$(s).find('span.inner a').first().text()}/${s.getAttribute('data-fv3-state')}/${p.$(s).find('.folder-element-console').length}`).join(' ');
+    return { rows, paired, warns, previews, errors: p.errors };
 };
 
 const NO_CONTAINERS = "<tr><td colspan='10' style='text-align:center;padding-top:12px'>No Docker containers installed</td></tr>";
@@ -60,8 +63,11 @@ const NO_CONTAINERS = "<tr><td colspan='10' style='text-align:center;padding-top
         check('VMs, two folders side by side: when the page says its folders are built, each VM\'s detail row is right under it', t.paired === true && t.errors.length === 0, t);
     }
     {
-        const t = await vmPage(['vm-a', 'vm-b', 'vm-c'], { A: F('A', ['vm-a', 'vm-b', 'vm-c']) }, ['folder-A'], ['vm-a', 'vm-c']);
+        // vm-b is running with a console, but Unraid's list has no row for it
+        const t = await vmPage(['vm-a', 'vm-b', 'vm-c'], { A: F('A', ['vm-a', 'vm-b', 'vm-c'], { ...FOLDER_SETTINGS, preview: 1 }) }, ['folder-A'], ['vm-a', 'vm-c'], { 'vm-b': { state: 'running', vnc_port: 5901 } });
         check('VMs, a folder VM Unraid\'s list lacks: the VM after it still lands in the folder', t.rows === '[A:vm-a,vm-c]' && t.paired === true && t.errors.length === 0, t);
+        check('VMs, a folder VM Unraid\'s list lacks: it has no preview, and no other VM\'s preview takes its state or console button',
+            t.previews === 'vm-a/stopped/0 vm-c/stopped/0', t.previews);
     }
     {
         const t = await vmPage(['vm-a', 'vm-b', 'vm-c'], { A: F('A', ['vm-a']), B: F('B', ['vm-b']) }, ['vm-c', 'folder-A', 'folder-B']);

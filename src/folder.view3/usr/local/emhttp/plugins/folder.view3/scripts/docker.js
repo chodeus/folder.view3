@@ -244,7 +244,7 @@ const createFolders = async () => {
     fv3Debug('createFolders', 'Exit');
 };
 
-// Build one folder row + preview, move member containers into it, aggregate state.
+// Build one folder row + preview, place its member containers under it in the list, aggregate state.
 // Returns the count of member containers that sat before the folder's insertion point.
 const createFolder = (folder, id, positionInMainOrder, liveOrderArray, containersInfo, foldersDone) => {
     fv3Debug('createFolder', id, 'Entry', { folder: JSON.parse(JSON.stringify(folder)), id, positionInMainOrder, orderInitialSnapshot: [...liveOrderArray], containersInfoKeys: Object.keys(containersInfo).length, foldersDone: [...foldersDone] });

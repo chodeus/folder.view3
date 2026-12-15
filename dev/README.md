@@ -129,8 +129,8 @@ Override these in your custom CSS by redefining them in `:root`. All are defined
 | `--fv3-appname-max-width` | `120px` | Max width before container names truncate |
 | `--fv3-appname-size` | `inherit` | Container name font size in previews |
 | `--fv3-chevron-size` | `14px` | Chevron button font size |
-| `--fv3-row-bg` | `transparent` | Folder row background |
-| `--fv3-row-alt-bg` | Unraid's `--dynamix-tablesorter-tbody-row-alt-bg-color` | Alternating row background |
+| `--fv3-row-bg` | `transparent` | Background of the odd rows shown in the Docker and VM lists |
+| `--fv3-row-alt-bg` | Unraid's `--dynamix-tablesorter-tbody-row-alt-bg-color` | Background of the even rows shown in the Docker and VM lists |
 
 ### Colors — Dashboard only
 
@@ -328,7 +328,7 @@ The `.solid` / `.apps` suffix provides enough specificity to override Unraid's b
   </td>
   <td class="updatecolumn folder-update">...</td>
   <td>
-    <div class="folder-storage"><!-- expanded container rows --></div>
+    <div class="folder-storage"><!-- always empty: the folder's rows sit in the list right after this row --></div>
     <div class="folder-preview">
       <div class="folder-preview-wrapper">
         <!-- cloned container icon/name -->
@@ -346,10 +346,13 @@ The `.solid` / `.apps` suffix provides enough specificity to override Unraid's b
 </tr>
 ```
 
-### Expanded Container Row
+### Member Row
+
+Each member sits in `#docker_list` / `#kvm_list` right after its folder's row (a VM's detail rows after the VM), with
+`folder-child-hidden` while the folder is shut.
 
 ```html
-<tr class="folder-{ID}-element folder-element">
+<tr class="folder-{ID}-element folder-element folder-child-hidden">
   <td class="ct-name" style="padding-left: 30px;">
     <!-- original container row content -->
   </td>
@@ -536,7 +539,7 @@ The outer `.tooltipster-base` is now `background: transparent;` so the tooltipst
 | Style folder icon | `.folder-img { width: 36px; height: 36px; }` |
 | Style icon hover | `.folder-img:hover { transform: scale(1.2); }` |
 | Change preview icon spacing | `:root { --fv3-folder-icon-spacing: 8px; }` |
-| Style expanded container rows | `.folder-element { background-color: rgba(0,0,0,0.05); }` |
+| Row colours | `:root { --fv3-row-bg: transparent; --fv3-row-alt-bg: rgba(0,0,0,0.05); }` (or the CSS Tool's Row background settings) |
 | Style CPU/Memory text | `.folder-cpu { color: #00BCD4; } .folder-mem { color: #673AB7; }` |
 | Change graph colors | `:root { --folder-view3-graph-cpu: #00BCD4; --folder-view3-graph-mem: #673AB7; }` |
 | Style tooltip background | `.preview-outbox { background-color: #1c1b1b; }` |
