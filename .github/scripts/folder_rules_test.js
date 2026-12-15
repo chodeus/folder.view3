@@ -1,11 +1,11 @@
 // node .github/scripts/folder_rules_test.js — Docker folder rules (tag:, net:, compose:) and plain regexes, through the page's matcher
-// (langs/script.php) and the server's (server/lib.rules.php) on the same raw container entries, then on the Docker page (npm ci here first)
+// (langs/script.php) and the server's (server/lib.rules.php) on the same raw container entries, then on the Docker and VMs pages (npm ci here first)
 'use strict';
 const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
 const { ruleHelpers } = require('./page_source.js');
-const { drawDocker, check, done, plugin } = require('./preview_pages_harness.js');
+const { drawDocker, drawVms, check, done, plugin } = require('./preview_pages_harness.js');
 
 const ctx = {};
 ctx.window = ctx;
@@ -67,5 +67,12 @@ check('the page has every preset the server has', JSON.stringify(Object.keys(ctx
     const drawn = Object.fromEntries(['n', 'c', 't', 'x'].map((id) => [id, page.members(id)]));
     check('the Docker page puts each rule\'s containers in its folder', JSON.stringify(drawn) === JSON.stringify({ n: ['vpn'], c: ['immich_server'], t: ['sonarr'], x: ['tv'] }), drawn);
     check('no page errors', page.p.errors.length === 0, page.p.errors);
+
+    // The real VMs page: a VM folder's field is a regex only, case-sensitive, so tag:arr matches no VM name
+    const vmFolder = (name, regex) => ({ name, icon: '', regex, containers: [], settings: {}, hidden_preview: [], actions: [] });
+    const vms = await drawVms({ folders: { r: vmFolder('Lab', '^lab'), t: vmFolder('Arr', 'tag:arr') }, names: ['lab-1', 'Lab-2', 'sonarr'], prefs: [] });
+    const vmMembers = (id) => vms.$(`#kvm_list tr.folder-${id}-element:not([child-id]) td.vm-name a`).toArray().map((a) => a.textContent);
+    const vmDrawn = { r: vmMembers('r'), t: vmMembers('t') };
+    check('the VMs page: ^lab takes lab-1 and not Lab-2; tag:arr takes no VM', JSON.stringify(vmDrawn) === '{"r":["lab-1"],"t":[]}' && !vms.errors.length, { vmDrawn, errors: vms.errors });
     done();
 })();

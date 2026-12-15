@@ -16,8 +16,8 @@ const vmRow = (n) => `<tr class="updated" data-list="${n}"><td><span class="oute
 // read.php answers of each type are held until answer(type, i, folders | Error)
 // debug: FV3's debug mode on; failingDebugOrder: the type whose debug-mode read_unraid_order.php request fails (the reload's own
 // read of that URL comes first and succeeds); layout: both tiles' Dashboard layout; hideStopped: both "hide stopped" boxes are ticked
-// and the container is stopped, as the VM is. Animation frames run on the harness clock
-const dashboard = async ({ docker = true, vms = true, debug = false, failingDebugOrder = null, layout = 'classic', hideStopped = false } = {}) => {
+// and the container is stopped, as the VM is; raw: Docker's own fields of the container (Labels, Image). Animation frames run on the harness clock
+const dashboard = async ({ docker = true, vms = true, debug = false, failingDebugOrder = null, layout = 'classic', hideStopped = false, raw = {} } = {}) => {
     const info = {};
     const p = await makePage({ page: 'dashboard', api: false, answers: {
         'read_order.php': () => '[]', 'read_unraid_order.php': (url) => JSON.stringify(['web']), 'docker_load.php': () => '',
@@ -34,7 +34,7 @@ const dashboard = async ({ docker = true, vms = true, debug = false, failingDebu
     const built = { docker: [], vm: [] };
     ['docker', 'vm'].forEach((type) => p.w.folderEvents.addEventListener(`${type}-post-folders-creation`, () => built[type].push(p.$(`#${type}_view .fv3-fullwidth-panel`).length)));
     p.w.FV3_DEBUG = debug;
-    info.web = p.ct('aaaaaaaaaaaa', 'web');
+    info.web = { ...p.ct('aaaaaaaaaaaa', 'web'), ...raw };
     if (hideStopped) {
         info.web.info.State.Running = false;
         p.$('body').append('<input id="apps" type="checkbox" checked><input id="vms" type="checkbox" checked>');
@@ -119,6 +119,16 @@ const dashboard = async ({ docker = true, vms = true, debug = false, failingDebu
         check('both tiles, one reload: each tile has its folder with its member', t.docker() === 'apps:web' && t.vms() === 'lab:vm1', { docker: t.docker(), vms: t.vms() });
         check('both tiles, one reload: each tile\'s draw record counts its folder tile', t.log('docker') === 'drawn:1' && t.log('vm') === 'drawn:1', t.log());
         check('both tiles, one reload: no page errors or banners', t.p.errors.length === 0, t.p.errors);
+    }
+    for (const [vmRegex, vmWant] of [['^vm', 'lab:vm1'], ['^VM', 'lab:']]) {
+        // A Docker tile folder takes its container by a Compose rule; a VM tile folder's field is a regex, case-sensitive
+        const t = await dashboard({ raw: { Labels: { 'com.docker.compose.project': 'stack' } } });
+        t.reload();
+        await t.land(0);
+        await t.answer('docker', 0, { apps: { ...DOCKER_FOLDERS.apps, containers: [], regex: 'compose:stack' } });
+        await t.answer('vm', 0, { lab: { ...VM_FOLDERS.lab, containers: [], regex: vmRegex } });
+        check(`folder fields: compose:stack fills the Docker tile folder, ${vmRegex} gives the VM tile folder ${vmWant}`,
+            t.docker() === 'apps:web' && t.vms() === vmWant && t.p.errors.length === 0, { docker: t.docker(), vms: t.vms(), errors: t.p.errors });
     }
     {
         // The Docker data is in, the VM data is not, and list 2 lands in that wait: list 2 must end with both folder tiles
