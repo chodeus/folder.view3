@@ -28,8 +28,8 @@
 
     // fn(string $name, array $facts): bool for a folder's regex field; null for a regex that does not compile (it matches nothing)
     function fv3_folder_matcher(string $field): ?callable {
-        if (preg_match('/^\s*tag:\s*[a-z0-9-]+(\s*,\s*tag:\s*[a-z0-9-]+)*\s*$/i', $field)) {
-            preg_match_all('/tag:\s*([a-z0-9-]+)/i', $field, $m);
+        if (preg_match('/^[ \t]*tag:[ \t]*[a-z0-9-]+([ \t]*,[ \t]*tag:[ \t]*[a-z0-9-]+)*[ \t]*$/iD', $field)) {
+            preg_match_all('/tag:[ \t]*([a-z0-9-]+)/i', $field, $m);
             $presets = fv3_rule_presets();
             $res = [];
             foreach ($m[1] as $tag) {
@@ -43,7 +43,7 @@
                 return false;
             };
         }
-        if (preg_match('/^\s*(net|compose):\s*([^\s,]+)\s*$/i', $field, $m)) {
+        if (preg_match('/^[ \t]*(net|compose):[ \t]*([a-z0-9][a-z0-9_.-]*)[ \t]*$/iD', $field, $m)) {
             $want = strtolower($m[2]);
             if (strtolower($m[1]) === 'net') {
                 return fn(string $name, array $facts): bool => in_array($want, array_map('strtolower', $facts['networks'] ?? []), true);

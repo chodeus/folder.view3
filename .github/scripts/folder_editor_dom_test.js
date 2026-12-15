@@ -19,9 +19,8 @@ const pageHtml = () => {
     return page.slice(start, end).replace(/<\?(php|=)?[\s\S]*?\?>/g, '');
 };
 
-// Only Unraid's side is stubbed: read.php gives `folders`, read_info.php the containers, and `answers` (file name => { status, body })
-// is what a save gets back through jQuery's own $.post; a save not named there is answered {"success":true}. raw = container name => more
-// fields of its entry in Docker's raw list (Labels, networks), as read_info.php passes them on
+// Only Unraid's side is stubbed: read.php gives `folders`, read_info.php the containers (raw: name => more Docker fields, as it passes them),
+// and `answers` (file name => { status, body }) what a save gets back through jQuery's own $.post; any other save gets {"success":true}
 const openEditor = async ({ id, folders, containers, answers = {}, raw = {} }) => {
     const errors = [];
     // jsdom cannot leave the page: each try to (the editor going back to its tab) is counted instead
@@ -133,8 +132,8 @@ const check = (label, ok, detail) => {
     check("the edited regex captures its match", e.row('plex').checked && e.row('plex').disabled, e.row('plex'));
     check('no errors after the edits', e.errors.length === 0, e.errors);
 
-    const r = await openEditor({ id: 'A', folders: { A: folders.A, P: { name: 'Proxy', regex: 'net:proxynet', containers: [] } }, containers: ['immich_server', 'sonarr', 'swag'],
-        raw: { immich_server: { Labels: { 'com.docker.compose.project': 'immich' } }, swag: { HostConfig: { NetworkMode: 'proxynet' } } } });
+    const r = await openEditor({ id: 'A', folders: { A: folders.A, P: { name: 'Proxy', regex: 'net:proxynet', containers: [] } }, containers: ['immich_server', 'sonarr', 'swag', 'tv'],
+        raw: { immich_server: { Labels: { 'com.docker.compose.project': 'immich' } }, swag: { HostConfig: { NetworkMode: 'proxynet' } }, tv: { Image: 'linuxserver/radarr' } } });
     const offered = [...r.picker.options].map((o) => o.value);
     check('the rule picker offers each app preset, then each Compose project on this server', r.loaded && JSON.stringify(offered) ===
         JSON.stringify(['', 'tag:arr', 'tag:media', 'tag:downloaders', 'tag:networking', 'tag:automation', 'tag:database', 'tag:monitoring', 'compose:immich']), offered);
@@ -144,7 +143,8 @@ const check = (label, ok, detail) => {
     const picked = r.pick('compose:immich');
     check('a pick fills the Regex field, and the picker goes back to its prompt', picked === 'compose:immich' && r.picker.value === '', [picked, r.picker.value]);
     check('the picked rule captures its match', r.row('immich_server').checked && r.row('immich_server').disabled && !r.row('sonarr').checked, r.row('immich_server'));
-    check('a tag: rule captures by image', r.pick('tag:arr') === 'tag:arr' && r.row('sonarr').checked && !r.row('immich_server').checked, r.row('sonarr'));
+    check('a tag: rule captures by name (sonarr) and by image (tv, a radarr image)', r.pick('tag:arr') === 'tag:arr' && r.row('sonarr').checked && r.row('tv').checked && !r.row('immich_server').checked,
+        [r.row('sonarr'), r.row('tv')]);
     check('no errors in the rule picker', r.errors.length === 0, r.errors);
 
     const editor = (answers) => openEditor({ id: 'A', folders, containers: ['plex', 'sonarr'], answers });

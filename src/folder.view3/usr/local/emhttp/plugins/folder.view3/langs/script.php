@@ -75,12 +75,12 @@
     };
     // fn(name, facts) for a folder's regex field; throws on a regex that does not compile. A VM folder (docker false) takes a regex only
     window.fv3FolderMatcher = (field, docker = true) => {
-        if (docker && /^\s*tag:\s*[a-z0-9-]+(\s*,\s*tag:\s*[a-z0-9-]+)*\s*$/i.test(field)) {
-            const res = [...field.matchAll(/tag:\s*([a-z0-9-]+)/gi)].map((m) => m[1].toLowerCase())
+        if (docker && /^[ \t]*tag:[ \t]*[a-z0-9-]+([ \t]*,[ \t]*tag:[ \t]*[a-z0-9-]+)*[ \t]*$/i.test(field)) {
+            const res = [...field.matchAll(/tag:[ \t]*([a-z0-9-]+)/gi)].map((m) => m[1].toLowerCase())
                 .filter((t) => Object.prototype.hasOwnProperty.call(fv3RulePresets, t)).map((t) => new RegExp(fv3RulePresets[t], 'i'));
             return (name, facts) => res.some((re) => re.test(name) || re.test(facts?.image || ''));
         }
-        const rule = docker && field.match(/^\s*(net|compose):\s*([^\s,]+)\s*$/i);
+        const rule = docker && field.match(/^[ \t]*(net|compose):[ \t]*([a-z0-9][a-z0-9_.-]*)[ \t]*$/i);
         if (rule) {
             const want = rule[2].toLowerCase();
             return rule[1].toLowerCase() === 'net'

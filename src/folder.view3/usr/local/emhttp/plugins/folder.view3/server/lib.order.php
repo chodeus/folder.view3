@@ -271,9 +271,8 @@
         return array_values(array_unique(array_merge($saved, $ids)));
     }
 
-    // Membership, explicit > label > regex (#46/#55), for syncContainerOrder and read_membership.php alike (#61). $prefs orders regex
-    // and label members as the page lists them (fv3_live_order), and folders as it draws them: of two regex matches, the first drawn wins.
-    // $ctFacts: fv3_rule_facts() by container name, which a folder rule (tag:, net:, compose:) reads; without them a rule matches nothing
+    // Membership, explicit > label > regex/rule (#46/#55), for syncContainerOrder and read_membership.php (#61); $prefs orders it as the page
+    // draws it (fv3_live_order; of two matches the first drawn wins). $ctFacts: fv3_rule_facts() by name; without it only tag: names match
     function fv3_compute_folder_membership(array $folders, array $allContainerNames, array $ctLabels, array $prefs = [], array $ctFacts = []): array {
         $live = fv3_live_order($allContainerNames, $prefs);
         // One malformed entry is dropped or filled in, not allowed to abort every folder's sync

@@ -49,6 +49,15 @@ const cases = [
     ['a regex is still case-sensitive and reads only the name', 'plex', []],
     ['a regex as before', '^(sonarr|tv)$', ['sonarr', 'tv']],
     ['an invalid regex matches nothing', '[', []],
+    // Rule words are split by ASCII spaces and tabs only, on both sides: a field with any other space is a regex
+    ['a no-break space after a rule makes it a regex', 'net:br0\u00a0', []],
+    ['a full-width space after a rule makes it a regex', 'compose:immich\u3000', []],
+    ['a no-break space between tags makes it a regex', 'tag:arr,\u00a0tag:media', []],
+    ['a byte-order mark before a rule makes it a regex', '\ufefftag:arr', []],
+    ['a newline after a rule makes it a regex', 'net:br0\n', []],
+    // A rule's value takes the characters of a Docker name: anything else keeps the field the regex it was
+    ['a regex that starts like a net: rule keeps its meaning', 'net:x|vpn', ['vpn']],
+    ['a regex that starts like a compose: rule keeps its meaning', 'compose:none|^sonarr$', ['sonarr']],
 ];
 const server = php(cases.map(([, field]) => field));
 cases.forEach(([label, field, want], i) => {
