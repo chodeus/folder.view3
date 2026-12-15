@@ -190,9 +190,9 @@ const createFolders = async () => {
         containersInfo: containersInfo
     }}));
 
-    // The page rebuilds this list every ~3s. Replay the cached snapshot if we have one (re-measuring
-    // every refresh makes Volume snap); only measure on the first build. Genuine changes re-measure via
-    // their own triggers (toggle, resize, first expansion).
+    // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs. Replay the cached
+    // snapshot if we have one (re-measuring every refresh makes Volume snap); only measure on the first build. Genuine
+    // changes re-measure via their own triggers (toggle, resize, first expansion).
     try {
         if (fv3RemeasureWidths) {
             fv3RemeasureWidths = false;
