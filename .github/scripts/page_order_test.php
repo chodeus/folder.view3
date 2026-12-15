@@ -12,7 +12,8 @@ class DockerClient {
     function getDockerContainers() {
         // fv3tWriteDuringRead = [file, text]: written while Docker is read, as a save landing mid-request would be
         if (isset($GLOBALS['fv3tWriteDuringRead'])) { file_put_contents(...$GLOBALS['fv3tWriteDuringRead']); unset($GLOBALS['fv3tWriteDuringRead']); }
-        return ($GLOBALS['fv3tDown'] ?? false) ? null : array_map(fn($n) => ['Name' => $n], $this->getDockerJSON(''));
+        // fv3tCreated = container name => the image it was created from, which Unraid's list gives as Image (inspect's Config.Image)
+        return ($GLOBALS['fv3tDown'] ?? false) ? null : array_map(fn($n) => ['Name' => $n] + (isset($GLOBALS['fv3tCreated'][$n]) ? ['Image' => $GLOBALS['fv3tCreated'][$n]] : []), $this->getDockerJSON(''));
     }
     // fv3tLabels = container name => its folder.view3 label; fv3tRaw = container name => more fields of its raw entry (Image, Labels, networks)
     function getDockerJSON($url) {
@@ -165,8 +166,9 @@ $ruled = function () use ($setPrefs, $configDir, $endpoint, $folder): array {
     $setPrefs(null);
     file_put_contents("$configDir/docker.json", json_encode(['n' => $folder('Net', [], 'net:br0'), 'c' => $folder('Stack', [], 'compose:immich'), 't' => $folder('Arr', [], 'tag:arr'), 'r' => $folder('Re', [], '^Plex')]));
     $net = fn(string $n) => ['HostConfig' => ['NetworkMode' => $n], 'NetworkSettings' => ['Networks' => [$n => []]]];
-    $r = $endpoint('read_membership.php', 'GET', ['type' => 'docker'], ['fv3tNames' => ['vpn', 'vlan', 'immich_server', 'tv', 'Plex', 'plex2'], 'fv3tRaw' => [
-        'vpn' => $net('br0'), 'vlan' => $net('br0.10'), 'immich_server' => ['Labels' => ['com.docker.compose.project' => 'immich']], 'tv' => ['Image' => 'lscr.io/linuxserver/radarr:latest']]]);
+    $r = $endpoint('read_membership.php', 'GET', ['type' => 'docker'], ['fv3tNames' => ['vpn', 'vlan', 'immich_server', 'tv', 'Plex', 'plex2', 'movies'], 'fv3tRaw' => [
+        'vpn' => $net('br0'), 'vlan' => $net('br0.10'), 'immich_server' => ['Labels' => ['com.docker.compose.project' => 'immich']], 'tv' => ['Image' => 'lscr.io/linuxserver/radarr:latest'],
+        'movies' => ['Image' => 'sha256:' . str_repeat('b', 64)]], 'fv3tCreated' => ['movies' => 'lscr.io/linuxserver/radarr:latest']]);
     $map = $r['body']['membership'] ?? $r['body'];
     if (is_array($map)) ksort($map);
     return [$r['status'], $map];
@@ -232,7 +234,7 @@ $cases = [
     ['read_membership.php: an explicit entry beats a label (s1), a label places a loose container (mid); with nothing saved the folder first A-Z whose regex matches wins (Dup: r1, y1)',
         $membership(null), [1, '200', ['alpha' => 'Dup', 'mid' => 'Zulu', 'n1' => 'Numbers', 'o1' => 'Old', 'r1' => 'Dup', 'r2' => 'Dup', 's1' => 'Seven', 'y1' => 'Dup', 'y2' => 'Dup', 'z1' => 'Zulu', 'z2' => 'Zulu']]],
     ['read_membership.php: net:br0 takes the container on br0 but not one on br0.10, compose: and tag: read the raw entry, a regex stays case-sensitive',
-        $ruled(), ['200', ['Plex' => 'Re', 'immich_server' => 'Stack', 'tv' => 'Arr', 'vpn' => 'Net']]],
+        $ruled(), ['200', ['Plex' => 'Re', 'immich_server' => 'Stack', 'movies' => 'Arr', 'tv' => 'Arr', 'vpn' => 'Net']]],
     ['with a saved order, the folders it names win first, then the rest (Rex, Yankee before Dup); a file cut off mid-save reads as nothing saved, as on the page',
         [$membership($userprefs($fixture['prefs'])), $membership($userprefs(array_reverse($fixture['containers']))), $membership($cutOff)],
         [...array_fill(0, 2, [1, '200', ['alpha' => 'Dup', 'mid' => 'Zulu', 'n1' => 'Numbers', 'o1' => 'Old', 'r1' => 'Rex', 'r2' => 'Rex', 's1' => 'Seven', 'y1' => 'Yankee', 'y2' => 'Yankee', 'z1' => 'Zulu', 'z2' => 'Zulu']]), $membership(null)]],

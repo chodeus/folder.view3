@@ -63,13 +63,15 @@
     };
     // Folder rules, mirrored from server/lib.rules.php (fv3_rule_facts, fv3_folder_matcher); folder_rules_test.js runs both
     window.fv3RulePresets = <?= json_encode(fv3_rule_presets()) ?>;
-    // What a rule reads of one container, from its entry in Docker's raw container list (read_info.php keeps those fields)
+    // What a rule reads of one container: read_info.php's entry, Docker's list fields plus `info` (inspect); the image is the one it was created
+    // from (info.Config.Image), as Docker's list shows an image ID once that image's tag moves to a newer image
     window.fv3RuleFacts = (ct) => {
         const nets = ct?.NetworkSettings?.Networks;
         const networks = nets && typeof nets === 'object' && !Array.isArray(nets) ? Object.keys(nets) : [];
         const mode = ct?.HostConfig?.NetworkMode;
         if (typeof mode === 'string' && mode !== '') networks.push(mode);
-        const image = ct?.Image;
+        const created = ct?.info?.Config?.Image;
+        const image = typeof created === 'string' && created !== '' ? created : ct?.Image;
         const compose = ct?.Labels?.['com.docker.compose.project'];
         return { image: typeof image === 'string' ? image : '', compose: typeof compose === 'string' ? compose : '', networks: [...new Set(networks)] };
     };

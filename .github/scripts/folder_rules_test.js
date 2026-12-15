@@ -23,6 +23,8 @@ const cts = {
     vlan: { Image: 'nginx', ...net('br0.10') },
     child: { Image: 'qbittorrent', HostConfig: { NetworkMode: 'container:abc123' }, NetworkSettings: { Networks: {} } },
     bare: {},
+    // A radarr container not yet updated after another one was: Docker lists it by image ID, inspect keeps the image it was created from
+    movies: { Image: `sha256:${'b'.repeat(64)}`, info: { Config: { Image: 'lscr.io/linuxserver/radarr:latest' } }, ...net('bridge') },
 };
 const names = Object.keys(cts);
 const js = (field) => {
@@ -35,9 +37,9 @@ const php = (fields) => JSON.parse(execFileSync('php', ['-r', `require $argv[1];
     echo json_encode($out);`, path.join(plugin, 'server/lib.rules.php')], { input: JSON.stringify({ fields, cts }), encoding: 'utf8' }));
 
 const cases = [
-    ['tag:arr matches by name or by image', 'tag:arr', ['sonarr', 'tv']],
+    ['tag:arr matches by name or by the image a container was created from', 'tag:arr', ['sonarr', 'tv', 'movies']],
     ['a tag is case-insensitive, in the field and against names', 'TAG:Media', ['Plex']],
-    ['tags listed with commas match any of them', 'tag:arr, tag:downloaders', ['sonarr', 'tv', 'child']],
+    ['tags listed with commas match any of them', 'tag:arr, tag:downloaders', ['sonarr', 'tv', 'child', 'movies']],
     ['an unknown tag matches nothing', 'tag:nosuch', []],
     ['net: matches a container on that network, also as its second network', 'net:proxynet', ['tv', 'immich_server']],
     ['net:br0 is the whole network name: br0.10 is another network', 'net:br0', ['vpn']],
@@ -74,7 +76,7 @@ check('the page has every preset the server has', JSON.stringify(Object.keys(ctx
         containers: names, prefs: [], raw: cts });
     await page.draw();
     const drawn = Object.fromEntries(['n', 'c', 't', 'x'].map((id) => [id, page.members(id)]));
-    check('the Docker page puts each rule\'s containers in its folder', JSON.stringify(drawn) === JSON.stringify({ n: ['vpn'], c: ['immich_server'], t: ['sonarr'], x: ['tv'] }), drawn);
+    check('the Docker page puts each rule\'s containers in its folder', JSON.stringify(drawn) === JSON.stringify({ n: ['vpn'], c: ['immich_server'], t: ['movies', 'sonarr'], x: ['tv'] }), drawn);
     check('no page errors', page.p.errors.length === 0, page.p.errors);
 
     // The real VMs page: a VM folder's field is a regex only, case-sensitive, so tag:arr matches no VM name

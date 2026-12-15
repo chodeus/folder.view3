@@ -15,13 +15,15 @@
         ];
     }
 
-    // What a rule reads of one container, from its entry in Docker's raw container list (/containers/json)
+    // What a rule reads of one container: its entry in Docker's list plus `info` (inspect), as read_info.php sends it. The image is the one it
+    // was created from (info.Config.Image): Docker's list shows an image ID instead once that image's tag moves to a newer image
     function fv3_rule_facts($rc): array {
         $rc = is_array($rc) ? $rc : [];
         $networks = is_array($rc['NetworkSettings']['Networks'] ?? null) ? array_map('strval', array_keys($rc['NetworkSettings']['Networks'])) : [];
         $mode = $rc['HostConfig']['NetworkMode'] ?? '';
         if (is_string($mode) && $mode !== '') { $networks[] = $mode; }
-        $image = $rc['Image'] ?? '';
+        $image = $rc['info']['Config']['Image'] ?? null;
+        if (!is_string($image) || $image === '') { $image = $rc['Image'] ?? ''; }
         $compose = $rc['Labels']['com.docker.compose.project'] ?? '';
         return ['image' => is_string($image) ? $image : '', 'compose' => is_string($compose) ? $compose : '', 'networks' => array_values(array_unique($networks))];
     }

@@ -41,7 +41,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {} }) =
     }
     w.eval(JQUERY);
     const $ = w.$;
-    const info = Object.fromEntries(containers.map((Name) => [Name, { ...raw[Name], info: { Name, Config: { Image: `img/${Name}`, Labels: {} } } }]));
+    const info = Object.fromEntries(containers.map((Name) => [Name, { ...raw[Name], info: { Name, Config: { Image: raw[Name]?.Image || `img/${Name}`, Labels: {} } } }]));
     $.get = (url) => {
         const d = $.Deferred();
         if (url.includes('/server/read.php')) d.resolve(JSON.stringify(folders));

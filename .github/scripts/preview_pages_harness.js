@@ -273,7 +273,14 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false, raw
         // readUnraidOrder() to the fixture's own list
         'read_unraid_order.php': () => JSON.stringify(listed || saved.concat(missing)),
     } });
-    shown.forEach((n, i) => { info[n] = { ...p.ct(sid(i), n), ...raw[n] }; });
+    shown.forEach((n, i) => {
+        // raw: Docker's list fields, and info.Config.Image (inspect: the image it was created from, else the listed Image)
+        const { info: more, ...fields } = raw[n] || {};
+        const ct = { ...p.ct(sid(i), n), ...fields };
+        const image = more?.Config?.Image || fields.Image;
+        if (image) ct.info.Config = { ...ct.info.Config, Image: image };
+        info[n] = ct;
+    });
     const posts = [];
     // A request whose url holds an entry of `failing` is refused (503, with a reason as sync_order.php gives one). One in
     // `dropped` goes through jQuery's own ajax and gets the empty 200 Unraid before 7.4 answers a stale csrf_token with

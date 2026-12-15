@@ -414,6 +414,8 @@
             fv3_debug_log("fv3_read_container_labels: read unavailable");
             return null;
         }
+        // The image each container was created from, from Unraid's list (inspect, cached by the name read): a rule matches on it
+        $created = array_column(fv3_docker_quiet(fn() => $dockerClient->getDockerContainers()) ?: [], 'Image', 'Name');
         $answered = [];
         foreach ($rawCts as $rc) {
             $rcRaw = is_array($rc) ? ($rc['Names'][0] ?? '') : '';
@@ -424,7 +426,7 @@
             }
             $rcName = ltrim($rcRaw, '/');
             $answered[$rcName] = true;
-            $facts[$rcName] = fv3_rule_facts($rc);
+            $facts[$rcName] = fv3_rule_facts(is_string($created[$rcName] ?? null) ? $rc + ['info' => ['Config' => ['Image' => $created[$rcName]]]] : $rc);
             $rcLabel = $rc['Labels']['folder.view3'] ?? '';
             if (is_string($rcLabel) && $rcLabel !== '') { $ctLabels[$rcName] = $rcLabel; }
         }
