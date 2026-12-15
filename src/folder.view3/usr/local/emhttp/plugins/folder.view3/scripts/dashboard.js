@@ -290,13 +290,11 @@ const createFolderDocker = (folder, id, position, order, containersInfo, folders
     if (!Array.isArray(folder.containers)) { folder.containers = []; }
     if (folder.regex && typeof folder.regex === 'string' && folder.regex.trim() !== "") {
         try {
-            folder.containers = folder.containers.concat(order.filter(el =>
-                containersInfo[el] &&
-                (window.fv3MatchesSmartRule ? window.fv3MatchesSmartRule(folder.regex, el, containersInfo[el]) : (new RegExp(folder.regex, 'i')).test(el)) &&
-                !folder.containers.includes(el) &&
-                !(folder.fv3AssignedElsewhere || []).includes(el)
-            ));
-        } catch (e) { console.error('[FV3] Smart rule error:', folder.regex, e); }
+            // A regex, or a rule (tag:, net:, compose:) that reads the container's facts
+            const matches = fv3FolderMatcher(folder.regex);
+            // Match live container names only — 'order' also holds folder-<id> placeholders (issue #47)
+            folder.containers = folder.containers.concat(order.filter(el => containersInfo[el] && matches(el, fv3RuleFacts(containersInfo[el])) && !folder.containers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el)));
+        } catch (e) { console.error('[FV3] Invalid regex:', folder.regex, e); }
     }
 
     // Skip containers explicitly assigned to any folder — explicit beats label (issue #55)

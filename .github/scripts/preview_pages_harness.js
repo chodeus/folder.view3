@@ -7,14 +7,17 @@ const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
 const { JSDOM, VirtualConsole } = require('jsdom');
+const { rulePresets } = require('./page_source.js');
 
 const plugin = process.env.FV3_PLUGIN || path.join(__dirname, '..', '..', 'src/folder.view3/usr/local/emhttp/plugins/folder.view3');
 const read = (rel) => fs.readFileSync(path.join(plugin, rel), 'utf8');
 const JQUERY = fs.readFileSync(require.resolve('jquery/dist/jquery.js'), 'utf8');
 
 const flush = () => new Promise((r) => setImmediate(r));
-// script.php's inline helpers (fv3JsArg … fv3SwitchLabels) from its source, without the PHP or the i18n pack load
-const scriptHelpers = (source, decimal = '.') => source.match(/^\s*window\.fv3JsArg = [\s\S]*?window\.fv3SwitchLabels = .*$/m)[0].replace(/<\?=[\s\S]*?\?>/g, JSON.stringify(decimal));
+// script.php's inline helpers (fv3JsArg … fv3SwitchLabels) from its source, without the i18n pack load; the rule presets come
+// from lib.rules.php itself, and every other <?= ?> is the decimal mark
+const scriptHelpers = (source, decimal = '.') => source.match(/^\s*window\.fv3JsArg = [\s\S]*?window\.fv3SwitchLabels = .*$/m)[0]
+    .replace('<?= json_encode(fv3_rule_presets()) ?>', () => rulePresets(plugin)).replace(/<\?=[\s\S]*?\?>/g, JSON.stringify(decimal));
 
 // Unraid's side of an XMLHttpRequest, for a test that runs jQuery's own ajax: route(method, url, body) gives
 // { status, body, type, headers } and answers on the page's next timer, or null to never answer
@@ -252,7 +255,8 @@ const dockerRow = (name, sid) => `<tr class="sortable" id="ct-${name}"><td class
     `<td><input type="checkbox" class="autostart" container="${name}"></td><td></td></tr>`;
 
 // The Docker page drawn by the real createFolders() from docker.json's folders, Docker's container names and userprefs.cfg's values
-const drawDocker = async ({ folders, containers, prefs, listed, api = false }) => {
+// raw = container name => more fields of its entry in Docker's raw list (Image, Labels, networks), as read_info.php passes them on
+const drawDocker = async ({ folders, containers, prefs, listed, api = false, raw = {} }) => {
     const sid = (i) => String(i).padStart(12, 'a');
     const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
@@ -269,7 +273,7 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false }) =
         // readUnraidOrder() to the fixture's own list
         'read_unraid_order.php': () => JSON.stringify(listed || saved.concat(missing)),
     } });
-    shown.forEach((n, i) => { info[n] = p.ct(sid(i), n); });
+    shown.forEach((n, i) => { info[n] = { ...p.ct(sid(i), n), ...raw[n] }; });
     const posts = [];
     // A request whose url holds an entry of `failing` is refused (503, with a reason as sync_order.php gives one). One in
     // `dropped` goes through jQuery's own ajax and gets the empty 200 Unraid before 7.4 answers a stale csrf_token with

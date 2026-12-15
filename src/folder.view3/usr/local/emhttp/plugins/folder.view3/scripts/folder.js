@@ -98,14 +98,12 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
     let typeFilter;
     if (type === 'docker') {
         typeFilter = (e) => {
-            const labels = e.info?.Config?.Labels || e.Labels || {};
             return {
                 'Name': e.info.Name,
                 'Icon': e.info.Config?.Labels?.['net.unraid.docker.icon'],
-                'Label': labels['folder.view3'],
+                'Label': e.info.Config?.Labels?.['folder.view3'],
                 'Image': e.info.Config?.Image || '',
-                'ComposeProject': labels['com.docker.compose.project'] || '',
-                'Labels': labels
+                'Facts': fv3RuleFacts(e)
             }
         };
     } else if (type === 'vm') {
@@ -121,22 +119,8 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
     choose = Object.values(fv3SafeParse(await $.get(`/plugins/folder.view3/server/read_info.php?type=${type}`).promise(), {})).map(typeFilter);
     const allNames = choose.map(e => e.Name);
-
-    // Auto-discover Docker Compose stacks on the host and populate quick-select options
-    if (type === 'docker') {
-        const composeProjects = new Set();
-        choose.forEach(c => {
-            if (c.ComposeProject) composeProjects.add(c.ComposeProject);
-        });
-        const $presetSelect = $('#smart_rule_preset_select');
-        if ($presetSelect.length && composeProjects.size > 0) {
-            const $optgroup = $('<optgroup label="Detected Docker Compose Stacks"></optgroup>');
-            composeProjects.forEach(proj => {
-                $optgroup.append(`<option value="compose:${escapeHtml(proj)}">Compose: ${escapeHtml(proj)}</option>`);
-            });
-            $presetSelect.append($optgroup);
-        }
-    }
+    const factsOf = Object.fromEntries(choose.map(e => [e.Name, e.Facts]));
+    if (type === 'docker') fv3FillRulePicker(choose);
 
     if (isEdit) {
         const currFolder = folders[folderId];
@@ -286,7 +270,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         }
     }
     // folders no longer holds the folder being edited
-    regexHeld = fv3RegexHeld(Object.values(folders), allNames);
+    regexHeld = fv3RegexHeld(Object.values(folders), allNames, factsOf, type === 'docker');
 
     choose.sort((a, b) => a.Name.localeCompare(b.Name));
 
@@ -324,16 +308,29 @@ const updateIcon = (e) => {
     e.previousElementSibling.src = e.value;
 };
 
-// Apply a smart rule preset into the regex input and update matching
-window.applySmartPreset = (presetValue) => {
-    if (!presetValue) return;
-    const input = document.querySelector('input[name="regex"]');
-    if (!input) return;
-    input.value = presetValue;
+// The rule picker (Folder.page): each tag: preset, then compose:<project> for each Compose project on this server
+const fv3FillRulePicker = (items) => {
+    const group = (key, fallback) => $('<optgroup>').attr({ label: fv3I18nOr(key, fallback), 'data-i18n': `[label]${key}` });
+    const $tags = group('rule-tag-group', 'App presets');
+    for (const [tag, apps] of Object.entries(fv3RulePresets)) $tags.append($('<option>').val(`tag:${tag}`).text(`tag:${tag} (${apps.split('|').slice(0, 4).join(', ')}, …)`));
+    $('#fv3-rule-picker').append($tags);
+    const projects = [...new Set(items.map(e => e.Facts.compose).filter(Boolean))].sort();
+    if (!projects.length) return;
+    const $compose = group('rule-compose-group', 'Compose projects on this server');
+    for (const p of projects) $compose.append($('<option>').val(`compose:${p}`).text(`compose:${p}`));
+    $('#fv3-rule-picker').append($compose);
+};
+
+// A picked rule replaces the regex field; the picker goes back to its prompt, so it never shows a rule the field no longer holds
+const fv3PickRule = (select) => {
+    if (!select.value) return;
+    const input = $('[name="regex"]')[0];
+    input.value = select.value;
+    select.value = '';
     updateRegex(input);
 };
 
-// Re-partition choose/selectedRegex by matching smart rules or regex against container names/images.
+// Re-partition choose/selectedRegex by matching the regex field (a regex, or on a Docker folder a rule) against the containers.
 const updateRegex = (e) => {
     choose = choose.concat(selectedRegex);
     const fldName = $('[name="name"]')[0].value;
@@ -342,14 +339,10 @@ const updateRegex = (e) => {
     choose = choose.filter(el => el.Label !== fldName || otherExplicitMembers.has(el.Name));
     if (e.value) {
         try {
+            const matches = fv3FolderMatcher(e.value, type === 'docker');
             for (let i = 0; i < choose.length; i++) {
-                const item = choose[i];
-                const matches = window.fv3MatchesSmartRule
-                    ? window.fv3MatchesSmartRule(e.value, item.Name, item)
-                    : (new RegExp(e.value, 'i')).test(item.Name);
-
-                // Containers label-claimed or explicitly assigned elsewhere can't be rule-captured
-                if (matches && !(item.Label && labelFolderNames.has(item.Label)) && !otherExplicitMembers.has(item.Name)) {
+                // Containers label-claimed or explicitly assigned elsewhere can't be regex-captured (matches render, issues #46/#55)
+                if (matches(choose[i].Name, choose[i].Facts) && !(choose[i].Label && labelFolderNames.has(choose[i].Label)) && !otherExplicitMembers.has(choose[i].Name)) {
                     const tmpSel = choose.splice(i, 1)[0];
                     if(!selectedRegex.includes(tmpSel)) {
                         selectedRegex.push(tmpSel);
@@ -357,7 +350,7 @@ const updateRegex = (e) => {
                     i--;
                 }
             }
-        } catch (e) { console.error('[FV3] Invalid smart rule / regex:', e); }
+        } catch (e) { console.error('[FV3] Invalid regex:', e); }
     }
     updateList();
 };
@@ -404,15 +397,16 @@ const updateForm = () => {
     }
 };
 
-// Container name -> the other folders whose specific regex matches it. A catch-all (it matches even a NUL name: ^, .*, ^(?!x)) is left out, so its members stay pickable (issue #46)
-window.fv3RegexHeld = (folders, names) => {
+// Container name -> the other folders whose specific regex or rule matches it (factsOf: fv3RuleFacts by name; rules only when docker).
+// A catch-all (it matches even a NUL name: ^, .*, ^(?!x)) is left out, so its members stay pickable (issue #46)
+window.fv3RegexHeld = (folders, names, factsOf = {}, docker = false) => {
     const held = new Map();
     for (const f of folders) {
         if (typeof f.regex !== 'string' || f.regex.trim() === '') continue;
-        let re;
-        try { re = new RegExp(f.regex); } catch (e) { continue; }
-        if (re.test('\u0000')) continue;
-        for (const n of names.filter(n => re.test(n))) held.set(n, [...(held.get(n) || []), { name: f.name, regex: f.regex }]);
+        let matches;
+        try { matches = fv3FolderMatcher(f.regex, docker); } catch (e) { continue; }
+        if (matches('\u0000', {})) continue;
+        for (const n of names.filter(n => matches(n, factsOf[n]))) held.set(n, [...(held.get(n) || []), { name: f.name, regex: f.regex }]);
     }
     return held;
 };

@@ -20,8 +20,9 @@ const pageHtml = () => {
 };
 
 // Only Unraid's side is stubbed: read.php gives `folders`, read_info.php the containers, and `answers` (file name => { status, body })
-// is what a save gets back through jQuery's own $.post; a save not named there is answered {"success":true}
-const openEditor = async ({ id, folders, containers, answers = {} }) => {
+// is what a save gets back through jQuery's own $.post; a save not named there is answered {"success":true}. raw = container name => more
+// fields of its entry in Docker's raw list (Labels, networks), as read_info.php passes them on
+const openEditor = async ({ id, folders, containers, answers = {}, raw = {} }) => {
     const errors = [];
     // jsdom cannot leave the page: each try to (the editor going back to its tab) is counted instead
     let left = 0;
@@ -41,7 +42,7 @@ const openEditor = async ({ id, folders, containers, answers = {} }) => {
     }
     w.eval(JQUERY);
     const $ = w.$;
-    const info = Object.fromEntries(containers.map((Name) => [Name, { info: { Name, Config: { Image: `img/${Name}`, Labels: {} } } }]));
+    const info = Object.fromEntries(containers.map((Name) => [Name, { ...raw[Name], info: { Name, Config: { Image: `img/${Name}`, Labels: {} } } }]));
     $.get = (url) => {
         const d = $.Deferred();
         if (url.includes('/server/read.php')) d.resolve(JSON.stringify(folders));
@@ -80,6 +81,9 @@ const openEditor = async ({ id, folders, containers, answers = {} }) => {
         tick: (name, on = true) => change(doc.querySelector(`table.sortable input.container-switch[value="${name}"]`), on),
         // Typing in the regex field calls updateRegex, which rebuilds the list
         typeRegex: (value) => { const input = doc.querySelector('input[name="regex"]'); input.value = value; run('updateRegex')(input); },
+        // The rule picker as its onchange runs it (jsdom runs no inline handler); what it offers, and the Regex field after
+        picker: doc.querySelector('#fv3-rule-picker'),
+        pick: (value) => { const s = doc.querySelector('#fv3-rule-picker'); s.value = value; run('fv3PickRule')(s); return doc.querySelector('input[name="regex"]').value; },
         // Submits the form as Save does: the requests it sent, the dialogs it showed, whether it went back to the tab, and
         // whether it had once the dialog left up was closed
         save: async () => {
@@ -128,6 +132,20 @@ const check = (label, ok, detail) => {
     check('a held row never ticked stays hidden after the regex edit', !e.row('immich_postgres').visible);
     check("the edited regex captures its match", e.row('plex').checked && e.row('plex').disabled, e.row('plex'));
     check('no errors after the edits', e.errors.length === 0, e.errors);
+
+    const r = await openEditor({ id: 'A', folders: { A: folders.A, P: { name: 'Proxy', regex: 'net:proxynet', containers: [] } }, containers: ['immich_server', 'sonarr', 'swag'],
+        raw: { immich_server: { Labels: { 'com.docker.compose.project': 'immich' } }, swag: { HostConfig: { NetworkMode: 'proxynet' } } } });
+    const offered = [...r.picker.options].map((o) => o.value);
+    check('the rule picker offers each app preset, then each Compose project on this server', r.loaded && JSON.stringify(offered) ===
+        JSON.stringify(['', 'tag:arr', 'tag:media', 'tag:downloaders', 'tag:networking', 'tag:automation', 'tag:database', 'tag:monitoring', 'compose:immich']), offered);
+    check('the Compose group is named in words', r.picker.querySelectorAll('optgroup')[1]?.label === 'Compose projects on this server');
+    check('the page runs the picker on change', r.picker.getAttribute('onchange') === 'fv3PickRule(this)');
+    check('a container another folder\'s net: rule holds is hidden as held', r.row('swag').held && !r.row('swag').visible, r.row('swag'));
+    const picked = r.pick('compose:immich');
+    check('a pick fills the Regex field, and the picker goes back to its prompt', picked === 'compose:immich' && r.picker.value === '', [picked, r.picker.value]);
+    check('the picked rule captures its match', r.row('immich_server').checked && r.row('immich_server').disabled && !r.row('sonarr').checked, r.row('immich_server'));
+    check('a tag: rule captures by image', r.pick('tag:arr') === 'tag:arr' && r.row('sonarr').checked && !r.row('immich_server').checked, r.row('sonarr'));
+    check('no errors in the rule picker', r.errors.length === 0, r.errors);
 
     const editor = (answers) => openEditor({ id: 'A', folders, containers: ['plex', 'sonarr'], answers });
     const saved = await (await editor({})).save();

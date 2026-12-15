@@ -265,18 +265,15 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     fv3Debug('createFolder', id, 'Initial containers from definition for combinedContainers:', [...originalContainersFromDefinition]);
 
     if (folder.regex && typeof folder.regex === 'string' && folder.regex.trim() !== "") {
-        fv3Debug('createFolder', id, `Smart rule / regex defined: '${folder.regex}'. Filtering orderSnapshotAtFolderStart.`);
+        fv3Debug('createFolder', id, `Regex defined: '${folder.regex}'. Filtering orderSnapshotAtFolderStart.`);
         try {
-            const ruleMatches = orderSnapshotAtFolderStart.filter(el =>
-                containersInfo[el] &&
-                window.fv3MatchesSmartRule(folder.regex, el, containersInfo[el]) &&
-                !combinedContainers.includes(el) &&
-                !(folder.fv3AssignedElsewhere || []).includes(el)
-            );
-            ruleMatches.forEach(match => combinedContainers.push(match));
-            fv3Debug('createFolder', id, 'Smart rule matches added:', ruleMatches, "Combined containers after smart rule:", [...combinedContainers]);
+            // A regex, or a rule (tag:, net:, compose:) that reads the container's facts
+            const matches = fv3FolderMatcher(folder.regex);
+            const regexMatches = orderSnapshotAtFolderStart.filter(el => containersInfo[el] && matches(el, fv3RuleFacts(containersInfo[el])) && !combinedContainers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el));
+            regexMatches.forEach(match => combinedContainers.push(match));
+            fv3Debug('createFolder', id, 'Regex matches added:', regexMatches, "Combined containers after regex:", [...combinedContainers]);
         } catch (e) {
-            fv3DebugWarn('createFolder', id, `Smart rule error for '${folder.regex}':`, e);
+            fv3DebugWarn('createFolder', id, `Invalid regex '${folder.regex}':`, e);
         }
     } else {
         if (folder.regex) fv3Debug('createFolder', id, 'regex present but empty/invalid, skipping');

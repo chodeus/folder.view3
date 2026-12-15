@@ -1,24 +1,16 @@
 // node .github/scripts/regex_held_test.js [plugin-dir] — which containers the folder editor treats as held by another folder's regex, run from the page source
 'use strict';
-const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { lift, ruleHelpers } = require('./page_source.js');
 
 const plugin = process.argv[2] || path.join(__dirname, '..', '..', 'src/folder.view3/usr/local/emhttp/plugins/folder.view3');
-// One top-level `window.<name> = …` statement (one line, or up to the first closing line at its own indent): the rest of folder.js needs a page
-const lift = (rel, name) => {
-    const lines = fs.readFileSync(path.join(plugin, rel), 'utf8').split('\n');
-    const start = lines.findIndex((l) => l.trimStart().startsWith(`window.${name} = `));
-    if (start < 0) throw new Error(`${rel}: window.${name} not found`);
-    if (lines[start].trimEnd().endsWith(';')) return lines[start];
-    const indent = lines[start].match(/^\s*/)[0];
-    const end = lines.findIndex((l, i) => i > start && l === `${indent}};`);
-    return lines.slice(start, end + 1).join('\n');
-};
 const ctx = {};
 ctx.window = ctx;
 vm.createContext(ctx);
-for (const name of ['fv3RegexHeld', 'fv3RegexRowHolders', 'fv3RegexRowVisible']) vm.runInContext(lift('scripts/folder.js', name), ctx);
+// Only these statements run: the rest of folder.js needs a page
+vm.runInContext(ruleHelpers(plugin), ctx);
+for (const name of ['fv3RegexHeld', 'fv3RegexRowHolders', 'fv3RegexRowVisible']) vm.runInContext(lift(plugin, 'scripts/folder.js', name), ctx);
 
 let failed = 0;
 const check = (label, ok, detail) => {
@@ -72,6 +64,14 @@ check('the tick box shows it', visible({ checked: true }) === true);
 check('a row ticked here stays visible with the box off', visible({ checked: false }, true) === true);
 check('a row ticked before a regex edit reset stays visible', visible({ checked: false }, false, true) === true);
 check('with no tick box on the page, nothing stays hidden', visible(null) === true);
+
+// Docker folder rules read each container's facts (fv3RuleFacts of its raw entry), as the Docker page does
+const facts = { vpn: ctx.fv3RuleFacts({ HostConfig: { NetworkMode: 'br0' } }), tv: ctx.fv3RuleFacts({ Image: 'lscr.io/linuxserver/radarr' }), immich_server: ctx.fv3RuleFacts({ Labels: { 'com.docker.compose.project': 'immich' } }) };
+const ruled = (regex, docker = true) => [...ctx.fv3RegexHeld([{ name: 'R', regex }], ['vpn', 'tv', 'immich_server', 'plex'], facts, docker).keys()];
+check('on a Docker folder, net:br0 holds the container on br0', JSON.stringify(ruled('net:br0')) === '["vpn"]', ruled('net:br0'));
+check('tag:arr holds a container by its image', JSON.stringify(ruled('tag:arr')) === '["tv"]', ruled('tag:arr'));
+check('compose:immich holds that project\'s container', JSON.stringify(ruled('compose:immich')) === '["immich_server"]', ruled('compose:immich'));
+check('on a VM folder, net:br0 is a regex on the name, as the VMs page reads it', ruled('net:br0', false).length === 0, ruled('net:br0', false));
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

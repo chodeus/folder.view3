@@ -4,6 +4,7 @@
     if ($loc === '' || !is_file((($_SERVER['DOCUMENT_ROOT'] ?? '') ?: '/usr/local/emhttp') . "/plugins/folder.view3/langs/$loc.json")) { $loc = 'en'; }
     // Display Settings' number format (decimal mark first), as Unraid's Docker page reads it
     $fv3Number = is_array($display ?? null) && !empty($display['number']) ? (string)$display['number'] : '.,';
+    require_once(dirname(__DIR__) . '/server/lib.rules.php');
 ?>
 <script src="/plugins/folder.view3/scripts/include/CLDRPluralRuleParser.js"></script>
 <script src="/plugins/folder.view3/scripts/include/jquery.i18n.js"></script>
@@ -59,6 +60,35 @@
         if (resp.headers.get('X-FV3-Answer') || !fv3NotPluginAnswer(resp.status, null, await resp.clone().text())) return resp;
         if (window.fv3RecordFailure) fv3RecordFailure('POST', resp.url, resp.status, 'not answered by the plugin', '');
         return new Response(JSON.stringify(fv3DroppedAnswer()), { status: 403 });
+    };
+    // Folder rules, mirrored from server/lib.rules.php (fv3_rule_facts, fv3_folder_matcher); folder_rules_test.js runs both
+    window.fv3RulePresets = <?= json_encode(fv3_rule_presets()) ?>;
+    // What a rule reads of one container, from its entry in Docker's raw container list (read_info.php keeps those fields)
+    window.fv3RuleFacts = (ct) => {
+        const nets = ct?.NetworkSettings?.Networks;
+        const networks = nets && typeof nets === 'object' && !Array.isArray(nets) ? Object.keys(nets) : [];
+        const mode = ct?.HostConfig?.NetworkMode;
+        if (typeof mode === 'string' && mode !== '') networks.push(mode);
+        const image = ct?.Image;
+        const compose = ct?.Labels?.['com.docker.compose.project'];
+        return { image: typeof image === 'string' ? image : '', compose: typeof compose === 'string' ? compose : '', networks: [...new Set(networks)] };
+    };
+    // fn(name, facts) for a folder's regex field; throws on a regex that does not compile. A VM folder (docker false) takes a regex only
+    window.fv3FolderMatcher = (field, docker = true) => {
+        if (docker && /^\s*tag:\s*[a-z0-9-]+(\s*,\s*tag:\s*[a-z0-9-]+)*\s*$/i.test(field)) {
+            const res = [...field.matchAll(/tag:\s*([a-z0-9-]+)/gi)].map((m) => m[1].toLowerCase())
+                .filter((t) => Object.prototype.hasOwnProperty.call(fv3RulePresets, t)).map((t) => new RegExp(fv3RulePresets[t], 'i'));
+            return (name, facts) => res.some((re) => re.test(name) || re.test(facts?.image || ''));
+        }
+        const rule = docker && field.match(/^\s*(net|compose):\s*([^\s,]+)\s*$/i);
+        if (rule) {
+            const want = rule[2].toLowerCase();
+            return rule[1].toLowerCase() === 'net'
+                ? (name, facts) => (facts?.networks || []).some((n) => n.toLowerCase() === want)
+                : (name, facts) => (facts?.compose || '').toLowerCase() === want;
+        }
+        const re = new RegExp(field);
+        return (name) => re.test(name);
     };
     // switchButton labels in the pack's words, upper-cased like the English OFF/ON
     window.fv3SwitchLabels = () => ({ off_label: fv3I18nOr('off', 'Off').toUpperCase(), on_label: fv3I18nOr('on', 'On').toUpperCase() });

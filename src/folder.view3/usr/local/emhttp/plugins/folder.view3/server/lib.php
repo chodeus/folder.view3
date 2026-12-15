@@ -405,9 +405,10 @@
     // `folder.view3: <name>` label claims keyed by container name — getDockerContainers()
     // carries no Labels, so read the same raw endpoint readInfo() uses. Returns null on a
     // failed/partial/unnamed read so callers fail closed rather than treat label-assigned
-    // containers as unassigned (#214 class).
-    function fv3_read_container_labels(DockerClient $dockerClient, array $allContainerNames): ?array {
+    // containers as unassigned (#214 class). $facts gets each container's folder-rule facts from the same read.
+    function fv3_read_container_labels(DockerClient $dockerClient, array $allContainerNames, ?array &$facts = null): ?array {
         $ctLabels = [];
+        $facts = [];
         $rawCts = fv3_docker_quiet(fn() => $dockerClient->getDockerJSON("/containers/json?all=1"));
         if (!is_array($rawCts)) {
             fv3_debug_log("fv3_read_container_labels: read unavailable");
@@ -423,6 +424,7 @@
             }
             $rcName = ltrim($rcRaw, '/');
             $answered[$rcName] = true;
+            $facts[$rcName] = fv3_rule_facts($rc);
             $rcLabel = $rc['Labels']['folder.view3'] ?? '';
             if (is_string($rcLabel) && $rcLabel !== '') { $ctLabels[$rcName] = $rcLabel; }
         }
@@ -627,6 +629,8 @@
     require_once(__DIR__ . '/lib.folders.php');
     // Docker and VM order: userprefs.cfg, the autostart file, folder membership and the page order
     require_once(__DIR__ . '/lib.order.php');
+    // Folder rules (tag:, net:, compose:) and the regex match that membership runs
+    require_once(__DIR__ . '/lib.rules.php');
 
     function exportAll() : array {
         global $configDir;
