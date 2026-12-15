@@ -98,11 +98,14 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
     let typeFilter;
     if (type === 'docker') {
         typeFilter = (e) => {
+            const labels = e.info?.Config?.Labels || e.Labels || {};
             return {
                 'Name': e.info.Name,
                 'Icon': e.info.Config?.Labels?.['net.unraid.docker.icon'],
-                'Label': e.info.Config?.Labels?.['folder.view3'],
-                'Image': e.info.Config?.Image || ''
+                'Label': labels['folder.view3'],
+                'Image': e.info.Config?.Image || '',
+                'ComposeProject': labels['com.docker.compose.project'] || '',
+                'Labels': labels
             }
         };
     } else if (type === 'vm') {
@@ -118,6 +121,22 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
     choose = Object.values(fv3SafeParse(await $.get(`/plugins/folder.view3/server/read_info.php?type=${type}`).promise(), {})).map(typeFilter);
     const allNames = choose.map(e => e.Name);
+
+    // Auto-discover Docker Compose stacks on the host and populate quick-select options
+    if (type === 'docker') {
+        const composeProjects = new Set();
+        choose.forEach(c => {
+            if (c.ComposeProject) composeProjects.add(c.ComposeProject);
+        });
+        const $presetSelect = $('#smart_rule_preset_select');
+        if ($presetSelect.length && composeProjects.size > 0) {
+            const $optgroup = $('<optgroup label="Detected Docker Compose Stacks"></optgroup>');
+            composeProjects.forEach(proj => {
+                $optgroup.append(`<option value="compose:${escapeHtml(proj)}">Compose: ${escapeHtml(proj)}</option>`);
+            });
+            $presetSelect.append($optgroup);
+        }
+    }
 
     if (isEdit) {
         const currFolder = folders[folderId];
@@ -305,7 +324,16 @@ const updateIcon = (e) => {
     e.previousElementSibling.src = e.value;
 };
 
-// Re-partition choose/selectedRegex by matching the regex field against container names.
+// Apply a smart rule preset into the regex input and update matching
+window.applySmartPreset = (presetValue) => {
+    if (!presetValue) return;
+    const input = document.querySelector('input[name="regex"]');
+    if (!input) return;
+    input.value = presetValue;
+    updateRegex(input);
+};
+
+// Re-partition choose/selectedRegex by matching smart rules or regex against container names/images.
 const updateRegex = (e) => {
     choose = choose.concat(selectedRegex);
     const fldName = $('[name="name"]')[0].value;
@@ -314,10 +342,14 @@ const updateRegex = (e) => {
     choose = choose.filter(el => el.Label !== fldName || otherExplicitMembers.has(el.Name));
     if (e.value) {
         try {
-            const regex = new RegExp(e.value);
             for (let i = 0; i < choose.length; i++) {
-                // Containers label-claimed or explicitly assigned elsewhere can't be regex-captured (matches render, issues #46/#55)
-                if (regex.test(choose[i].Name) && !(choose[i].Label && labelFolderNames.has(choose[i].Label)) && !otherExplicitMembers.has(choose[i].Name)) {
+                const item = choose[i];
+                const matches = window.fv3MatchesSmartRule
+                    ? window.fv3MatchesSmartRule(e.value, item.Name, item)
+                    : (new RegExp(e.value, 'i')).test(item.Name);
+
+                // Containers label-claimed or explicitly assigned elsewhere can't be rule-captured
+                if (matches && !(item.Label && labelFolderNames.has(item.Label)) && !otherExplicitMembers.has(item.Name)) {
                     const tmpSel = choose.splice(i, 1)[0];
                     if(!selectedRegex.includes(tmpSel)) {
                         selectedRegex.push(tmpSel);
@@ -325,7 +357,7 @@ const updateRegex = (e) => {
                     i--;
                 }
             }
-        } catch (e) { console.error('[FV3] Invalid regex:', e); }
+        } catch (e) { console.error('[FV3] Invalid smart rule / regex:', e); }
     }
     updateList();
 };

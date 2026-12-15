@@ -110,19 +110,29 @@ Markdown="false"
 
             <div class="basic">
                 <dl>
-                    <dt data-i18n="regex">Regex:</dt>
+                    <dt data-i18n="regex">Smart Rule / Regex:</dt>
                     <dd>
                         <img class="img" style="visibility: hidden;">
-                        <input type="text" name="regex" oninput="updateRegex(this)" value="" placeholder="e.g. plex.* or ^my-stack-" data-i18n="[placeholder]regex-placeholder">
+                        <input type="text" name="regex" oninput="updateRegex(this)" value="" placeholder="e.g. tag:arr, tag:media, net:proxynet, or plex.*" data-i18n="[placeholder]regex-placeholder">
+                        <select id="smart_rule_preset_select" style="margin-top: 6px; width: 100%; max-width: 300px;" onchange="applySmartPreset(this.value)">
+                            <option value="">-- Quick Smart Presets (Optional) --</option>
+                            <option value="tag:arr">Media Managers (*arr apps: Sonarr, Radarr, Prowlarr...)</option>
+                            <option value="tag:media">Media Streaming (Plex, Jellyfin, Emby, Audiobookshelf...)</option>
+                            <option value="tag:downloaders">Download Clients (qBittorrent, Transmission, SABnzbd...)</option>
+                            <option value="tag:networking">Network &amp; VPN (Tailscale, Wireguard, Cloudflared, AdGuard...)</option>
+                            <option value="tag:automation">Smart Home &amp; IoT (Home Assistant, Zigbee2MQTT, Node-RED...)</option>
+                            <option value="tag:database">Databases &amp; Cache (PostgreSQL, MariaDB, Redis, MongoDB...)</option>
+                            <option value="tag:monitoring">Monitoring &amp; Dashboards (Grafana, Uptime Kuma, Netdata...)</option>
+                        </select>
                     </dd>
                 </dl>
                 <blockquote class="inline_help">
                     <p data-i18n="[html]regex-tooltip">
-                        Auto-include containers/VMs whose names match a regular expression pattern. For example, <b>plex</b> matches any container with 'plex' in the name. Use <b>^my-stack-</b> to match containers from a Docker Compose stack named 'my-stack'. A folder whose pattern is <b>^</b> matches every name, so it acts as a catch-all for containers not placed in or matched by another folder — put it last.
-                        <br>
-                        <a href="https://regex101.com/">Site for testing your regex</a>.
-                        <br>
-                        When you edit the regex anything selected manually will be deselected.
+                        Auto-include containers/VMs using smart tag presets, network subnets, or regular expressions:
+                        <br>• <b>Smart Presets:</b> <code>tag:arr</code>, <code>tag:media</code>, <code>tag:downloaders</code>, <code>tag:networking</code>, <code>tag:automation</code>, <code>tag:database</code>, <code>tag:monitoring</code>. Matches both container names and image repositories (e.g. <code>linuxserver/sonarr</code>).
+                        <br>• <b>Network Rules:</b> <code>net:proxynet</code> or <code>net:br0</code> auto-groups any container on that Docker network/subnet.
+                        <br>• <b>Docker Compose:</b> <code>compose:&lt;stack_name&gt;</code> groups all containers belonging to a Compose project.
+                        <br>• <b>Regex:</b> Standard case-insensitive regular expressions (e.g. <code>plex.*</code> or <code>^prod-</code>).
                     </p>
                 </blockquote>
             </div>
