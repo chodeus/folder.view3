@@ -89,12 +89,16 @@ const createFolders = async () => {
         folderobserver = undefined;
     }
 
-    folderobserver = new MutationObserver((mutationList, observer) => {
-        fv3Debug('folderobserver', 'Mutation observed', mutationList);
+    folderobserver = new MutationObserver((mutationList) => {
         for (const mutation of mutationList) {
-            if(/^load-/.test(mutation.target.id)) {
-                fv3Debug('folderobserver', 'Target ID matches /^load-/', mutation.target.id, mutation.target.className);
-                $('i#folder-' + mutation.target.id).attr('class', mutation.target.className)
+            if (mutation.type === 'attributes' && mutation.target) {
+                const targetId = mutation.target.id;
+                if (targetId && /^load-/.test(targetId)) {
+                    const previewIcon = document.getElementById('folder-' + targetId);
+                    if (previewIcon && previewIcon.className !== mutation.target.className) {
+                        previewIcon.className = mutation.target.className;
+                    }
+                }
             }
         }
     });
@@ -177,11 +181,25 @@ const createFolders = async () => {
         if ((globalFolders[id] && globalFolders[id].status.expanded) || value.settings.expand_tab) {
             fv3Debug('createFolders', `Expanding folder ${id} by default.`);
             value.status.expanded = true;
-            dropDownButton(id);
+            const element = $(`.dropDown-${id}`);
+            if (element.attr('active') !== "true") {
+                dropDownButton(id);
+            }
         }
     }
 
     try { $('#docker_list').sortable('refresh'); } catch(e) {}
+
+    // FolderView Pro: Attach single high-performance observer to #docker_list
+    const dockerListEl = document.getElementById('docker_list');
+    if (dockerListEl && folderobserver) {
+        folderobserver.observe(dockerListEl, {
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class']
+        });
+        fv3Debug('createFolders', 'Attached folderobserver to #docker_list root.');
+    }
 
     fv3Debug('createFolders', 'Dispatching docker-post-folders-creation event.');
     folderEvents.dispatchEvent(new CustomEvent('docker-post-folders-creation', {detail: {
@@ -286,7 +304,8 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     fv3Debug('createFolder', id, 'combinedContainers', [...combinedContainers]);
 
     const colspan = document.querySelector("#docker_containers > thead > tr").childElementCount - 5;
-    const fld = `<tr class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder"><td class="ct-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick="addDockerFolderContext(${fv3JsArg(id)})" class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><span class="appname" style="display: none;"><a>folder-${escapeHtml(id)}</a></span><a class="exec folder-appname" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick="dropDownButton(${fv3JsArg(id)})" ><i class="fa fa-chevron-down" aria-hidden="true"></i></button></div></td><td class="updatecolumn folder-update"><span class="green-text folder-update-text"><i class="fa fa-check fa-fw"></i> ${$.i18n('up-to-date')}</span><div class="advanced" style="display: ${advanced ? 'block' : 'none'};"><a class="exec" onclick="forceUpdateFolder(${fv3JsArg(id)});"><span style="white-space:nowrap;"><i class="fa fa-cloud-download fa-fw"></i> ${$.i18n('force-update')}</span></a></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="advanced folder-advanced" ${advanced ? 'style="display: table-cell;"' : ''}><span class="cpu-folder-${escapeHtml(id)} folder-cpu">0%</span><div class="usage-disk mm folder-load"><span id="cpu-folder-${escapeHtml(id)}" class="folder-cpu-bar" style="width:0%"></span><span></span></div><br><span class="mem-folder-${escapeHtml(id)} folder-mem">0 / 0</span></td><td class="folder-autostart"><input type="checkbox" id="folder-${escapeHtml(id)}-auto" class="autostart" style="display:none"><div style="clear:left"></div></td><td></td></tr>`;
+    const isExpanded = !!((globalFolders[id] && globalFolders[id].status?.expanded) || folder.settings?.expand_tab);
+    const fld = `<tr class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder" data-folder-state="${isExpanded ? 'expanded' : 'collapsed'}"><td class="ct-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick="addDockerFolderContext(${fv3JsArg(id)})" class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><span class="appname" style="display: none;"><a>folder-${escapeHtml(id)}</a></span><a class="exec folder-appname" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick="dropDownButton(${fv3JsArg(id)})" active="${isExpanded ? 'true' : 'false'}"><i class="fa fa-chevron-${isExpanded ? 'up' : 'down'}" aria-hidden="true"></i></button></div></td><td class="updatecolumn folder-update"><span class="green-text folder-update-text"><i class="fa fa-check fa-fw"></i> ${$.i18n('up-to-date')}</span><div class="advanced" style="display: ${advanced ? 'block' : 'none'};"><a class="exec" onclick="forceUpdateFolder(${fv3JsArg(id)});"><span style="white-space:nowrap;"><i class="fa fa-cloud-download fa-fw"></i> ${$.i18n('force-update')}</span></a></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="advanced folder-advanced" ${advanced ? 'style="display: table-cell;"' : ''}><span class="cpu-folder-${escapeHtml(id)} folder-cpu">0%</span><div class="usage-disk mm folder-load"><span id="cpu-folder-${escapeHtml(id)}" class="folder-cpu-bar" style="width:0%"></span><span></span></div><br><span class="mem-folder-${escapeHtml(id)} folder-mem">0 / 0</span></td><td class="folder-autostart"><input type="checkbox" id="folder-${escapeHtml(id)}-auto" class="autostart" style="display:none"><div style="clear:left"></div></td><td></td></tr>`;
     fv3Debug('createFolder', id, `colspan=${colspan}. Generated folder HTML (fld).`);
 
     fv3Debug('createFolder', id, `Inserting folder HTML at position ${positionInMainOrder}.`);
@@ -321,9 +340,10 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     fv3Debug('createFolder', id, `Selecting addPreview function based on folder.settings.preview = ${folder.settings.preview}. Context setting: ${folder.settings.context}`);
     switch (folder.settings.preview) {
         case 1:
-            addPreview = (folderTrId, ctid, autostart, webui) => {
+            addPreview = (folderTrId, ctid, autostart, webui, $srcTR) => {
                 fv3Debug('addPreview', `case 1: ctid=${ctid}, autostart=${autostart}`);
-                let clone = $(`tr.folder-id-${folderTrId} div.folder-storage > tr > td.ct-name > span.outer:last`).clone();
+                const $sourceOuter = ($srcTR && $srcTR.length) ? $srcTR.find('td.ct-name > span.outer') : $(`tr.folder-id-${folderTrId} div.folder-storage > tr > td.ct-name > span.outer:last`);
+                let clone = $sourceOuter.clone();
                 clone.find(`span.state`)[0].innerHTML = clone.find(`span.state`)[0].innerHTML.split("<br>")[0];
                 $(`tr.folder-id-${folderTrId} div.folder-preview`).append(clone.addClass(`${autostart ? 'autostart' : ''}`));
                 let tmpId = $(`tr.folder-id-${folderTrId} div.folder-preview > span.outer:last`).find('i[id^="load-"]');
@@ -337,9 +357,10 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
                 }
             }; break;
         case 2:
-            addPreview = (folderTrId, ctid, autostart, webui) => {
+            addPreview = (folderTrId, ctid, autostart, webui, $srcTR) => {
                 fv3Debug('addPreview', `case 2: ctid=${ctid}, autostart=${autostart}`);
-                $(`tr.folder-id-${folderTrId} div.folder-preview`).append($(`tr.folder-id-${folderTrId} div.folder-storage > tr > td.ct-name > span.outer > span.hand:last`).clone().addClass(`${autostart ? 'autostart' : ''}`));
+                const $sourceHand = ($srcTR && $srcTR.length) ? $srcTR.find('td.ct-name > span.outer > span.hand') : $(`tr.folder-id-${folderTrId} div.folder-storage > tr > td.ct-name > span.outer > span.hand:last`);
+                $(`tr.folder-id-${folderTrId} div.folder-preview`).append($sourceHand.clone().addClass(`${autostart ? 'autostart' : ''}`));
                 if(folder.settings.context === 2 || folder.settings.context === 0 || webui) {
                     let tmpId = $(`tr.folder-id-${folderTrId} div.folder-preview > span.hand:last`);
                     tmpId.attr("id", "folder-preview-" + ctid);
@@ -349,9 +370,10 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
                 }
             }; break;
         case 3:
-            addPreview = (folderTrId, ctid, autostart, webui) => {
+            addPreview = (folderTrId, ctid, autostart, webui, $srcTR) => {
                 fv3Debug('addPreview', `case 3: ctid=${ctid}, autostart=${autostart}`);
-                let clone = $(`tr.folder-id-${folderTrId} div.folder-storage > tr > td.ct-name > span.outer > span.inner:last`).clone();
+                const $sourceInner = ($srcTR && $srcTR.length) ? $srcTR.find('td.ct-name > span.outer > span.inner') : $(`tr.folder-id-${folderTrId} div.folder-storage > tr > td.ct-name > span.outer > span.inner:last`);
+                let clone = $sourceInner.clone();
                 clone.find(`span.state`)[0].innerHTML = clone.find(`span.state`)[0].innerHTML.split("<br>")[0];
                 $(`tr.folder-id-${folderTrId} div.folder-preview`).append(clone.addClass(`${autostart ? 'autostart' : ''}`));
                 let tmpId = $(`tr.folder-id-${folderTrId} div.folder-preview > span.inner:last`).find('i[id^="load-"]');
@@ -365,7 +387,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
                 }
             }; break;
         case 4:
-            addPreview = (folderTrId, ctid, autostart, webui) => {
+            addPreview = (folderTrId, ctid, autostart, webui, $srcTR) => {
                 fv3Debug('addPreview', `case 4: ctid=${ctid}, autostart=${autostart}`);
                 let lstSpan = $(`tr.folder-id-${folderTrId} div.folder-preview > span.outer:last`);
                 if(!lstSpan[0] || lstSpan.children().length >= 2) {
@@ -373,7 +395,8 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
                     lstSpan = $(`tr.folder-id-${folderTrId} div.folder-preview > span.outer:last`);
                 }
                 lstSpan.append($('<span class="inner"></span>'));
-                lstSpan.children('span.inner:last').append($(`tr.folder-id-${folderTrId} div.folder-storage > tr > td.ct-name > span.outer > span.inner > span.appname:last`).clone().addClass(`${autostart ? 'autostart' : ''}`));
+                const $sourceApp = ($srcTR && $srcTR.length) ? $srcTR.find('td.ct-name > span.outer > span.inner > span.appname') : $(`tr.folder-id-${folderTrId} div.folder-storage > tr > td.ct-name > span.outer > span.inner > span.appname:last`);
+                lstSpan.children('span.inner:last').append($sourceApp.clone().addClass(`${autostart ? 'autostart' : ''}`));
                 if(folder.settings.context === 2 || folder.settings.context === 0 || webui) {
                     let tmpId = $(`tr.folder-id-${folderTrId} div.folder-preview span.inner:last > span.appname > a.exec`);
                     tmpId.attr("id", "folder-preview-" + ctid);
@@ -400,6 +423,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     fv3Debug('createFolder', id, '(Informational) Filtered cutomOrder based on orderSnapshotAtFolderStart:', [...cutomOrder]);
 
 
+    let $lastPlacedRow = $(`tr.folder-id-${id}`);
     fv3Debug('createFolder', id, `Starting loop to process ${combinedContainers.length} combinedContainers.`);
     for (const container_name_in_folder of combinedContainers) {
 
@@ -445,13 +469,22 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
                 offsetIndex: indexInLiveOrderArray
             }}));
 
-            $(`tr.folder-id-${id} div.folder-storage`).append(
-                $containerTR.addClass(`folder-${id}-element folder-element`).removeClass('sortable ui-sortable-handle')
-            );
+            // FolderView Pro: CSS state toggle - keep child row in table, positioned under folder
+            $containerTR.addClass(`folder-${id}-element folder-element`).removeClass('sortable ui-sortable-handle').attr('data-folder-id', id);
+            $lastPlacedRow.after($containerTR);
+            $lastPlacedRow = $containerTR;
+
+            const isFolderExpanded = !!((globalFolders[id] && globalFolders[id].status?.expanded) || folder.settings?.expand_tab);
+            if (!isFolderExpanded) {
+                $containerTR.addClass('folder-child-hidden');
+            } else {
+                $containerTR.removeClass('folder-child-hidden');
+            }
+
             $containerTR.find('input:not([name]):not([id])').each(function() {
                 $(this).attr('name', `fv3-${$(this).attr('class') || 'input'}-${ct.info.Name}`);
             });
-            fv3Debug('createFolder', id, container_name_in_folder, 'Moved TR to folder storage.');
+            fv3Debug('createFolder', id, container_name_in_folder, 'Positioned TR under folder row in #docker_list.');
 
             const currentIndexInLiveList = liveOrderArray.indexOf(container_name_in_folder);
             if (currentIndexInLiveList !== -1) {
@@ -466,7 +499,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
             const isHiddenFromPreview = (folder.hidden_preview || []).includes(container_name_in_folder);
             // Context 3 (Open WebUI): only takes over the icon click when the container has a WebUI, else native menu stays
             const webuiClickMode = folder.settings.context === 3 && !!ct.info.State.WebUi;
-            const tooltip_trigger_element = isHiddenFromPreview ? null : addPreview(id, ct.shortId, !(ct.info.State.Autostart === false), webuiClickMode);
+            const tooltip_trigger_element = isHiddenFromPreview ? null : addPreview(id, ct.shortId, !(ct.info.State.Autostart === false), webuiClickMode, $containerTR);
             fv3Debug('createFolder', id, ct.shortId, `Called addPreview (hidden: ${isHiddenFromPreview}). Returned tooltip_trigger_element:`, tooltip_trigger_element ? tooltip_trigger_element[0] : 'null/undefined');
 
             $(`tr.folder-id-${id} div.folder-preview span.inner > span.appname`).css("width", folder.settings.preview_text_width || '');
@@ -620,10 +653,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     folder.containers = newFolder;
     fv3Debug('createFolder', id, 'Replaced folder.containers with newFolder:', JSON.parse(JSON.stringify(newFolder)));
 
-    $(`tr.folder-id-${id} div.folder-storage span.outer`).get().forEach((e) => {
-        folderobserver.observe(e, folderobserverConfig);
-    });
-    fv3Debug('createFolder', id, 'Attached folderobserver to .folder-storage span.outer elements.');
+    // FolderView Pro: folderobserver observes #docker_list root, no per-element attachments needed
     $(`tr.folder-id-${id} div.folder-preview > span`).wrap('<div class="folder-preview-wrapper"></div>');
     fv3Debug('createFolder', id, 'Wrapped preview spans with .folder-preview-wrapper.');
     fv3SetupPreviewMode(folder, id, globalFolders);

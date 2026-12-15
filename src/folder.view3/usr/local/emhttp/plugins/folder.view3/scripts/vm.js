@@ -83,7 +83,10 @@ const createFolders = async () => {
     for (const [id, value] of Object.entries(foldersDone)) {
         if((globalFolders[id] && globalFolders[id].status.expanded) || value.settings.expand_tab) {
             value.status.expanded = true;
-            dropDownButton(id);
+            const element = $(`.dropDown-${id}`);
+            if (element.attr('active') !== "true") {
+                dropDownButton(id);
+            }
         }
     }
 
@@ -110,11 +113,11 @@ const createFolders = async () => {
                     const folderId = folderMatch[1];
                     tr.classList.add(`folder-${folderId}-element`, 'folder-element');
                     const isExpanded = document.querySelector(`.dropDown-${folderId}`)?.getAttribute('active') === 'true';
-                    if (isExpanded) {
-                        vmRow.after(tr);
+                    vmRow.after(tr);
+                    if (!isExpanded) {
+                        tr.classList.add('folder-child-hidden');
                     } else {
-                        const storage = document.querySelector(`tr.folder-id-${folderId} .folder-storage`);
-                        if (storage) storage.appendChild(tr);
+                        tr.classList.remove('folder-child-hidden');
                     }
                 } else {
                     vmRow.after(tr);
@@ -190,7 +193,8 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
 
     const totalCols = document.querySelector("#kvm_table > thead > tr").childElementCount;
     const colspan = totalCols - 2;
-    const fld = `<tr parent-id="${escapeHtml(id)}" class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder"><td class="vm-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick='addVMFolderContext(${fv3JsArg(id)})' class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><a class="folder-appname" href="#" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><a class="folder-appname-id">folder-${escapeHtml(id)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick='dropDownButton(${fv3JsArg(id)})'><i class="fa fa-chevron-down" aria-hidden="true"></i></button></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="folder-autostart"><input class="autostart" type="checkbox" id="folder-${escapeHtml(id)}-auto" style="display:none"></td></tr>`;
+    const isExpanded = !!((globalFolders[id] && globalFolders[id].status?.expanded) || folder.settings?.expand_tab);
+    const fld = `<tr parent-id="${escapeHtml(id)}" class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder" data-folder-state="${isExpanded ? 'expanded' : 'collapsed'}"><td class="vm-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick='addVMFolderContext(${fv3JsArg(id)})' class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><a class="folder-appname" href="#" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><a class="folder-appname-id">folder-${escapeHtml(id)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick='dropDownButton(${fv3JsArg(id)})' active="${isExpanded ? 'true' : 'false'}"><i class="fa fa-chevron-${isExpanded ? 'up' : 'down'}" aria-hidden="true"></i></button></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="folder-autostart"><input class="autostart" type="checkbox" id="folder-${escapeHtml(id)}-auto" style="display:none"></td></tr>`;
 
     fv3PlaceFolder($('#kvm_list'), $('#kvm_list > tr.sortable'), position, $(fld), ($item) => $item.add(fv3RowsUnder($item)).last());
 
@@ -220,29 +224,33 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
     let addPreview;
     switch (folder.settings.preview) {
         case 1:
-            addPreview = (id, autostart) => {
-                $(`tr.folder-id-${id} div.folder-preview`).append($(`tr.folder-id-${id} div.folder-storage > tr > td.vm-name > span.outer:last`).clone().addClass(`${autostart ? 'autostart' : ''}`));
+            addPreview = (id, autostart, $srcTR) => {
+                const $target = ($srcTR && $srcTR.length) ? $srcTR.find('td.vm-name > span.outer') : $(`tr.folder-id-${id} div.folder-storage > tr > td.vm-name > span.outer:last`);
+                $(`tr.folder-id-${id} div.folder-preview`).append($target.clone().addClass(`${autostart ? 'autostart' : ''}`));
             };
             break;
         case 2:
-            addPreview = (id, autostart) => {
-                $(`tr.folder-id-${id} div.folder-preview`).append($(`tr.folder-id-${id} div.folder-storage > tr > td.vm-name > span.outer > span.hand:last`).clone().addClass(`${autostart ? 'autostart' : ''}`));
+            addPreview = (id, autostart, $srcTR) => {
+                const $target = ($srcTR && $srcTR.length) ? $srcTR.find('td.vm-name > span.outer > span.hand') : $(`tr.folder-id-${id} div.folder-storage > tr > td.vm-name > span.outer > span.hand:last`);
+                $(`tr.folder-id-${id} div.folder-preview`).append($target.clone().addClass(`${autostart ? 'autostart' : ''}`));
             };
             break;
         case 3:
-            addPreview = (id, autostart) => {
-                $(`tr.folder-id-${id} div.folder-preview`).append($(`tr.folder-id-${id} div.folder-storage > tr > td.vm-name > span.outer > span.inner:last`).clone().addClass(`${autostart ? 'autostart' : ''}`));
+            addPreview = (id, autostart, $srcTR) => {
+                const $target = ($srcTR && $srcTR.length) ? $srcTR.find('td.vm-name > span.outer > span.inner') : $(`tr.folder-id-${id} div.folder-storage > tr > td.vm-name > span.outer > span.inner:last`);
+                $(`tr.folder-id-${id} div.folder-preview`).append($target.clone().addClass(`${autostart ? 'autostart' : ''}`));
             };
             break;
         case 4:
-            addPreview = (id, autostart) => {
+            addPreview = (id, autostart, $srcTR) => {
                 let lstSpan = $(`tr.folder-id-${id} div.folder-preview > span.outer:last`);
                 if(!lstSpan[0] || lstSpan.children().length >= 2) {
                     $(`tr.folder-id-${id} div.folder-preview`).append($('<span class="outer"></span>'));
                     lstSpan = $(`tr.folder-id-${id} div.folder-preview > span.outer:last`);
                 }
                 lstSpan.append($('<span class="inner"></span>'));
-                lstSpan.children('span.inner:last').append($(`tr.folder-id-${id} div.folder-storage > tr > td.vm-name > span.outer > span.inner > a:last`).clone().addClass(`${autostart ? 'autostart' : ''}`))
+                const $target = ($srcTR && $srcTR.length) ? $srcTR.find('td.vm-name > span.outer > span.inner > a') : $(`tr.folder-id-${id} div.folder-storage > tr > td.vm-name > span.outer > span.inner > a:last`);
+                lstSpan.children('span.inner:last').append($target.clone().addClass(`${autostart ? 'autostart' : ''}`));
             };
             break;
         default:
@@ -258,6 +266,7 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
         return e && (foldersDone.includes(e) || !(folderRegex.test(e) && e !== `folder-${id}`));
     });
 
+    let $lastPlacedRow = $(`tr.folder-id-${id}`);
     for (const container of folder.containers) {
 
         const index = cutomOrder.indexOf(container);
@@ -298,10 +307,26 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
                 return $(this).find('td.vm-name span.outer span.inner a').first().text().trim() === container;
             }).first();
             let $detailRows = fv3RowsUnder($vmTR);
-            $(`tr.folder-id-${id} div.folder-storage`).append($vmTR.addClass(`folder-${id}-element`).addClass(`folder-element`).removeClass('sortable'));
+
+            // FolderView Pro: CSS state toggle - keep VM row and detail rows in table
+            $vmTR.addClass(`folder-${id}-element folder-element`).removeClass('sortable ui-sortable-handle').attr('data-folder-id', id);
+            $lastPlacedRow.after($vmTR);
+            $lastPlacedRow = $vmTR;
             if ($detailRows.length) {
-                $(`tr.folder-id-${id} div.folder-storage`).append($detailRows.addClass(`folder-${id}-element folder-element`));
+                $detailRows.addClass(`folder-${id}-element folder-element`).attr('data-folder-id', id);
+                $lastPlacedRow.after($detailRows);
+                $lastPlacedRow = $detailRows.last();
             }
+
+            const isFolderExpanded = !!((globalFolders[id] && globalFolders[id].status?.expanded) || folder.settings?.expand_tab);
+            if (!isFolderExpanded) {
+                $vmTR.addClass('folder-child-hidden');
+                if ($detailRows.length) $detailRows.addClass('folder-child-hidden');
+            } else {
+                $vmTR.removeClass('folder-child-hidden');
+                if ($detailRows.length) $detailRows.removeClass('folder-child-hidden');
+            }
+
             $vmTR.find('input:not([name]):not([id])').each(function() {
                 $(this).attr('name', `fv3-${$(this).attr('class') || 'input'}-${container}`);
             });
@@ -312,7 +337,7 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
             
             const isHiddenFromPreview = (folder.hidden_preview || []).includes(container);
             if (!isHiddenFromPreview) {
-                addPreview(id, ct.autostart);
+                addPreview(id, ct.autostart, $vmTR);
                 $(`tr.folder-id-${id} div.folder-preview span.inner > a`).css("width", folder.settings.preview_text_width || '');
 
                 const element = $(`tr.folder-id-${id} div.folder-preview > span:last`);

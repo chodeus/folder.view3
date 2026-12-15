@@ -407,6 +407,24 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     display: none;
 }
 
+/* FolderView Pro: High-Performance CSS State Toggle */
+tr.folder-child-hidden {
+    display: none !important;
+}
+
+tr.folder-element {
+    transition: background-color 0.15s ease-in-out;
+}
+
+tr.folder[data-folder-state="collapsed"] .folder-dropdown i.fa-chevron-up {
+    display: none;
+}
+
+tr.folder[data-folder-state="expanded"] .folder-dropdown i.fa-chevron-down {
+    display: none;
+}
+
+
 #docker_containers tr.folder > td:nth-child(3),
 #kvm_table tr.folder > td:nth-child(3) {
     max-width: 0;

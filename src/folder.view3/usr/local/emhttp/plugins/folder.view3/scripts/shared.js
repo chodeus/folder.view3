@@ -677,20 +677,34 @@ window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
     folderEvents.dispatchEvent(new CustomEvent(eventPrefix + '-pre-folder-expansion', {detail: { id }}));
     const element = $(`.dropDown-${id}`);
     const state = element.attr('active') === "true";
+    const $folderRow = $(`tr.folder-id-${id}`);
+    const $childElements = $(`.folder-${id}-element`);
+
     if (state) {
+        // Collapse: use CSS class toggle instead of moving elements into .folder-storage
         element.children().removeClass('fa-chevron-up').addClass('fa-chevron-down');
-        $(`tr.folder-id-${id}`).addClass('sortable');
-        $(`tr.folder-id-${id} .folder-storage`).append($(`.folder-${id}-element`));
+        $folderRow.addClass('sortable').attr('data-folder-state', 'collapsed');
+        $childElements.addClass('folder-child-hidden');
         element.attr('active', 'false');
     } else {
+        // Expand: reveal child rows in-place
         element.children().removeClass('fa-chevron-down').addClass('fa-chevron-up');
-        $(`tr.folder-id-${id}`).removeClass('sortable').removeClass('ui-sortable-handle').off().css('cursor', '');
-        $(`tr.folder-id-${id}`).after($(`.folder-${id}-element`));
-        $(`.folder-${id}-element > td > i.fa-arrows-v`).remove();
+        $folderRow.removeClass('sortable ui-sortable-handle').off().css('cursor', '').attr('data-folder-state', 'expanded');
+        // If legacy child rows were in .folder-storage, move them out into main table once
+        const $storage = $folderRow.find('.folder-storage');
+        if ($storage.length && $storage.children().length > 0) {
+            $folderRow.after($storage.children());
+        }
+        // Ensure child rows sit directly after their folder row in sequence
+        if ($childElements.length && !$folderRow.next().is($childElements.first())) {
+            $folderRow.after($childElements);
+        }
+        $childElements.removeClass('folder-child-hidden');
+        $childElements.find('> td > i.fa-arrows-v').remove();
         element.attr('active', 'true');
-        // listview() on view toggle skips readmore for cells hidden inside .folder-storage; rewrap on expand
+        // listview() on view toggle skips readmore for cells hidden inside table; rewrap on expand
         if (eventPrefix === 'docker') {
-            const $readmoreEls = $(`.folder-${id}-element .docker_readmore`);
+            const $readmoreEls = $childElements.find('.docker_readmore');
             if ($readmoreEls.length && typeof $readmoreEls.readmore === 'function') {
                 $readmoreEls.readmore('destroy');
                 $readmoreEls.readmore({
