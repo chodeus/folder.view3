@@ -2331,8 +2331,12 @@ function fv3MarkAutostartMixed(id, mixed) {
     const $td = $(`#folder-${id}-auto`).closest('td');
     $td.toggleClass('fv3-autostart-mixed', mixed).children('.fv3-autostart-mixed-label').remove();
     if (mixed) {
-        $('<span class="switch-button-label fv3-autostart-mixed-label">').text(fv3I18nOr('mixed', 'Mix'))
-            .insertAfter($td.children('.switch-button-background'));
+        const $bg = $td.children('.switch-button-background');
+        // data-i18n: script.php translates the page again once the language pack loads. The click: Unraid binds clicks only to
+        // its own ON and OFF labels
+        $('<span class="switch-button-label fv3-autostart-mixed-label" data-i18n="mixed">').text(fv3I18nOr('mixed', 'Mix'))
+            .on('click', () => $bg.trigger('click'))
+            .insertAfter($bg);
     }
 }
 

@@ -85,13 +85,15 @@ async function page(kind) {
     const state = () => ({
         folder: $folder.prop('checked'),
         mixed: $td.hasClass('fv3-autostart-mixed'),
-        label: $td.children('.fv3-autostart-mixed-label').map((i, e) => $(e).text()).get(),
+        // The label's text and its data-i18n key, which script.php's later translation pass needs
+        label: $td.children('.fv3-autostart-mixed-label').map((i, e) => `${$(e).text()}|${$(e).attr('data-i18n')}`).get(),
         members: memberStates()
     });
     const settle = () => new Promise((r) => setTimeout(r, 50));
     const clickMember = async (i) => { $(members()[i]).find('.switch-button-background').trigger('click'); await settle(); };
     const clickFolder = async () => { $td.children('.switch-button-background').trigger('click'); await settle(); };
-    return { state, clicks, clickMember, clickFolder, errors };
+    const clickMixLabel = async () => { $td.children('.fv3-autostart-mixed-label').trigger('click'); await settle(); };
+    return { state, clicks, clickMember, clickFolder, clickMixLabel, errors };
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -101,7 +103,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         const p = await page(kind);
         let s = p.state();
         check(`${kind}: some members autostart: the folder is unchecked, mixed, with one "Mix" label`,
-            same(s, { folder: false, mixed: true, label: ['Mix'], members: [true, false, true] }), s);
+            same(s, { folder: false, mixed: true, label: ['Mix|mixed'], members: [true, false, true] }), s);
 
         await p.clickMember(1);
         s = p.state();
@@ -112,12 +114,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         await p.clickMember(0);
         s = p.state();
         check(`${kind}: one member switched off: the folder is mixed again and does not switch the others off`,
-            same(s, { folder: false, mixed: true, label: ['Mix'], members: [false, true, true] }) && same(p.clicks, ['app-a']), { s, clicks: p.clicks });
+            same(s, { folder: false, mixed: true, label: ['Mix|mixed'], members: [false, true, true] }) && same(p.clicks, ['app-a']), { s, clicks: p.clicks });
 
         p.clicks.length = 0;
-        await p.clickFolder();
+        await p.clickMixLabel();
         s = p.state();
-        check(`${kind}: a click on a mixed folder switches on only the members that were off`,
+        check(`${kind}: a click on a mixed folder's MIX label switches on only the members that were off`,
             same(s, { folder: true, mixed: false, label: [], members: [true, true, true] }) && same(p.clicks, ['app-a']), { s, clicks: p.clicks });
 
         p.clicks.length = 0;

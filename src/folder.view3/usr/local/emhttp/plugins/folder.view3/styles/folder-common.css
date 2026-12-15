@@ -684,9 +684,10 @@ tr[data-fv3-preview-status="grayscale"] .folder-preview-wrapper > span[data-fv3-
     filter: grayscale(100%);
 }
 
-/* Folder autostart switch, mixed: some members autostart and some do not (fv3MarkAutostartMixed in shared.js) */
+/* Folder autostart switch, mixed: some members autostart and some do not (fv3MarkAutostartMixed in shared.js).
+   The left half in the accent colour over the theme's own off track */
 td.fv3-autostart-mixed .switch-button-background {
-    background: linear-gradient(90deg, #486dba 50%, #ccc 50%);
+    background-image: linear-gradient(90deg, var(--fv3-accent-color, var(--color-orange, #f0a30a)) 50%, transparent 50%);
 }
 /* !important: switchButton sets the knob's left inline */
 td.fv3-autostart-mixed .switch-button-button {
@@ -699,5 +700,5 @@ td.fv3-autostart-mixed .switch-button-label.on {
     display: none !important;
 }
 td.fv3-autostart-mixed .fv3-autostart-mixed-label {
-    color: #e68a00;
+    color: var(--fv3-accent-color, var(--color-orange, #f0a30a));
 }
