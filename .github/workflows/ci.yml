@@ -83,6 +83,7 @@ jobs:
           node vm_folder_end_line_test.js
           node empty_pages_test.js
           node folder_placement_test.js
+          node rows_in_table_test.js
           node list_reload_test.js
           node dashboard_reload_test.js
           node theme_import_dialog_test.js

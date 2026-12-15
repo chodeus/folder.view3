@@ -43,8 +43,9 @@ const vmPage = async (vms, folders, prefs, listed = vms) => {
     p.g('loadlist()');
     land();
     for (let i = 0; i < 30; i++) await p.tick(100);
-    const rows = p.$('#kvm_list > tr').toArray().filter((tr) => !tr.hasAttribute('child-id')).map((tr) => {
-        if (p.$(tr).hasClass('folder')) return `[${p.$(tr).find('.folder-appname').first().text()}:${p.$(tr).find('div.folder-storage > tr td.vm-name span.inner a').toArray().map((a) => a.textContent).join(',')}]`;
+    // A folder's VMs are its member rows right under it in the list (hidden while it is shut), not loose rows
+    const rows = p.$('#kvm_list > tr').toArray().filter((tr) => !tr.hasAttribute('child-id') && !p.$(tr).hasClass('folder-element')).map((tr) => {
+        if (p.$(tr).hasClass('folder')) return `[${p.$(tr).find('.folder-appname').first().text()}:${p.$(tr).nextUntil('tr.sortable, tr.folder').filter(`.folder-${tr.className.match(/folder-id-(\S+)/)[1]}-element:not([child-id])`).find('td.vm-name span.inner a').toArray().map((a) => a.textContent).join(',')}]`;
         return tr.hasAttribute('parent-id') ? p.$(tr).find('td.vm-name span.inner a').first().text() : 'msg';
     }).join(' ');
     return { rows, paired, warns, errors: p.errors };
@@ -57,6 +58,10 @@ const NO_CONTAINERS = "<tr><td colspan='10' style='text-align:center;padding-top
         const t = await vmPage(['vm-a', 'vm-b', 'vm-c'], { A: F('A', ['vm-a']), B: F('B', ['vm-b']) }, ['folder-A', 'folder-B', 'vm-c']);
         check('VMs, two folders side by side, then a VM: both folders, in the saved order, with no warning', t.rows === '[A:vm-a] [B:vm-b] vm-c' && t.warns.length === 0, t);
         check('VMs, two folders side by side: when the page says its folders are built, each VM\'s detail row is right under it', t.paired === true && t.errors.length === 0, t);
+    }
+    {
+        const t = await vmPage(['vm-a', 'vm-b', 'vm-c'], { A: F('A', ['vm-a', 'vm-b', 'vm-c']) }, ['folder-A'], ['vm-a', 'vm-c']);
+        check('VMs, a folder VM Unraid\'s list lacks: the VM after it still lands in the folder', t.rows === '[A:vm-a,vm-c]' && t.paired === true && t.errors.length === 0, t);
     }
     {
         const t = await vmPage(['vm-a', 'vm-b', 'vm-c'], { A: F('A', ['vm-a']), B: F('B', ['vm-b']) }, ['vm-c', 'folder-A', 'folder-B']);

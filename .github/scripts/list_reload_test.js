@@ -80,8 +80,9 @@ const vms = async ({ hold = false, empty = false } = {}) => {
     const draws = [];
     p.w.folderEvents.addEventListener('vm-post-folders-creation', () => draws.push(`list ${p.$('#kvm_list td.list').first().text()}`));
     // The folders on the page with the VMs drawn into each, as `id:vm,vm`
+    // A folder's VMs are its member rows right under it in the list (hidden while it is shut)
     const folders = () => p.$('#kvm_list > tr.folder').toArray().map((tr) => `${tr.className.match(/folder-id-(\S+)/)[1]}:` +
-        p.$(tr).find('div.folder-storage > tr td.vm-name span.inner a').toArray().map((a) => a.textContent).join()).join(' ');
+        p.$(tr).nextUntil('tr.sortable, tr.folder').filter(`.folder-${tr.className.match(/folder-id-(\S+)/)[1]}-element:not([child-id])`).find('td.vm-name span.inner a').toArray().map((a) => a.textContent).join()).join(' ');
     return {
         p, draws, folders, sent,
         reload: () => p.g('loadlist()'),
@@ -234,7 +235,8 @@ const dashboard = async ({ hold = false, empty = false } = {}) => {
         await t.answer(1, FOLDERS);
         check('Docker, lists land before the folder data: drawn once, each folder once', t.folders() === 'f,g' && t.draws.length === 1, { folders: t.folders(), draws: t.draws.length });
         const log = record(t).map((d) => `${d.outcome} ${d.rows}/${d.folders}`).join();
-        check('Docker, lists land before the folder data: the draw record names the list that waited and the draw', log === 'running 3/0,drawn 3/2', log);
+        // The drawn list's rows count the folders' members, which stay in it under their folders
+        check('Docker, lists land before the folder data: the draw record names the list that waited and the draw', log === 'running 3/0,drawn 5/2', log);
         check('Docker, lists land before the folder data: the record is in the debug download', (t.p.w.fv3CollectEnv().listDraws || []).length === 2, t.p.w.fv3CollectEnv().listDraws);
     }
     {

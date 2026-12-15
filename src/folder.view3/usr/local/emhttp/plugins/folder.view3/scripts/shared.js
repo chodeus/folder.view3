@@ -673,36 +673,39 @@ window.fv3RmFolder = (type, globalFolders, loadlist, id) => {
     });
 };
 
+// Puts each folder's own rows (its members, a VM's detail rows) right under it, in their order. Run after a draw, and on a
+// drag before Unraid reads the order to save: a drag, a new folder or a re-sort moves the folder's row alone
+window.fv3KeepFolderRowsTogether = ($list) => {
+    const regroup = () => $list.children('tr.folder').each(function () {
+        const id = (this.className.match(/folder-id-(\S+)/) || [])[1];
+        if (id) $(this).after($list.children(`tr.folder-${id}-element`));
+    });
+    regroup();
+    // jQuery UI fires sortupdate before the update callback Unraid's LockButton gives sortable()
+    $list.off('sortupdate.fv3').on('sortupdate.fv3', regroup);
+};
+
 window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
     folderEvents.dispatchEvent(new CustomEvent(eventPrefix + '-pre-folder-expansion', {detail: { id }}));
     const element = $(`.dropDown-${id}`);
     const state = element.attr('active') === "true";
     const $folderRow = $(`tr.folder-id-${id}`);
+    // The folder's rows stay in the list under it: .folder-child-hidden hides them while it is shut
     const $childElements = $(`.folder-${id}-element`);
 
     if (state) {
-        // Collapse: use CSS class toggle instead of moving elements into .folder-storage
         element.children().removeClass('fa-chevron-up').addClass('fa-chevron-down');
-        $folderRow.addClass('sortable').attr('data-folder-state', 'collapsed');
+        $folderRow.addClass('sortable');
         $childElements.addClass('folder-child-hidden');
         element.attr('active', 'false');
     } else {
-        // Expand: reveal child rows in-place
         element.children().removeClass('fa-chevron-down').addClass('fa-chevron-up');
-        $folderRow.removeClass('sortable ui-sortable-handle').off().css('cursor', '').attr('data-folder-state', 'expanded');
-        // If legacy child rows were in .folder-storage, move them out into main table once
-        const $storage = $folderRow.find('.folder-storage');
-        if ($storage.length && $storage.children().length > 0) {
-            $folderRow.after($storage.children());
-        }
-        // Ensure child rows sit directly after their folder row in sequence
-        if ($childElements.length && !$folderRow.next().is($childElements.first())) {
-            $folderRow.after($childElements);
-        }
+        $folderRow.removeClass('sortable').removeClass('ui-sortable-handle').off().css('cursor', '');
+        $folderRow.after($childElements);
         $childElements.removeClass('folder-child-hidden');
-        $childElements.find('> td > i.fa-arrows-v').remove();
+        $(`.folder-${id}-element > td > i.fa-arrows-v`).remove();
         element.attr('active', 'true');
-        // listview() on view toggle skips readmore for cells hidden inside table; rewrap on expand
+        // listview() on view toggle skips readmore for cells hidden while the folder was shut; rewrap on expand
         if (eventPrefix === 'docker') {
             const $readmoreEls = $childElements.find('.docker_readmore');
             if ($readmoreEls.length && typeof $readmoreEls.readmore === 'function') {
@@ -897,22 +900,22 @@ window.fv3CollectEnv = () => {
             const prev = row.querySelector('.folder-preview');
             const cell = prev ? [...row.children].find(td => td.contains(prev)) : null;
             const nameEl = row.querySelector('.folder-appname');
+            const id = (row.className.match(/folder-id-(\S+)/) || [])[1] || null;
+            // A folder's rows sit in the list under it (fv3KeepFolderRowsTogether), shown or hidden
+            const members = id ? [...row.parentNode.querySelectorAll(`:scope > tr.folder-${id}-element`)] : [];
             const rec = {
                 kind: 'row',
-                id: (row.className.match(/folder-id-(\S+)/) || [])[1] || null,
+                id,
                 name: nameEl ? nameEl.textContent.trim().slice(0, 40) : null,
                 cell: cell ? { colSpan: cell.colSpan, offsetLeft: cell.offsetLeft, offsetWidth: cell.offsetWidth } : null,
                 cells: [...row.children].map(cellInfo),
-                storageRows: row.querySelectorAll('.folder-storage tr').length,
+                memberRows: members.length,
                 preview: prev ? previewInfo(prev) : null
             };
             if (idx === 0) {
                 try {
-                    const clone = row.cloneNode(true);
-                    clone.querySelectorAll('.folder-storage').forEach(s => { s.innerHTML = ''; });
-                    rec.skeletonHTML = clone.outerHTML.slice(0, 2500);
-                    const st = row.querySelector('.folder-storage tr');
-                    if (st) rec.firstStorageRowCells = [...st.children].map(cellInfo);
+                    rec.skeletonHTML = row.outerHTML.slice(0, 2500);
+                    if (members[0]) rec.firstMemberRowCells = [...members[0].children].map(cellInfo);
                 } catch (_) {}
             }
             out.push(rec);
@@ -1921,14 +1924,12 @@ window.fv3InstallDockerTableWidthFix = () => {
     const maxCols = headers.map(h => h.getBoundingClientRect().width);
     let verContentMax = 0;
 
-    Array.from(tbl.querySelectorAll('tr.folder')).forEach(folder => {
-        const storage = folder.querySelector('.folder-storage');
-        if (!storage || !storage.children.length) return;
-        const children = Array.from(storage.children);
+    // A shut folder's rows are in the table, hidden by .folder-child-hidden: lay them out unseen while the columns are read
+    const children = Array.from(tbl.querySelectorAll('tr.folder-child-hidden'));
+    if (children.length) {
         const origStyles = children.map(c => c.getAttribute('style') || '');
         // !important: an inline !important outranks every stylesheet, so no theme or custom CSS shows a row while it is measured
-        children.forEach(c => c.style.cssText += ';visibility:hidden !important;');
-        children.forEach(c => folder.parentNode.insertBefore(c, folder.nextSibling));
+        children.forEach(c => { c.style.cssText += ';visibility:hidden !important;'; c.classList.remove('folder-child-hidden'); });
         void tbl.offsetHeight;
         headers.forEach((h, i) => {
             const w = h.getBoundingClientRect().width;
@@ -1949,9 +1950,8 @@ window.fv3InstallDockerTableWidthFix = () => {
                 if (w > verContentMax) verContentMax = w;
             });
         });
-        children.forEach(c => storage.appendChild(c));
-        children.forEach((c, i) => c.setAttribute('style', origStyles[i]));
-    });
+        children.forEach((c, i) => { c.classList.add('folder-child-hidden'); c.setAttribute('style', origStyles[i]); });
+    }
     void tbl.offsetHeight;
 
     let verCap = 0;

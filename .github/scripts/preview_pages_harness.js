@@ -254,7 +254,7 @@ const dockerRow = (name, sid) => `<tr class="sortable" id="ct-${name}"><td class
 // The Docker page drawn by the real createFolders() from docker.json's folders, Docker's container names and userprefs.cfg's values
 const drawDocker = async ({ folders, containers, prefs, listed, api = false }) => {
     const sid = (i) => String(i).padStart(12, 'a');
-    const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
+    const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS, ...f.settings }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
     const missing = containers.filter((n) => !prefs.includes(n));
     // Unraid draws saved containers in userprefs.cfg order and one missing from it on top (DockerContainers.php: array_search

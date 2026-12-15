@@ -407,7 +407,8 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     display: none;
 }
 
-/* FolderView Pro: High-Performance CSS State Toggle */
+/* A shut folder's rows stay in the list under it, hidden.
+   !important: jQuery's .show() on a VM detail row (Unraid's toggle, its vmshow cookie) writes an inline display a selector can't outrank */
 tr.folder-child-hidden {
     display: none !important;
 }
@@ -416,14 +417,13 @@ tr.folder-element {
     transition: background-color 0.15s ease-in-out;
 }
 
-tr.folder[data-folder-state="collapsed"] .folder-dropdown i.fa-chevron-up {
-    display: none;
+/* Unraid's tablesorter stripes rows by position, hidden ones too: a row whose shown position has the other parity swaps colour */
+#docker_list > tr:nth-child(even):nth-child(odd of :not(.folder-child-hidden)) {
+    background-color: transparent;
 }
-
-tr.folder[data-folder-state="expanded"] .folder-dropdown i.fa-chevron-down {
-    display: none;
+#docker_list > tr:nth-child(odd):nth-child(even of :not(.folder-child-hidden)) {
+    background-color: var(--dynamix-tablesorter-tbody-row-alt-bg-color, rgba(128, 128, 128, 0.08));
 }
-
 
 #docker_containers tr.folder > td:nth-child(3),
 #kvm_table tr.folder > td:nth-child(3) {
