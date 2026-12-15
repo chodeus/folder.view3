@@ -383,7 +383,8 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
         }
     }
 
-    $(`.folder-${id}-element:last`).css('border-bottom', '1px solid rgba(128, 128, 128, 0.3)');
+    // vm.css draws the folder's bottom line under the last VM, or under its details while Unraid shows them
+    $(`tr.folder-${id}-element:not([child-id]):last`).nextUntil(':not([child-id])').addBack().addClass('fv3-folder-end');
 
     folder.containers = newFolder;
 
