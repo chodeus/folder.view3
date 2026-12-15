@@ -79,6 +79,7 @@ jobs:
           node docker_saved_places_test.js
           node docker_reset_order_test.js
           node autostart_save_test.js
+          node vm_folder_autostart_test.js
           node empty_pages_test.js
           node folder_placement_test.js
           node list_reload_test.js
