@@ -244,6 +244,7 @@
     "customizations": "Personnalisations",
     "on": "Oui",
     "off": "non",
+    "mixed": "mixte",
     "folderview3-desc": "FolderView3 vous permet de créer des dossiers afin d'organiser et de regrouper les Conteneurs et VMs ensemble. C'est particulièrement utile si vous utilisez docker-compose. Pour commencer : un nouveau bouton  nommé \"Ajouter Dossier\" apparaîtra en bas de l'onglet Docker/VM à coté de \"Ajouter Conteneur/VM\".",
     "action-add": "Ajouter action",
     "action-edit": "Editer action",

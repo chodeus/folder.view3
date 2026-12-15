@@ -244,6 +244,7 @@
     "customizations": "Dostosowania",
     "on": "Wł",
     "off": "Wył",
+    "mixed": "Mieszane",
     "folderview3-desc": "FolderView3 pozwala tworzyć foldery do grupowania kontenerów Docker i maszyn wirtualnych w celu lepszej organizacji. Szczególnie przydatne przy korzystaniu z docker-compose. Rozpoczęcie: Nowy przycisk \"Dodaj folder\" pojawi się na dole zakładki Docker/VM obok \"Dodaj kontener/VM\".",
     "action-add": "Dodaj akcję",
     "action-edit": "Edytuj akcję",

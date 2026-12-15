@@ -2320,3 +2320,39 @@ window.fv3SetupResizeListeners = (folderMapGetter, cookieName) => {
         }, 100);
     }, true);
 };
+
+// ---- Folder autostart switch: on, off or mixed ----
+// switchButton knows only on and off. A folder where some members autostart and some do not is drawn unchecked (one click
+// turns them all on), with the knob in the middle and a "Mixed" label: td.fv3-autostart-mixed in folder-common.css.
+const fv3AutostartQuiet = new Set();   // folders whose switch is being set by code: its change handler does nothing
+const fv3AutostartBusy = new Set();    // folders switching their members: member changes do not redraw the folder
+
+function fv3MarkAutostartMixed(id, mixed) {
+    const $td = $(`#folder-${id}-auto`).closest('td');
+    $td.toggleClass('fv3-autostart-mixed', mixed).children('.fv3-autostart-mixed-label').remove();
+    if (mixed) {
+        $('<span class="switch-button-label fv3-autostart-mixed-label">').text(fv3I18nOr('mixed', 'Mix'))
+            .insertAfter($td.children('.switch-button-background'));
+    }
+}
+
+// Redraw a folder's switch from its members' own switches ($boxes: their input.autostart), without switching any member
+function fv3RedrawFolderAutostart(id, $boxes) {
+    const $input = $(`#folder-${id}-auto`);
+    if (!$input.siblings('.switch-button-background').length || !$boxes.length) return;
+    const on = $boxes.filter(':checked').length;
+    const all = on === $boxes.length;
+    // The class goes first: switchButton animates the knob from where it is drawn now
+    fv3MarkAutostartMixed(id, false);
+    if ($input.prop('checked') !== all) {
+        fv3AutostartQuiet.add(id);
+        try { $input.switchButton('option', 'checked', all); } finally { fv3AutostartQuiet.delete(id); }
+    }
+    fv3MarkAutostartMixed(id, on > 0 && !all);
+}
+
+// The folder id of a member row (class folder-<id>-element; ids may contain '-')
+function fv3MemberFolderId(row) {
+    const cls = ($(row).attr('class') || '').split(/\s+/).find((c) => /^folder-.+-element$/.test(c));
+    return cls ? cls.slice('folder-'.length, -'-element'.length) : null;
+}

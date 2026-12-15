@@ -683,3 +683,21 @@ tr[data-fv3-preview-status="symbol"] .fv3-status-line { display: inline; }
 tr[data-fv3-preview-status="grayscale"] .folder-preview-wrapper > span[data-fv3-state="stopped"] {
     filter: grayscale(100%);
 }
+
+/* Folder autostart switch, mixed: some members autostart and some do not (fv3MarkAutostartMixed in shared.js) */
+td.fv3-autostart-mixed .switch-button-background {
+    background: linear-gradient(90deg, #486dba 50%, #ccc 50%);
+}
+/* !important: switchButton sets the knob's left inline */
+td.fv3-autostart-mixed .switch-button-button {
+    left: 50% !important;
+    transform: translateX(-50%);
+}
+/* !important: switchButton shows and hides its labels inline */
+td.fv3-autostart-mixed .switch-button-label.off,
+td.fv3-autostart-mixed .switch-button-label.on {
+    display: none !important;
+}
+td.fv3-autostart-mixed .fv3-autostart-mixed-label {
+    color: #e68a00;
+}
