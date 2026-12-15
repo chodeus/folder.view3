@@ -74,7 +74,7 @@ window.fv3ApplyDefaults = (folder) => {
     }
 };
 
-// Call as a list redraw starts; the function it returns scrolls back there once the redrawn list has painted
+// Call after the folder data is in, just before the folders are drawn: the function it returns scrolls back there once they have painted
 window.fv3KeepScroll = () => {
     const at = () => window.scrollY || document.documentElement.scrollTop || 0;
     const was = at();

@@ -18,7 +18,6 @@ let fv3OrderSyncAsked = false;
 // Folder rendering — orchestrate (createFolders) and per-folder build (createFolder)
 const createFolders = async () => {
     fv3Debug('createFolders', 'Entry');
-    const restoreScroll = fv3KeepScroll();
     if (window.fv3Mark) window.fv3Mark('createFolders-start');
     await fv3LoadFolderDefaults();
     const prom = await fv3Folders.answers();
@@ -101,6 +100,7 @@ const createFolders = async () => {
     });
     fv3Debug('createFolders', 'New folderobserver created.');
 
+    const restoreScroll = fv3KeepScroll();
     fv3Debug('createFolders', 'Dispatching docker-pre-folders-creation event.');
     folderEvents.dispatchEvent(new CustomEvent('docker-pre-folders-creation', {detail: {
         folders: folders,

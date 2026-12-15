@@ -12,7 +12,6 @@ const applyVmZebra = () => {
 
 // Render all VM folders.
 const createFolders = async () => {
-    const restoreScroll = fv3KeepScroll();
     await fv3LoadFolderDefaults();
     const prom = await fv3Folders.answers();
     let folders = fv3SafeParseWithRecovery(prom[0], 'vm-folders', {});
@@ -45,6 +44,7 @@ const createFolders = async () => {
 
     let foldersDone = {};
 
+    const restoreScroll = fv3KeepScroll();
     folderEvents.dispatchEvent(new CustomEvent('vm-pre-folders-creation', {detail: {
         folders: folders,
         order: order,
