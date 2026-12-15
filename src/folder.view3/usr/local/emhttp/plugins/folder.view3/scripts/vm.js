@@ -12,7 +12,7 @@ const applyVmZebra = () => {
 
 // Render all VM folders.
 const createFolders = async () => {
-    const scrollPos = window.scrollY || document.documentElement.scrollTop || 0;
+    const restoreScroll = fv3KeepScroll();
     await fv3LoadFolderDefaults();
     const prom = await fv3Folders.answers();
     let folders = fv3SafeParseWithRecovery(prom[0], 'vm-folders', {});
@@ -156,13 +156,7 @@ const createFolders = async () => {
     document.querySelectorAll('#kvm_table th.th1').forEach(th => { th.style.width = nameColWidth + 'px'; });
 
     folderDebugMode  = false;
-    if (scrollPos > 0) {
-        requestAnimationFrame(() => {
-            if (Math.abs((window.scrollY || document.documentElement.scrollTop || 0) - scrollPos) > 5) {
-                window.scrollTo({ top: scrollPos, behavior: 'instant' });
-            }
-        });
-    }
+    restoreScroll();
 };
 
 // The rows under a list entry, up to the next sortable row: a VM's detail rows, an opened folder's VMs

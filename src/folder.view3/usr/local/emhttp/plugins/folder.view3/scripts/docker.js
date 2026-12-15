@@ -18,7 +18,7 @@ let fv3OrderSyncAsked = false;
 // Folder rendering — orchestrate (createFolders) and per-folder build (createFolder)
 const createFolders = async () => {
     fv3Debug('createFolders', 'Entry');
-    const scrollPos = window.scrollY || document.documentElement.scrollTop || 0;
+    const restoreScroll = fv3KeepScroll();
     if (window.fv3Mark) window.fv3Mark('createFolders-start');
     await fv3LoadFolderDefaults();
     const prom = await fv3Folders.answers();
@@ -184,14 +184,7 @@ const createFolders = async () => {
 
     try { $('#docker_list').sortable('refresh'); } catch(e) {}
 
-    // FV3: Restore scroll position to prevent jumps during background polls
-    if (scrollPos > 0) {
-        requestAnimationFrame(() => {
-            if (Math.abs((window.scrollY || document.documentElement.scrollTop || 0) - scrollPos) > 5) {
-                window.scrollTo({ top: scrollPos, behavior: 'instant' });
-            }
-        });
-    }
+    restoreScroll();
 
     fv3Debug('createFolders', 'Dispatching docker-post-folders-creation event.');
     folderEvents.dispatchEvent(new CustomEvent('docker-post-folders-creation', {detail: {

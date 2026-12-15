@@ -74,6 +74,18 @@ window.fv3ApplyDefaults = (folder) => {
     }
 };
 
+// Call as a list redraw starts; the function it returns scrolls back there once the redrawn list has painted
+window.fv3KeepScroll = () => {
+    const at = () => window.scrollY || document.documentElement.scrollTop || 0;
+    const was = at();
+    return () => {
+        if (was <= 0) return;
+        requestAnimationFrame(() => {
+            if (Math.abs(at() - was) > 5) window.scrollTo({ top: was, behavior: 'instant' });
+        });
+    };
+};
+
 // Puts each saved folder into the row order at its place among the userprefs.cfg entries that still exist, so a deleted
 // folder or removed container left in that file cannot push later folders down. Returns the rows not saved yet.
 window.fv3PlaceSavedFolders = (order, savedOrder, folders, folderRegex) => {
