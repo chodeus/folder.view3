@@ -383,7 +383,8 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
         }
     }
 
-    $(`.folder-${id}-element:last`).css('border-bottom', '1px solid rgba(128, 128, 128, 0.3)');
+    // vm.css draws the folder's bottom line under the last VM, or under its details while Unraid shows them
+    $(`tr.folder-${id}-element:not([child-id]):last`).nextUntil(':not([child-id])').addBack().addClass('fv3-folder-end');
 
     folder.containers = newFolder;
 
@@ -450,7 +451,8 @@ const folderAutostart = (el) => {
     const status = el.target.checked;
     // Element id is folder-<id>-auto and ids may contain '-', so strip the ends rather than split
     const id = el.target.id.slice('folder-'.length, -'-auto'.length);
-    const containers = $(`tr.folder-${id}-element`);
+    // A VM's detail rows (child-id) carry the folder's class too, and have no autostart switch
+    const containers = $(`tr.folder-${id}-element:not([child-id])`);
     for (const container of containers) {
         const el = $(container).children().last();
         const cstatus = el.children('.autostart')[0].checked;

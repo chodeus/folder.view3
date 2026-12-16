@@ -2135,7 +2135,7 @@ window.fv3AnyNonFolderRowVisible = () => {
 };
 
 // True when the current view has a cached snapshot matching the live column count — lets a loadlist
-// rebuild REPLAY it instead of re-measuring (re-measuring every ~3s makes Volume snap around).
+// rebuild REPLAY it instead of re-measuring (re-measuring on every rebuild makes Volume snap around).
 window.fv3HasWidthSnapshot = () => {
     const snap = _fv3ViewCache[fv3CurrentDockerView()];
     if (!snap) return false;

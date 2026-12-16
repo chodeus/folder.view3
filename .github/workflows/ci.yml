@@ -79,6 +79,8 @@ jobs:
           node docker_saved_places_test.js
           node docker_reset_order_test.js
           node autostart_save_test.js
+          node vm_folder_autostart_test.js
+          node vm_folder_end_line_test.js
           node empty_pages_test.js
           node folder_placement_test.js
           node list_reload_test.js
@@ -105,7 +107,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: chodeus/chodeus-ops
-          ref: 4d8f3ecd9b7803badffe354a689960c8866ce1fb # main
+          ref: 65484add1113c1bbc00827af7237ebe7a1837bbb # main, the commit release.yml runs
           path: .ops
           sparse-checkout: scripts
           persist-credentials: false
@@ -143,7 +145,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Unraid ships 8.3 up to 7.2.7 and in 7.3.0, 8.4 from 7.2.8, 7.3.1 and 7.4; 8.5 is ahead of every release
+        # Unraid ships 8.3 up to 7.2.7, 8.4 from 7.2.8 and 7.3.0; 8.5 is ahead of every release
         php: ['8.3', '8.4', '8.5']
     steps:
       - name: Checkout
