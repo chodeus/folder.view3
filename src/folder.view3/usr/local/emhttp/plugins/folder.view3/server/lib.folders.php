@@ -34,6 +34,8 @@
             $f['name'] = is_scalar($f['name'] ?? null) ? (string)$f['name'] : (string)$id;
             $f['icon'] = is_string($f['icon'] ?? null) ? $f['icon'] : '';
             $f['regex'] = is_string($f['regex'] ?? null) ? $f['regex'] : '';
+            $f['regexMatch'] = in_array($f['regexMatch'] ?? null, FV3_MATCH_SOURCES, true) ? $f['regexMatch'] : 'name';
+            $f['regexIgnoreCase'] = ($f['regexIgnoreCase'] ?? false) === true;
             $f['containers'] = is_array($f['containers'] ?? null) ? array_values($f['containers']) : [];
             $f['hidden_preview'] = is_array($f['hidden_preview'] ?? null) ? array_values($f['hidden_preview']) : [];
             $f['actions'] = is_array($f['actions'] ?? null) ? array_values(array_filter($f['actions'], 'is_array')) : [];
