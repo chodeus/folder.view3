@@ -246,9 +246,8 @@ const FOLDER_SETTINGS = {
     preview_overflow: 0, preview_row_separator: false, context: 0, context_trigger: 0, context_graph: 0, context_graph_time: 60, preview_border: false,
     lock_colors: true, update_column: false, use_global_defaults: false, default_action: false, expand_tab: false, override_default_actions: false, expand_dashboard: false,
 };
-// Unraid's switchButton (webgui jquery.switchbutton.js) with its labels on the right, as FV3 and Unraid draw it. Drawing it sets
-// the input to options.checked, else to the box's own state, and fires change once. Each flip, by a click on the track or a
-// label or by option 'checked' with the other state, sets the input and fires change, then shows the new state's label
+// Unraid's switchButton (webgui jquery.switchbutton.js), labels on the right: drawing it sets the input to options.checked (else its
+// own state) and fires change once; each flip (track or label click, option 'checked') sets the input, fires change, shows its label
 const fakeSwitchButton = ($) => function (opts, key, value) {
     return this.each(function () {
         const $input = $(this);

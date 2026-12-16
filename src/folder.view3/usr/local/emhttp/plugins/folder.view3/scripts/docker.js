@@ -696,7 +696,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
         $(`tr.folder-id-${id} td.folder-autostart`).empty();
         fv3Debug('createFolder', id, 'No dockerman containers — removed autostart toggle.');
     } else {
-        // On only when every member autostarts; some but not all is drawn as mixed
+        // On only when every Unraid-managed container autostarts (Compose and 3rd-party ones have no switch); some is mixed
         const folderHasAutostart = autostart === autostartable;
         $(`#folder-${id}-auto`).switchButton({ labels_placement: 'right', off_label: $.i18n('off'), on_label: $.i18n('on'), checked: folderHasAutostart });
         fv3MarkAutostartMixed(id, autostart > 0 && autostart < autostartable);

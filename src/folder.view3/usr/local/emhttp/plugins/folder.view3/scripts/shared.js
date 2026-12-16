@@ -2323,9 +2323,8 @@ window.fv3SetupResizeListeners = (folderMapGetter, cookieName) => {
     }, true);
 };
 
-// ---- Folder autostart switch: on, off or mixed ----
 // switchButton knows only on and off. A folder where some members autostart and some do not is drawn unchecked (one click
-// turns them all on), with the knob in the middle and a "Mix" label: td.fv3-autostart-mixed in folder-common.css.
+// turns them all on), with the knob in the middle and the langs "mixed" label: td.fv3-autostart-mixed in folder-common.css.
 const fv3AutostartQuiet = new Set();   // folders whose switch is being set by code: its change handler does nothing
 const fv3AutostartBusy = new Set();    // folders switching their members: member changes do not redraw the folder
 

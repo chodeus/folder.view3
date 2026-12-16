@@ -5,9 +5,8 @@ const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTING
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Three folders by default: some, all and none of their members autostart. The folder id has a '-': the handlers strip the ends
-// of folder-<id>-auto and folder-<id>-element rather than split. On Docker, app-g runs under Compose and has no autostart switch.
-// before(p): runs on the Docker page before it is drawn
+// Three folders by default: some, all and none of their members autostart; the id my-some has a '-'. On Docker, app-g runs under
+// Compose and has no autostart switch. before(p): runs on the Docker page before it is drawn
 const open = async (kind, { members, autostart, before } = {}) => {
     const docker = kind === 'docker';
     members = members || { 'my-some': ['app-a', 'app-b', 'app-c'], all: ['app-d', 'app-e', ...(docker ? ['app-g'] : [])], none: ['app-f'] };
@@ -59,9 +58,8 @@ const MIXED = { on: false, mixed: true, label: ['Mix|mixed'] };
 const ON = { on: true, mixed: false, label: [] };
 const OFF = { on: false, mixed: false, label: [] };
 
-// The Docker page in German, laid out: Unraid's header classes (load advanced, nine = Autostart, five = Uptime) and FV3's own
-// folder-common.css. jsdom has no layout, so the browser's is stubbed: a switch's track is 25 px, a shown label 7 px a character,
-// a header its set width, else 200 px as its column's content would make it
+// The Docker page in German with Unraid's header classes and FV3's folder-common.css. jsdom has no layout, so widths are stubbed:
+// a switch's track 25 px, a shown label 7 px a character, a header its set width, else 200 px
 const german = (view) => (p) => {
     const th = p.$('#docker_containers > thead > tr > th');
     th.eq(7).addClass('load advanced');
