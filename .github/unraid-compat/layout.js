@@ -52,4 +52,32 @@ function layoutState(page) {
     return { rules: Object.fromEntries(Object.entries(rules).map(([rule, problems]) => [rule, problems.join('; ')])) };
 }
 
-module.exports = { widths, layoutState };
+// The Docker rows' colours, '' when they hold: Unraid's stripes (a probe table beside the list) until the CSS Tool's two are set.
+// stripeVariable: Unraid's even-row stripe must read its variable (7.1+); 7.0 hardcodes it, so even rows keep Unraid's colour there
+function dockerRowColours(stripeVariable) {
+    const bg = (el) => getComputedStyle(el).backgroundColor;
+    const list = document.getElementById('docker_containers');
+    const probe = document.createElement('table');
+    probe.className = list.className;
+    probe.innerHTML = '<tbody><tr><td></td></tr><tr><td></td></tr></tbody>';
+    list.after(probe);
+    const unraid = [...probe.rows].map(bg);
+    probe.style.setProperty('--dynamix-tablesorter-tbody-row-alt-bg-color', 'rgb(4, 5, 6)');
+    const readsVariable = bg(probe.rows[1]) === 'rgb(4, 5, 6)';
+    probe.remove();
+    const wrong = (state, want) => [...document.querySelectorAll('#docker_list > tr')].map((row, i) => [row, i])
+        .filter(([row, i]) => row.getClientRects().length && bg(row) !== want[i % 2])
+        .map(([row, i]) => `${state}, row ${i + 1} is ${bg(row)}, not ${want[i % 2]}`);
+    const problems = wrong('with no CSS Tool colours', unraid);
+    if (stripeVariable && !readsVariable) problems.push("Unraid's even-row stripe no longer reads --dynamix-tablesorter-tbody-row-alt-bg-color, so the CSS Tool's even-row colour cannot reach the Docker rows");
+    const html = document.documentElement.style;
+    const names = ['--fv3-row-bg', '--fv3-row-alt-bg'];
+    const was = names.map((n) => html.getPropertyValue(n));
+    html.setProperty(names[0], 'rgb(1, 2, 3)');
+    html.setProperty(names[1], 'rgb(7, 8, 9)');
+    problems.push(...wrong("with the CSS Tool's row colours", ['rgb(1, 2, 3)', stripeVariable ? 'rgb(7, 8, 9)' : unraid[1]]));
+    names.forEach((n, i) => (was[i] ? html.setProperty(n, was[i]) : html.removeProperty(n)));
+    return problems.slice(0, 3).join('; ');
+}
+
+module.exports = { widths, layoutState, dockerRowColours };
