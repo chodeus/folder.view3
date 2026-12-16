@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks } = require('./hooks');
-const { widths, layoutState } = require('./layout');
+const { widths, layoutState, dockerRowColours } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -308,6 +308,7 @@ async function fv3Steps(tab, v) {
     const layout = await settled(tab, layoutState, page);
     if (layout.error) throw new Error(layout.error);
     for (const problem of Object.values(layout.rules)) check(!problem, `${where}: ${problem}`);
+    if (page === 'Docker') { const rows = await settled(tab, dockerRowColours); check(!rows, `${where}: ${rows}`); }
     // Only where Unraid alone fits: where it already scrolls sideways, FV3 may be wider
     const now = await tab.evaluate(widths), was = measured[where];
     if (was) check((!was.page || now.page) && (was.table !== true || now.table), `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);

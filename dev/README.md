@@ -129,8 +129,8 @@ Override these in your custom CSS by redefining them in `:root`. All are defined
 | `--fv3-appname-max-width` | `120px` | Max width before container names truncate |
 | `--fv3-appname-size` | `inherit` | Container name font size in previews |
 | `--fv3-chevron-size` | `14px` | Chevron button font size |
-| `--fv3-row-bg` | `transparent` | Folder row background |
-| `--fv3-row-alt-bg` | Unraid's `--dynamix-tablesorter-tbody-row-alt-bg-color` | Alternating row background |
+| `--fv3-row-bg` | `transparent` | Background of the odd rows |
+| `--fv3-row-alt-bg` | Unraid's `--dynamix-tablesorter-tbody-row-alt-bg-color` | Background of the even rows (on the Docker tab, Unraid 7.1 and later) |
 
 ### Colors — Dashboard only
 
