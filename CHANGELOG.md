@@ -2,6 +2,16 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: stock macOS builds, CSS Tool row backgrounds scoped to VMs, stale comments and CI scripts ref (#216)
+- feat: keep the reader's place when the Docker and VMs lists redraw; one Add Folder button (#217)
+- fix: a folder regex that doesn't compile shows its error under the field, and the editor won't save it (#222)
+- feat: the CSS Tool's row colours work on the Docker page (#221)
+- feat: folder autostart switch shows a third, mixed state (#215)
+- fix: the Docker and VMs pages free the old folder list on each reload (#224)
+- feat: a folder regex can match the image, a network or the Compose project, and ignore case (#225)
+
 ## 2026.11.17
 
 - Folder actions that Unraid refuses now show its reason instead of raw JSON
