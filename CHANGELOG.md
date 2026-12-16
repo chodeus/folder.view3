@@ -4,13 +4,17 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: stock macOS builds, CSS Tool row backgrounds scoped to VMs, stale comments and CI scripts ref (#216)
-- feat: keep the reader's place when the Docker and VMs lists redraw; one Add Folder button (#217)
-- fix: a folder regex that doesn't compile shows its error under the field, and the editor won't save it (#222)
-- feat: the CSS Tool's row colours work on the Docker page (#221)
-- feat: folder autostart switch shows a third, mixed state (#215)
-- fix: the Docker and VMs pages free the old folder list on each reload (#224)
-- feat: a folder regex can match the image, a network or the Compose project, and ignore case (#225)
+- A folder regex can match a container's image, network or Compose project instead of its name
+- Folder regexes have an Ignore case option, VM folders included
+- The folder autostart switch shows MIX when only some of its members autostart (by adman234)
+- The Docker and VMs pages keep their scroll position when the list redraws
+- The CSS Tool's row colours now work on the Docker page (alternate rows need Unraid 7.1+)
+- A VM folder's autostart switch now sets every VM in the folder, not just the first
+- A folder regex that doesn't compile now shows its error, and the editor won't save it
+- FolderView3 no longer keeps old folder lists in memory each time the Docker or VMs list reloads
+- Unraid's saved Docker order now agrees with the page for regexes with an escaped slash or accents
+- An open VM folder's bottom line now shows under its last VM
+- One Add Folder button shows, also when an older folder plugin has added its own
 
 ## 2026.11.17
 
