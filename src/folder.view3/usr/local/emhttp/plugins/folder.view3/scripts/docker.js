@@ -697,7 +697,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
         fv3Debug('createFolder', id, 'No dockerman containers — removed autostart toggle.');
     } else {
         // On only when every member autostarts; some but not all is drawn as mixed
-        const folderHasAutostart = autostart > 0 && autostart === autostartable;
+        const folderHasAutostart = autostart === autostartable;
         $(`#folder-${id}-auto`).switchButton({ labels_placement: 'right', off_label: $.i18n('off'), on_label: $.i18n('on'), checked: folderHasAutostart });
         fv3MarkAutostartMixed(id, autostart > 0 && autostart < autostartable);
         fv3Debug('createFolder', id, `Initialized autostart switchButton with checked=${folderHasAutostart}. Autostart count: ${autostart}/${autostartable}`);
@@ -734,55 +734,26 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
 
 // hideAllTips() and advancedAutostart() moved to advanced-preview.js (window globals)
 
-// Folder autostart toggle — sync each container's autostart to the folder's new state.
-const folderAutostart = async (el) => {
-    fv3Debug('folderAutostart', 'Entry. Event target:', el.target);
-    const status = el.target.checked;
-    // Element id is folder-<id>-auto and ids may contain '-', so strip the ends rather than split
-    const id = el.target.id.slice('folder-'.length, -'-auto'.length);
-    if (fv3AutostartQuiet.has(id)) return;
-    // Before the first await: switchButton animates the knob right after this handler returns
-    fv3MarkAutostartMixed(id, false);
+// Folder autostart toggle — sync each container's autostart to the folder's new state, one save at a time.
+const folderAutostart = (el) => fv3FolderAutostartChange(el, dockerMemberAutostartBoxes, async (id, status) => {
     fv3Debug('folderAutostart', `Folder ID: ${id}, New Status: ${status}`);
-    const containers = $(`.folder-${id}-element`);
-    fv3AutostartBusy.add(id);
-    try {
-        fv3Debug('folderAutostart', `Found ${containers.length} containers in folder ${id}.`);
-        for (const container of containers) {
-            const switchTd = $(container).children('td.advanced').next();
-            const containerAutostartCheckbox = $(switchTd).find('input.autostart')[0];
-            if (containerAutostartCheckbox) {
-                const cstatus = containerAutostartCheckbox.checked;
-                fv3Debug('folderAutostart', `Container ${$(container).find('.appname a').text().trim() || 'N/A'}: current autostart=${cstatus}. Folder target status=${status}`);
-                if (status !== cstatus) {
-                    fv3Debug('folderAutostart', 'Clicking autostart switch for container.');
-                    $(switchTd).children('.switch-button-background').click();
-                    await new Promise(resolve => {
-                        const timeout = setTimeout(resolve, 3000);
-                        $(document).one('ajaxComplete', () => { clearTimeout(timeout); resolve(); });
-                    });
-                }
-            } else {
-                fv3DebugWarn('folderAutostart', `Could not find autostart checkbox for a container in folder ${id}. TD element:`, switchTd[0]);
-            }
-        }
-    } finally {
-        fv3AutostartBusy.delete(id);
-        // A switch that did not go through leaves the folder mixed
-        fv3RedrawFolderAutostart(id, dockerMemberAutostartBoxes(id));
+    const boxes = dockerMemberAutostartBoxes(id);
+    fv3Debug('folderAutostart', `Found ${boxes.length} autostart switches in folder ${id}.`);
+    for (const box of boxes) {
+        fv3Debug('folderAutostart', `Container ${$(box).attr('container') || 'N/A'}: current autostart=${box.checked}. Folder target status=${status}`);
+        if (box.checked === status) continue;
+        $(box).siblings('.switch-button-background').click();
+        await new Promise(resolve => {
+            const timeout = setTimeout(resolve, 3000);
+            $(document).one('ajaxComplete', () => { clearTimeout(timeout); resolve(); });
+        });
     }
     fv3Debug('folderAutostart', id, 'Exit.');
-};
+});
 
 // The autostart checkboxes of a folder's containers (only Unraid-managed containers have one)
 const dockerMemberAutostartBoxes = (id) => $(`.folder-${id}-element`).map((i, row) => $(row).children('td.advanced').next().find('input.autostart')[0]);
-
-// One container's own switch changed: redraw its folder's switch (on, off or mixed)
-$(document).on('change', 'tr[class*="-element"] input.autostart', function () {
-    const id = fv3MemberFolderId($(this).closest('tr'));
-    if (id === null || fv3AutostartBusy.has(id)) return;
-    fv3RedrawFolderAutostart(id, dockerMemberAutostartBoxes(id));
-});
+fv3WatchMemberAutostart(dockerMemberAutostartBoxes);
 
 // Folder controls (dropdown, autostart, edit, remove, force-update)
 const dropDownButton = (id) => fv3DropDownButton('docker', globalFolders, id);

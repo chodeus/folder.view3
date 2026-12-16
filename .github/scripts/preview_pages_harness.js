@@ -246,21 +246,32 @@ const FOLDER_SETTINGS = {
     preview_overflow: 0, preview_row_separator: false, context: 0, context_trigger: 0, context_graph: 0, context_graph_time: 60, preview_border: false,
     lock_colors: true, update_column: false, use_global_defaults: false, default_action: false, expand_tab: false, override_default_actions: false, expand_dashboard: false,
 };
-// Unraid's switchButton as far as FV3 sees it: a .switch-button-background after the input that toggles it on click, its ON and
-// OFF labels, and option 'checked', which like the real one fires the input's change when it changes the state
+// Unraid's switchButton (webgui jquery.switchbutton.js) with its labels on the right, as FV3 and Unraid draw it. Drawing it sets
+// the input to options.checked, else to the box's own state, and fires change once. Each flip, by a click on the track or a
+// label or by option 'checked' with the other state, sets the input and fires change, then shows the new state's label
 const fakeSwitchButton = ($) => function (opts, key, value) {
     return this.each(function () {
         const $input = $(this);
-        const set = (checked) => { $input.prop('checked', checked); $input.trigger('change'); };
-        if (opts === 'option' && key === 'checked') {
-            if ($input.prop('checked') !== value) set(value);
+        if (opts === 'option') {
+            const sw = $input.data('fakeSwitch');
+            if (key === 'checked' && value !== sw.checked) sw.flip();
             return;
         }
-        $input.prop('checked', !!opts.checked);
-        const $bg = $('<div class="switch-button-background"><div class="switch-button-button"></div></div>').insertAfter($input);
-        $('<span class="switch-button-label off">').insertAfter($bg);
-        $('<span class="switch-button-label on">').insertAfter($bg.next());
-        $bg.on('click', () => set(!$input.prop('checked')));
+        const $bg = $('<div class="switch-button-background"><div class="switch-button-button"></div></div>');
+        const $off = $('<span class="switch-button-label off">').html(opts.off_label ?? 'OFF');
+        const $on = $('<span class="switch-button-label on">').html(opts.on_label ?? 'ON');
+        $input.hide().after($bg, $off, $on, $('<div>').css({ clear: 'left' }));
+        const sw = { checked: !(opts.checked === undefined ? $input.prop('checked') : opts.checked) };
+        sw.flip = () => {
+            sw.checked = !sw.checked;
+            $input.prop('checked', sw.checked).change();
+            $off.toggle(!sw.checked);
+            $on.toggle(sw.checked);
+            $bg.toggleClass('checked', sw.checked);
+        };
+        $input.data('fakeSwitch', sw);
+        [$bg, $off, $on].forEach(($el) => $el.on('click', () => { sw.flip(); return false; }));
+        sw.flip();
     });
 };
 
