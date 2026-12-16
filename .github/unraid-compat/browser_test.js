@@ -206,6 +206,39 @@ async function press(locator, what) {
 
 const waitEvents = (page, names) => page.waitForFunction((names) => names.every((n) => window.fv3Test.events.includes(n)), names, { timeout: 20000 });
 
+// The lists a reload must leave nothing behind for, checked in one view: Chromium (its CDP forces a garbage collection), first theme and width
+const LIST = { Docker: '#docker_list', VMs: '#kvm_list' };
+const memoryView = (v) => LIST[v.page] && v.kind === 'chromium' && v.theme === THEMES[0] && v.width === SIZES[0][0];
+
+// After 3 list reloads: no row of the first list in memory, no listener added to document, window or the list's table
+async function reloadsKeepNothing(tab, { where, page }) {
+    const cdp = await tab.context().newCDPSession(tab);
+    const listeners = async () => {
+        const counts = {};
+        for (const [name, expression] of [['document', 'document'], ['window', 'window'], ["the list's table", `document.querySelector('${LIST[page]}').closest('table')`]]) {
+            const { result } = await cdp.send('Runtime.evaluate', { expression });
+            for (const { type } of (await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId })).listeners) counts[`${name} ${type}`] = (counts[`${name} ${type}`] || 0) + 1;
+            await cdp.send('Runtime.releaseObject', { objectId: result.objectId });
+        }
+        return counts;
+    };
+    const had = await listeners();
+    const rows = await tab.evaluate((list) => (window.fv3TestOld = [...document.querySelectorAll(`${list} tr`)].map((r) => new WeakRef(r))).length, LIST[page]);
+    for (let i = 0; i < 3; i++) {
+        const before = await tab.evaluate((name) => window.fv3Test.events.filter((e) => e === name).length, DRAWN[page][0]);
+        await tab.evaluate(() => window.loadlist());
+        await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
+            .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
+    }
+    // Tooltipster keeps a tip's element until its own cleanup, every 20 s
+    await tab.waitForTimeout(21000);
+    for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
+    const kept = await tab.evaluate(() => window.fv3TestOld.filter((r) => r.deref()).length);
+    check(!kept, `${where}: ${kept} of the ${rows} rows of the list first drawn are still in memory after Unraid reloaded it 3 times: a reload must free the list it replaces`);
+    const added = Object.entries(await listeners()).filter(([k, n]) => n > (had[k] || 0)).map(([k, n]) => `${k} ${had[k] || 0} -> ${n}`);
+    check(!added.length, `${where}: Unraid's 3 list reloads added listeners to what a reload keeps: ${added.join(', ')}`);
+}
+
 // The popup's markup is indented HTML: with each blank text node set to one space nothing may move, as it does where Unraid's
 // tooltip box keeps line breaks (7.4's .tooltipster-content white-space: pre-line) and FV3 does not reset it
 function popupState(name) {
@@ -263,7 +296,7 @@ const VIEW_LIMIT = 90000;
 
 // One page in one browser, theme and width, through one pass's steps; false when it ended before the page drew
 async function view(browser, kind, theme, [width, height], page, steps) {
-    const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, theme, width, page, drew: false };
+    const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, kind, theme, width, page, drew: false };
     const { where, file } = v;
     const errors = [];
     let context, tab, timer;
@@ -329,6 +362,8 @@ async function fv3Steps(tab, v) {
     await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
     got = await settled(tab, READ[page]);
     check(same(got, WANT[page].open), `${where}: with ${folder} open, drawn as ${JSON.stringify(got)}, not ${JSON.stringify(WANT[page].open)}`);
+    // An icon still loading would read as broken: each gets 10 s to load or fail, then layoutState tells the two apart
+    await tab.waitForFunction(() => [...document.querySelectorAll('img.folder-img, img.fv3-folder-icon')].every((i) => i.complete), null, { timeout: 10000 }).catch(() => {});
     const layout = await settled(tab, layoutState, page);
     if (layout.error) throw new Error(layout.error);
     for (const problem of Object.values(layout.rules)) check(!problem, `${where}: ${problem}`);
@@ -341,7 +376,8 @@ async function fv3Steps(tab, v) {
     await tab.screenshot({ path: `${file}.png`, fullPage: true });
     if (PREVIEW[page]) {
         await press(tab.locator(PREVIEW[page]).first(), `${PREVIEWED}'s preview icon`);
-        await tab.waitForSelector('.tooltipster-base .preview-outbox', { state: 'visible', timeout: 10000 })
+        // A locator, not waitForSelector: its element handle would keep the popup's folder row in memory (reloadsKeepNothing)
+        await tab.locator('.tooltipster-base .preview-outbox').first().waitFor({ state: 'visible', timeout: 10000 })
             .catch(() => { throw new Error('the advanced preview did not open within 10 s'); });
         // The popup fades in and draws its graph after it opens
         const popup = await settled(tab, popupState, PREVIEWED);
@@ -355,6 +391,7 @@ async function fv3Steps(tab, v) {
     }
     const banners = await tab.evaluate(() => window.fv3Test.banners);
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
+    if (memoryView(v)) await reloadsKeepNothing(tab, v);
 }
 
 // Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch
