@@ -102,4 +102,4 @@ function missingHooks(hooks) {
     return hooks.map((h, i) => (present(h) ? -1 : i)).filter((i) => i >= 0);
 }
 
-module.exports = { HOOKS, tokens, mentions, describe, applies, forView, missingHooks };
+module.exports = { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older };
