@@ -237,7 +237,8 @@ async function reloadsKeepNothing(tab, { where, page }) {
     await tab.waitForTimeout(21000);
     for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
     const kept = await tab.evaluate(() => window.fv3TestOld.filter((r) => r.deref()).length);
-    check(!kept, `${where}: ${kept} of the ${rows} rows of the list first drawn are still in memory after Unraid reloaded it 3 times: a reload must free the list it replaces`);
+    // Unraid 7.0 and 7.1's readmore, on by default, keeps every old Docker row through a window resize handler, Unraid alone too
+    if (page !== 'Docker' || !older(version, '7.2')) check(!kept, `${where}: ${kept} of the ${rows} rows of the list first drawn are still in memory after Unraid reloaded it 3 times: a reload must free the list it replaces`);
     const added = Object.entries(await listeners()).filter(([k, n]) => n > (had[k] || 0)).map(([k, n]) => `${k} ${had[k] || 0} -> ${n}`);
     check(!added.length, `${where}: Unraid's 3 list reloads added listeners to what a reload keeps: ${added.join(', ')}`);
 }
