@@ -260,7 +260,10 @@ reviews:
         - Tests load the shipped source (folderview3.js, lib.php, the page
           scripts under jsdom) and run it. Flag a test that copies the logic it
           claims to check. Stubs are for Unraid's side only: HTTP, WebSocket,
-          Nchan, timers, and the two webGui PHP files lib.php requires.
+          Nchan, timers, the two webGui PHP files lib.php requires, and
+          Unraid's own page code FV3 calls: switchButton, Tooltipster, jQuery
+          UI's tabs, $.cookie, swal, loadlist, listview and resetSorting. The
+          compat browser test runs Unraid's real pages.
         - A stub must not hide the behaviour under test: a test of a save,
           import or update path must reach the real function that does it.
         - New fixtures hold synthetic names, ids and hosts only. The FolderView
