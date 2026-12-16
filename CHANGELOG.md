@@ -2,6 +2,20 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- A folder regex can match a container's image, network or Compose project instead of its name
+- Folder regexes have an Ignore case option, VM folders included
+- The folder autostart switch shows MIX when only some of its members autostart (by adman234)
+- The Docker and VMs pages keep their scroll position when the list redraws
+- The CSS Tool's row colours now work on the Docker page (alternate rows need Unraid 7.1+)
+- A VM folder's autostart switch now sets every VM in the folder, not just the first
+- A folder regex that doesn't compile now shows its error, and the editor won't save it
+- FolderView3 no longer keeps old folder lists in memory each time the Docker or VMs list reloads
+- Unraid's saved Docker order now agrees with the page for regexes with an escaped slash or accents
+- An open VM folder's bottom line now shows under its last VM
+- One Add Folder button shows, also when an older folder plugin has added its own
+
 ## 2026.11.17
 
 - Folder actions that Unraid refuses now show its reason instead of raw JSON
