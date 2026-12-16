@@ -198,6 +198,11 @@ window.fv3Cleanups = [];
 window.addEventListener('beforeunload', () => {
     fv3Cleanups.forEach(fn => { try { fn(); } catch(e) {} });
 });
+// Observers of the list now drawn, disconnected when the next draw starts. Never fv3Cleanups: it runs only when the page is
+// left, so each draw's observers would keep that draw's rows in memory
+let fv3DrawObservers = [];
+window.fv3DrawObserver = (observer) => { fv3DrawObservers.push(observer); return observer; };
+window.fv3NewDraw = () => { fv3DrawObservers.forEach(o => o.disconnect()); fv3DrawObservers = []; };
 
 // Incognito mode
 window.fv3Incognito = false;
@@ -1817,9 +1822,7 @@ window.fv3SetupPreviewMode = (folder, id, globalFolders) => {
                 img.addEventListener('error', () => requestAnimationFrame(onPreviewSettled), { once: true });
             }
         });
-        const ro = new ResizeObserver(() => requestAnimationFrame(onPreviewSettled));
-        ro.observe(el);
-        fv3Cleanups.push(() => ro.disconnect());
+        fv3DrawObserver(new ResizeObserver(() => requestAnimationFrame(onPreviewSettled))).observe(el);
     } else if (folder.settings.preview_overflow === 2) {
         $preview.addClass('fv3-overflow-scroll');
         requestAnimationFrame(() => {
@@ -1827,16 +1830,14 @@ window.fv3SetupPreviewMode = (folder, id, globalFolders) => {
                 el.classList.remove('fv3-overflow-scroll');
             }
         });
-        const ro = new ResizeObserver(() => {
+        fv3DrawObserver(new ResizeObserver(() => {
             el.classList.add('fv3-overflow-scroll');
             requestAnimationFrame(() => {
                 if (el.scrollWidth <= el.clientWidth) {
                     el.classList.remove('fv3-overflow-scroll');
                 }
             });
-        });
-        ro.observe(el);
-        fv3Cleanups.push(() => ro.disconnect());
+        })).observe(el);
     } else {
         const clipPreview = () => {
             const children = el.children;
@@ -1873,9 +1874,7 @@ window.fv3SetupPreviewMode = (folder, id, globalFolders) => {
                 img.addEventListener('load', () => requestAnimationFrame(clipPreview), { once: true });
             }
         });
-        const ro = new ResizeObserver(() => requestAnimationFrame(clipPreview));
-        ro.observe(el);
-        fv3Cleanups.push(() => ro.disconnect());
+        fv3DrawObserver(new ResizeObserver(() => requestAnimationFrame(clipPreview))).observe(el);
     }
 };
 

@@ -17,7 +17,7 @@ function layoutState(page) {
     const tall = (node) => { const r = document.createRange(); r.selectNodeContents(node); return Math.round(r.getBoundingClientRect().height); };
     const shown = (label, nameEl, icon, other, loose) => [
         !nameEl || !seen(nameEl) ? `${label}'s name cannot be seen` : tall(nameEl) > 1.5 * tall(other) ? `${label}'s name is ${tall(nameEl)} px tall, ${loose}'s ${tall(other)} px` : '',
-        !icon || !seen(icon) ? `${label}'s icon cannot be seen` : !icon.complete || !icon.naturalWidth ? `${label}'s icon did not load` : '',
+        !icon || !seen(icon) ? `${label}'s icon cannot be seen` : !icon.complete ? `${label}'s icon was still loading after a 10 s wait` : !icon.naturalWidth ? `${label}'s icon did not load` : '',
     ].filter(Boolean);
     // A folder by its name's text, even where that text cannot be seen
     const nameOf = (el) => el?.textContent.trim() || 'a folder';

@@ -44,6 +44,8 @@ const createFolders = async () => {
 
     let foldersDone = {};
 
+    // The last draw's observers stop here; draws never overlap (fv3ListDrawer)
+    fv3NewDraw();
     const restoreScroll = fv3KeepScroll();
     folderEvents.dispatchEvent(new CustomEvent('vm-pre-folders-creation', {detail: {
         folders: folders,
@@ -122,17 +124,9 @@ const createFolders = async () => {
             });
             if (orphans.length) applyVmZebra();
         };
-        const mo = new MutationObserver(adoptDetailRows);
-        mo.observe(kvmList, { childList: true });
-        fv3Cleanups.push(() => mo.disconnect());
+        fv3DrawObserver(new MutationObserver(adoptDetailRows)).observe(kvmList, { childList: true });
         adoptDetailRows();
     }
-
-    document.getElementById('kvm_table')?.addEventListener('click', (e) => {
-        if (e.target.closest('a[onclick*="toggle_id"]')) {
-            setTimeout(applyVmZebra, 400);
-        }
-    });
 
     requestAnimationFrame(() => fv3SyncPreviewHeights());
 
@@ -779,6 +773,10 @@ window.loadlist = (x) => {
 };
 
 fv3SetupResizeListeners(() => globalFolders, 'vm_listview_mode');
+// Once per page, not per draw: the table outlives every list reload
+document.addEventListener('click', (e) => {
+    if (e.target.closest('#kvm_table a[onclick*="toggle_id"]')) setTimeout(applyVmZebra, 400);
+});
 
 const createFolderBtn = () => fv3CreateFolderBtn('vm', '/VMs/Folder');
 

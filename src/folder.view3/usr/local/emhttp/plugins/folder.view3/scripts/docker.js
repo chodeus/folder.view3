@@ -83,13 +83,9 @@ const createFolders = async () => {
     fv3Debug('createFolders', 'Initialized foldersDone', foldersDone);
 
 
-    if(folderobserver) {
-        fv3Debug('createFolders', 'Disconnecting existing folderobserver.');
-        folderobserver.disconnect();
-        folderobserver = undefined;
-    }
-
-    folderobserver = new MutationObserver((mutationList, observer) => {
+    // The last draw's observers stop here; draws never overlap (fv3ListDrawer)
+    fv3NewDraw();
+    folderobserver = fv3DrawObserver(new MutationObserver((mutationList, observer) => {
         fv3Debug('folderobserver', 'Mutation observed', mutationList);
         for (const mutation of mutationList) {
             if(/^load-/.test(mutation.target.id)) {
@@ -97,7 +93,7 @@ const createFolders = async () => {
                 $('i#folder-' + mutation.target.id).attr('class', mutation.target.className)
             }
         }
-    });
+    }));
     fv3Debug('createFolders', 'New folderobserver created.');
 
     const restoreScroll = fv3KeepScroll();

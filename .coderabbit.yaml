@@ -235,7 +235,12 @@ reviews:
           only for a service the fake does not run (ABSENT) or for Unraid's
           own unload handler. Clicks are a user's; only where an element of
           Unraid's page frame named in FRAME covers the target is the click
-          dispatched instead.
+          dispatched instead. In one Chromium view of Docker and of VMs,
+          3 list reloads must each draw the list as it was; after the third,
+          no row of the first list may be left in memory (Docker from Unraid
+          7.2: before it, Unraid's own readmore keeps old rows) and no
+          listener may be added to document, window or the list's table (CDP
+          forces the garbage collection).
           fake_logs.php holds the log checks both tests run. package.json
           pins playwright-core to the image's version, which
           browser_test.sh checks.
