@@ -161,7 +161,8 @@ jobs:
       - name: PHP syntax check and PHP tests
         env:
           PHP_VERSION: ${{ matrix.php }}
-        run: docker run --rm -v "$PWD:/repo" -w /repo "php:${PHP_VERSION}-cli" bash .github/scripts/php_tests.sh
+        # Not Docker Hub: see .github/unraid-compat/Dockerfile
+        run: docker run --rm -v "$PWD:/repo" -w /repo "public.ecr.aws/docker/library/php:${PHP_VERSION}-cli" bash .github/scripts/php_tests.sh
 
   unraid:
     name: Unraid ${{ matrix.unraid }}${{ matrix.row && format(' ({0})', matrix.row) || '' }}
