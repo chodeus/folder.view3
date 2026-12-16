@@ -151,7 +151,12 @@ function testHelpers() {
     const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr`)].filter(seen).map((row) => row.classList.contains('folder')
         ? `${row.querySelector('.folder-appname').innerText.trim()} [${[...row.querySelectorAll('.folder-preview span.outer')].filter(seen).map(name).join(', ')}]`
         : name(row.querySelector(`td.${nameCell} span.outer`)));
-    window.fv3Test = { events, seen, name, members, tableRows, banners };
+    // What scrolls a list: the list itself where it scrolls on its own (7.0-7.1's fixed table header), else the page
+    const scroller = (list) => {
+        const el = document.querySelector(list);
+        return /auto|scroll/.test(getComputedStyle(el).overflowY) ? el : document.scrollingElement;
+    };
+    window.fv3Test = { events, seen, name, members, tableRows, banners, scroller };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw
@@ -209,6 +214,18 @@ const waitEvents = (page, names) => page.waitForFunction((names) => names.every(
 // The lists a reload must leave nothing behind for, checked in one view: Chromium (its CDP forces a garbage collection), first theme and width
 const LIST = { Docker: '#docker_list', VMs: '#kvm_list' };
 const memoryView = (v) => LIST[v.page] && v.kind === 'chromium' && v.theme === THEMES[0] && v.width === SIZES[0][0];
+// The reader's place through list reloads in each browser at the first theme's second width; the folder editor in the first theme at every width
+const placeView = (v) => LIST[v.page] && v.theme === THEMES[0] && v.width === SIZES[1][0];
+const editorView = (v) => LIST[v.page] && v.theme === THEMES[0];
+const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
+
+// One reload of Unraid's list, until FV3 has drawn it
+async function reloadList(tab, page, i) {
+    const before = await tab.evaluate((name) => window.fv3Test.events.filter((e) => e === name).length, DRAWN[page][0]);
+    await tab.evaluate(() => window.loadlist());
+    await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
+        .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
+}
 
 // 3 list reloads: each drawn as the list was, then no row of the first list in memory and no listener added to document,
 // window or the list's table
@@ -226,10 +243,7 @@ async function reloadsKeepNothing(tab, { where, page }) {
     const had = await listeners();
     const rows = await tab.evaluate((list) => (window.fv3TestOld = [...document.querySelectorAll(`${list} tr`)].map((r) => new WeakRef(r))).length, LIST[page]);
     for (let i = 0; i < 3; i++) {
-        const before = await tab.evaluate((name) => window.fv3Test.events.filter((e) => e === name).length, DRAWN[page][0]);
-        await tab.evaluate(() => window.loadlist());
-        await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
-            .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
+        await reloadList(tab, page, i);
         const got = await settled(tab, READ[page]);
         check(same(got, WANT[page].open), `${where}: after Unraid's list reload ${i + 1} of 3, drawn as ${JSON.stringify(got)}, not ${JSON.stringify(WANT[page].open)}`);
     }
@@ -241,6 +255,107 @@ async function reloadsKeepNothing(tab, { where, page }) {
     if (page !== 'Docker' || !older(version, '7.2')) check(!kept, `${where}: ${kept} of the ${rows} rows of the list first drawn are still in memory after Unraid reloaded it 3 times: a reload must free the list it replaces`);
     const added = Object.entries(await listeners()).filter(([k, n]) => n > (had[k] || 0)).map(([k, n]) => `${k} ${had[k] || 0} -> ${n}`);
     check(!added.length, `${where}: Unraid's 3 list reloads added listeners to what a reload keeps: ${added.join(', ')}`);
+}
+
+// Where what scrolls the list (fv3Test.scroller) stands, after it is taken to `top` when one is given ('end' for its end)
+function listScroll([list, top]) {
+    const scroller = window.fv3Test.scroller(list);
+    if (top !== undefined) scroller.scrollTop = top === 'end' ? scroller.scrollHeight : top;
+    return scroller.scrollTop;
+}
+
+// The first row in view at the top of what scrolls the list, and how far below that top it sits
+function placeState(list) {
+    const el = document.querySelector(list);
+    const scroller = window.fv3Test.scroller(list);
+    const edge = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+    const rows = [...el.children].filter((r) => r.getClientRects().length);
+    const i = rows.findIndex((r) => r.getBoundingClientRect().top >= edge - 0.5);
+    return i < 0 ? 'no row in view' : `row ${i + 1} of ${rows.length}, ${Math.round(rows[i].getBoundingClientRect().top - edge)} px below the top`;
+}
+
+// 3 list reloads with `what` scrolled to its end: the list Unraid lands before FV3 draws its folders is shorter, and must not move it
+async function placeKept(tab, where, page, what) {
+    if (!check(await tab.evaluate(listScroll, [LIST[page], 'end']) > 0, `${where}: ${what} does not scroll, so the place a reload keeps was not tested`)) return;
+    const was = await settled(tab, placeState, LIST[page]);
+    for (let i = 0; i < 3; i++) {
+        await reloadList(tab, page, i);
+        const now = await settled(tab, placeState, LIST[page]);
+        check(now === was, `${where}: with ${what} scrolled to its end, Unraid's list reload ${i + 1} of 3 left ${now} in view, not ${was} as before`);
+    }
+    // A reload whose folder data is slow: the reader scrolls once Unraid's list is in, and the draw leaves them there
+    let answer;
+    const slow = new Promise((resolve) => { answer = resolve; });
+    const info = '**/plugins/folder.view3/server/read_info.php*';
+    await tab.route(info, async (route) => { await slow; await route.continue(); });
+    try {
+        const before = await tab.evaluate((name) => window.fv3Test.events.filter((e) => e === name).length, DRAWN[page][0]);
+        await tab.evaluate(() => window.loadlist());
+        await tab.waitForFunction((list) => document.querySelector(list).children.length && !document.querySelector(`${list} > tr.folder`), LIST[page], { timeout: 20000 })
+            .catch(() => { throw new Error("Unraid's reloaded list did not land within 20 s"); });
+        const to = await tab.evaluate(listScroll, [LIST[page], 20]);
+        await tab.waitForTimeout(200);
+        answer();
+        await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
+            .catch(() => { throw new Error('FV3 did not draw the reloaded list within 20 s of its folder data'); });
+        const at = await settled(tab, listScroll, [LIST[page]]);
+        check(Math.abs(at - to) <= 1, `${where}: the reader scrolled ${what} to ${to} while FV3 waited for its folder data, and the draw moved it to ${at}`);
+    } finally {
+        answer();
+        await tab.unroute(info);
+    }
+}
+
+// The page freshly drawn, its folder opened as a user opens it
+async function openFresh(tab, v) {
+    await load(tab, v);
+    await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+    const [folder, opened, open] = OPEN[v.page];
+    await open(tab);
+    await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
+}
+
+// The reader's place through reloads, in a window short enough to scroll; on 7.0-7.1 also with Display Settings' fixed table
+// header, where the list scrolls itself
+async function reloadsKeepPlace(tab, v) {
+    const { where, page } = v;
+    await tab.setViewportSize({ width: v.width, height: 320 });
+    await openFresh(tab, v);
+    await placeKept(tab, where, page, 'the page');
+    if (!older(version, '7.2')) return;
+    await display({ resize: '1' }, 'the fixed table header');
+    try {
+        await openFresh(tab, v);
+        // Unraid sizes the list to the window, and the fake's few rows fit: its resize(), run on every reload, gives a box they overflow
+        const fits = await tab.evaluate((list) => {
+            if (typeof window.resize !== 'function') return false;
+            const unraid = window.resize;
+            window.resize = () => { unraid(); $(list).height(100); };
+            window.resize();
+            return true;
+        }, LIST[page]);
+        if (!fits) throw new Error("Unraid's fixed table header is on, but the page has no resize() to size the list");
+        await placeKept(tab, `${where} (fixed table header)`, page, 'the list');
+    } finally {
+        await display({ resize: '0' }, "Unraid's own table header back");
+    }
+}
+
+// The folder editor's regex error, on its own line under the Regex field and lined up with it: beside it, it squeezes the field
+async function regexErrorUnderField(tab, v) {
+    const { where, page } = v;
+    await load(tab, { ...v, page: EDITOR[page] });
+    const field = tab.locator('input[name="regex"]');
+    await field.waitFor({ timeout: 20000 }).catch(() => { throw new Error("the folder editor's Regex field did not show within 20 s"); });
+    await field.fill('([');
+    const got = await settled(tab, () => {
+        const f = document.querySelector('input[name="regex"]').getBoundingClientRect();
+        const warning = document.getElementById('fv3-regex-warning');
+        const w = warning.getBoundingClientRect();
+        const at = (r) => `${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)}`;
+        return { seen: window.fv3Test.seen(warning), under: w.top >= f.bottom - 1 && Math.abs(w.left - f.left) <= 1, field: at(f), error: at(w) };
+    });
+    check(got.seen && got.under, `${where}: the folder editor's regex error is ${got.seen ? `at ${got.error}` : 'not seen'}, not on its own line under the Regex field (${got.field})`);
 }
 
 // The popup's markup is indented HTML: with each blank text node set to one space nothing may move, as it does where Unraid's
@@ -335,6 +450,10 @@ async function load(tab, { where, page, theme }) {
 
 // Unraid alone: its list drawn, the widths FV3's pass compares with, and which of FV3's hooks it lacks
 const measured = {}, lacking = new Map();
+// The setup's requests, for a setting a view changes: they outlive a view whose time ran out
+let admin;
+// Unraid's Display Settings, as its page saves them
+const display = (settings, what) => post(admin, '/update.php', { '#file': 'dynamix/dynamix.cfg', '#section': 'display', ...settings, csrf_token: fakeToken }, what);
 async function aloneSteps(tab, v) {
     await load(tab, v);
     // An FV3 page hook left in place would compare FV3 with itself
@@ -396,6 +515,8 @@ async function fv3Steps(tab, v) {
     const banners = await tab.evaluate(() => window.fv3Test.banners);
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
+    if (placeView(v)) await reloadsKeepPlace(tab, v);
+    if (editorView(v)) await regexErrorUnderField(tab, v);
 }
 
 // Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch
@@ -460,6 +581,7 @@ function hookFiles(webgui) {
     const browsers = { chromium: await chromium.launch(), firefox: await firefox.launch() };
     const setup = await browsers.chromium.newContext();
     const tab = await setup.newPage();
+    admin = setup.request;
     const loaded = await tab.goto(`${base}/Docker`);
     if (loaded?.status() !== 200) throw new Error(`/Docker answered ${loaded?.status()}, so the setup could not read Unraid's token`);
     // lib.sh gives every fake this token and a real Unraid never has it, so no real server on this loopback is written to
@@ -474,8 +596,7 @@ function hookFiles(webgui) {
     let undrawn = 0;
     try {
         for (const [i, theme] of THEMES.entries()) {
-            // As Unraid's Display Settings saves it
-            await post(setup.request, '/update.php', { '#file': 'dynamix/dynamix.cfg', '#section': 'display', theme, csrf_token: token }, `the ${theme} theme`);
+            await display({ theme }, `the ${theme} theme`);
             if (!ALONE) for (const [card, layout] of [['docker', LAYOUTS[i][0]], ['vm', LAYOUTS[i][1]]]) {
                 await post(setup.request, '/plugins/folder.view3/server/update_settings.php', { key: `dashboard_${card}_layout`, value: layout, csrf_token: token }, `the Dashboard's ${layout} ${card} card`);
             }

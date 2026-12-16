@@ -54,5 +54,73 @@ const scroller = (p, start) => {
             `draws=${drawn() - before} at=${s.at} moves=${JSON.stringify(s.moves)} errors=${p.errors.join('; ')}`);
     }
 
+    // A reload holds the page at its height until its list is drawn. jsdom lays nothing out, so the page's height is given
+    const folders = { lab: vm('vm-a') };
+    const vmPage = async () => {
+        const p = await drawVms({ folders, names: ['vm-a', 'vm-b'], prefs: ['folder-lab', 'vm-a', 'vm-b'] });
+        Object.defineProperty(p.w.document.documentElement, 'scrollHeight', { configurable: true, get: () => 2000 });
+        // Unraid's VM list request: the list lands when the test says
+        const land = p.w.loadlist_original;
+        p.w.loadlist_original = () => {};
+        const outcomes = (o) => (p.w.fv3DrawLog || []).filter((d) => d.outcome === o).length;
+        return { p, land, outcomes, held: () => p.w.document.documentElement.style.minHeight };
+    };
+    // read.php as the test answers it: refused, or held until the test answers it with the folders
+    const folderData = (p, refuse) => {
+        const get = p.$.get;
+        const waiting = [];
+        p.$.get = (url) => {
+            if (!url.includes('/read.php?')) return get(url);
+            const d = p.$.Deferred();
+            if (refuse) d.reject({ status: 500 }); else waiting.push(() => d.resolve(JSON.parse(JSON.stringify(folders))));
+            return d;
+        };
+        return waiting;
+    };
+
+    {
+        const { p, land, outcomes, held } = await vmPage();
+        folderData(p, true);
+        p.g('loadlist()');
+        const during = held();
+        land();
+        p.g('fv3DrawList()');
+        for (let i = 0; i < 20 && !outcomes('failed'); i++) await p.tick(100);
+        // The user is told twice: the banner for the failed read, the console for the draw it stopped
+        const errors = p.errors.filter((e) => !/Could not load folder data|VM: folder rendering failed/.test(e));
+        check('VMs: a draw that fails lets go of the height its reload held', during === '2000px' && outcomes('failed') === 1 && held() === '' && !errors.length,
+            `during=${during} failed=${outcomes('failed')} after=${held()} errors=${errors.join('; ')}`);
+    }
+
+    {
+        const { p, held } = await vmPage();
+        p.g('loadlist()');
+        await p.tick(29000);
+        const still = held();
+        await p.tick(1000);
+        check('VMs: a reload whose list never lands lets go of the height after 30 s', still === '2000px' && held() === '' && !p.errors.length,
+            `at 29 s ${still}, at 30 s ${held()} errors=${p.errors.join('; ')}`);
+    }
+
+    {
+        const { p, land, outcomes, held } = await vmPage();
+        const answer = folderData(p, false);
+        p.g('loadlist()');
+        land();
+        p.g('fv3DrawList()');
+        await p.tick(100);
+        // A second reload while the first list's draw waits for its folder data
+        p.g('loadlist()');
+        answer[0]();
+        for (let i = 0; i < 20 && outcomes('drawn') < 2; i++) await p.tick(100);
+        const between = held();
+        land();
+        p.g('fv3DrawList()');
+        answer[1]();
+        for (let i = 0; i < 20 && outcomes('drawn') < 3; i++) await p.tick(100);
+        check("VMs: a reload during a draw holds the height until that reload's own list is drawn", between === '2000px' && outcomes('drawn') === 3 && held() === '' && !p.errors.length,
+            `after the first draw ${between}, after the second ${held()} draws=${outcomes('drawn')} errors=${p.errors.join('; ')}`);
+    }
+
     done();
 })();
