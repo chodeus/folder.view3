@@ -236,9 +236,9 @@ reviews:
           own unload handler. Clicks are a user's; only where an element of
           Unraid's page frame named in FRAME covers the target is the click
           dispatched instead. In one Chromium view of Docker and of VMs,
-          3 list reloads must leave no row of the first list in memory and
-          add no listener to document, window or the list's table (CDP forces
-          the garbage collection).
+          each of 3 list reloads must draw the list as it was, then leave no
+          row of the first list in memory and add no listener to document,
+          window or the list's table (CDP forces the garbage collection).
           fake_logs.php holds the log checks both tests run. package.json
           pins playwright-core to the image's version, which
           browser_test.sh checks.

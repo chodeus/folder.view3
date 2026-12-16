@@ -210,7 +210,8 @@ const waitEvents = (page, names) => page.waitForFunction((names) => names.every(
 const LIST = { Docker: '#docker_list', VMs: '#kvm_list' };
 const memoryView = (v) => LIST[v.page] && v.kind === 'chromium' && v.theme === THEMES[0] && v.width === SIZES[0][0];
 
-// After 3 list reloads: no row of the first list in memory, no listener added to document, window or the list's table
+// 3 list reloads: each drawn as the list was, then no row of the first list in memory and no listener added to document,
+// window or the list's table
 async function reloadsKeepNothing(tab, { where, page }) {
     const cdp = await tab.context().newCDPSession(tab);
     const listeners = async () => {
@@ -229,6 +230,8 @@ async function reloadsKeepNothing(tab, { where, page }) {
         await tab.evaluate(() => window.loadlist());
         await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
             .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
+        const got = await settled(tab, READ[page]);
+        check(same(got, WANT[page].open), `${where}: after Unraid's list reload ${i + 1} of 3, drawn as ${JSON.stringify(got)}, not ${JSON.stringify(WANT[page].open)}`);
     }
     // Tooltipster keeps a tip's element until its own cleanup, every 20 s
     await tab.waitForTimeout(21000);
