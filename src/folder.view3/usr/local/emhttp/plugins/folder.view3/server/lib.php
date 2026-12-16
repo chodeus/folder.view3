@@ -405,7 +405,7 @@
     // `folder.view3: <name>` label claims keyed by container name — getDockerContainers()
     // carries no Labels, so read the same raw endpoint readInfo() uses. Returns null on a
     // failed/partial/unnamed read so callers fail closed rather than treat label-assigned
-    // containers as unassigned (#214 class). $facts gets each container's folder-rule facts from the same read.
+    // containers as unassigned (#214 class). $facts gets each container's folder-rule facts (fv3_rule_facts).
     function fv3_read_container_labels(DockerClient $dockerClient, array $allContainerNames, ?array &$facts = null): ?array {
         $ctLabels = [];
         $facts = [];

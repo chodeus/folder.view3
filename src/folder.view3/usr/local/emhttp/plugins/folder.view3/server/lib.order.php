@@ -272,7 +272,7 @@
     }
 
     // Membership, explicit > label > regex/rule (#46/#55), for syncContainerOrder and read_membership.php (#61); $prefs orders it as the page
-    // draws it (fv3_live_order; of two matches the first drawn wins). $ctFacts: fv3_rule_facts() by name; without it only tag: names match
+    // draws it (fv3_live_order; of two matches the first drawn wins). $ctFacts: fv3_rule_facts() by name; without it net: and compose: match nothing, tag: reads names only
     function fv3_compute_folder_membership(array $folders, array $allContainerNames, array $ctLabels, array $prefs = [], array $ctFacts = []): array {
         $live = fv3_live_order($allContainerNames, $prefs);
         // One malformed entry is dropped or filled in, not allowed to abort every folder's sync

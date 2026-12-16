@@ -113,6 +113,8 @@ const check = (label, ok, detail) => {
     };
     const e = await openEditor({ id: 'A', folders, containers: ['immich_server', 'immich_postgres', 'plex', 'sonarr'] });
     check('the editor loads without errors', e.loaded && e.errors.length === 0, e.errors);
+    const groups = [...e.picker.querySelectorAll('optgroup')].map((g) => g.label);
+    check('with no Compose project on this server, the rule picker shows the app presets alone', JSON.stringify(groups) === '["App presets"]', groups);
 
     check('rows held by a specific regex are hidden', e.row('immich_server').held && !e.row('immich_server').visible && !e.row('immich_postgres').visible);
     check('rows only a catch-all matches stay shown', !e.row('plex').held && e.row('plex').visible && e.row('sonarr').visible);

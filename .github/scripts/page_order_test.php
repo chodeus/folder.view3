@@ -164,7 +164,7 @@ $wait = fn(array $names): array => array_map(fn($n) => $n === 'z1' ? 'z1 30' : $
 // read_membership.php with Docker folder rules, which read each container's raw entry: its networks, its Compose project, its image
 $ruled = function () use ($setPrefs, $configDir, $endpoint, $folder): array {
     $setPrefs(null);
-    file_put_contents("$configDir/docker.json", json_encode(['n' => $folder('Net', [], 'net:br0'), 'c' => $folder('Stack', [], 'compose:immich'), 't' => $folder('Arr', [], 'tag:arr'), 'r' => $folder('Re', [], '^Plex')]));
+    file_put_contents("$configDir/docker.json", json_encode(['n' => $folder('Net', [], 'net:br0'), 'c' => $folder('Stack', [], 'compose:immich'), 't' => $folder('Arr', [], 'tag:arr'), 'r' => $folder('Re', [], '^Plex'), 'b' => $folder('Bad', [], '[')]));
     $net = fn(string $n) => ['HostConfig' => ['NetworkMode' => $n], 'NetworkSettings' => ['Networks' => [$n => []]]];
     $r = $endpoint('read_membership.php', 'GET', ['type' => 'docker'], ['fv3tNames' => ['vpn', 'vlan', 'immich_server', 'tv', 'Plex', 'plex2', 'movies'], 'fv3tRaw' => [
         'vpn' => $net('br0'), 'vlan' => $net('br0.10'), 'immich_server' => ['Labels' => ['com.docker.compose.project' => 'immich']], 'tv' => ['Image' => 'lscr.io/linuxserver/radarr:latest'],
@@ -233,7 +233,7 @@ $cases = [
         $order(['z' => $folder('Zulu', [], '^web'), 'a' => $folder('Alpha', [], '^web')], ['web1'], []), ['web1', 'folder-a', 'folder-z']],
     ['read_membership.php: an explicit entry beats a label (s1), a label places a loose container (mid); with nothing saved the folder first A-Z whose regex matches wins (Dup: r1, y1)',
         $membership(null), [1, '200', ['alpha' => 'Dup', 'mid' => 'Zulu', 'n1' => 'Numbers', 'o1' => 'Old', 'r1' => 'Dup', 'r2' => 'Dup', 's1' => 'Seven', 'y1' => 'Dup', 'y2' => 'Dup', 'z1' => 'Zulu', 'z2' => 'Zulu']]],
-    ['read_membership.php: net:br0 takes the container on br0 but not one on br0.10, compose: and tag: read the raw entry, a regex stays case-sensitive',
+    ['read_membership.php: net:br0 takes the container on br0 but not one on br0.10, compose: and tag: read the raw entry, a regex stays case-sensitive, one that does not compile takes nothing',
         $ruled(), ['200', ['Plex' => 'Re', 'immich_server' => 'Stack', 'movies' => 'Arr', 'tv' => 'Arr', 'vpn' => 'Net']]],
     ['with a saved order, the folders it names win first, then the rest (Rex, Yankee before Dup); a file cut off mid-save reads as nothing saved, as on the page',
         [$membership($userprefs($fixture['prefs'])), $membership($userprefs(array_reverse($fixture['containers']))), $membership($cutOff)],
