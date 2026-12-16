@@ -267,8 +267,8 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     if (folder.regex && typeof folder.regex === 'string' && folder.regex.trim() !== "") {
         fv3Debug('createFolder', id, `Regex defined: '${folder.regex}'. Filtering orderSnapshotAtFolderStart.`);
         try {
-            const re = new RegExp(folder.regex);
-            const regexMatches = orderSnapshotAtFolderStart.filter(el => containersInfo[el] && re.test(el) && !combinedContainers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el));
+            const matches = fv3FolderMatcher(folder);
+            const regexMatches = orderSnapshotAtFolderStart.filter(el => containersInfo[el] && matches(el, fv3MatchFacts(containersInfo[el])) && !combinedContainers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el));
             regexMatches.forEach(match => combinedContainers.push(match));
             fv3Debug('createFolder', id, 'Regex matches added:', regexMatches, "Combined containers after regex:", [...combinedContainers]);
         } catch (e) {

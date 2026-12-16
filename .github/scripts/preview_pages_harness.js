@@ -281,8 +281,9 @@ const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${nam
     `<td>${auto === null ? '' : `<input type="checkbox" class="autostart" container="${name}"${auto ? ' checked' : ''}>`}</td><td></td></tr>`;
 
 // The Docker page drawn by the real createFolders() from docker.json's folders, Docker's container names and userprefs.cfg's values.
-// autostart: the containers that autostart (default all); compose: those another manager runs, with no autostart switch
-const drawDocker = async ({ folders, containers, prefs, listed, api = false, autostart, compose = [], switchButton }) => {
+// autostart: the containers that autostart (default all); compose: those another manager runs, with no autostart switch;
+// raw: container name => more fields of its read_info.php entry (Docker's list fields; info.Config.Image)
+const drawDocker = async ({ folders, containers, prefs, listed, api = false, autostart, compose = [], switchButton, raw = {} }) => {
     const sid = (i) => String(i).padStart(12, 'a');
     const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
@@ -300,7 +301,9 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false, aut
         'read_unraid_order.php': () => JSON.stringify(listed || saved.concat(missing)),
     } });
     shown.forEach((n, i) => {
-        info[n] = p.ct(sid(i), n);
+        const { info: more, ...fields } = raw[n] || {};
+        info[n] = { ...p.ct(sid(i), n), ...fields };
+        if (more?.Config?.Image) info[n].info.Config = { ...info[n].info.Config, Image: more.Config.Image };
         if (compose.includes(n)) info[n].info.State.manager = 'composeman';
         else if (autostart) info[n].info.State.Autostart = autostart.includes(n);
     });

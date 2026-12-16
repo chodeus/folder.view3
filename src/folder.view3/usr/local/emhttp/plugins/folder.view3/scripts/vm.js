@@ -176,8 +176,8 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
 
     if (folder.regex && typeof folder.regex === 'string' && folder.regex.trim() !== "") {
         try {
-            const regex = new RegExp(folder.regex);
-            const regexMatches = order.filter(el => vmInfo[el] && regex.test(el) && !folder.containers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el));
+            const matches = fv3FolderMatcher(folder, false);
+            const regexMatches = order.filter(el => vmInfo[el] && matches(el) && !folder.containers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el));
             folder.containers = folder.containers.concat(regexMatches);
         } catch (e) {
             console.warn(`folder.view3: Invalid regex "${folder.regex}" in VM folder "${folder.name}"`);

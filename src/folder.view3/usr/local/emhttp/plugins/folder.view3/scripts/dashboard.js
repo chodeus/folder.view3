@@ -290,9 +290,9 @@ const createFolderDocker = (folder, id, position, order, containersInfo, folders
     if (!Array.isArray(folder.containers)) { folder.containers = []; }
     if (folder.regex && typeof folder.regex === 'string' && folder.regex.trim() !== "") {
         try {
-            const regex = new RegExp(folder.regex);
+            const matches = fv3FolderMatcher(folder);
             // Match live container names only — 'order' also holds folder-<id> placeholders (issue #47)
-            folder.containers = folder.containers.concat(order.filter(el => containersInfo[el] && regex.test(el) && !folder.containers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el)));
+            folder.containers = folder.containers.concat(order.filter(el => containersInfo[el] && matches(el, fv3MatchFacts(containersInfo[el])) && !folder.containers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el)));
         } catch (e) { console.error('[FV3] Invalid regex:', folder.regex, e); }
     }
 
@@ -505,9 +505,9 @@ const createFolderVM = (folder, id, position, order, vmInfo, foldersDone) => {
     if (!Array.isArray(folder.containers)) { folder.containers = []; }
     if (folder.regex && typeof folder.regex === 'string' && folder.regex.trim() !== "") {
         try {
-            const regex = new RegExp(folder.regex);
+            const matches = fv3FolderMatcher(folder, false);
             // Match live VM names only — 'order' also holds folder-<id> placeholders (issue #47)
-            folder.containers = folder.containers.concat(order.filter(el => vmInfo[el] && regex.test(el) && !folder.containers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el)));
+            folder.containers = folder.containers.concat(order.filter(el => vmInfo[el] && matches(el) && !folder.containers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el)));
         } catch (e) { console.error('[FV3] Invalid regex:', folder.regex, e); }
     }
 

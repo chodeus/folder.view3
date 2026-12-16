@@ -405,14 +405,17 @@
     // `folder.view3: <name>` label claims keyed by container name — getDockerContainers()
     // carries no Labels, so read the same raw endpoint readInfo() uses. Returns null on a
     // failed/partial/unnamed read so callers fail closed rather than treat label-assigned
-    // containers as unassigned (#214 class).
-    function fv3_read_container_labels(DockerClient $dockerClient, array $allContainerNames): ?array {
+    // containers as unassigned (#214 class). $facts gets what a folder's Match reads of each (fv3_match_facts).
+    function fv3_read_container_labels(DockerClient $dockerClient, array $allContainerNames, ?array &$facts = null): ?array {
         $ctLabels = [];
+        $facts = [];
         $rawCts = fv3_docker_quiet(fn() => $dockerClient->getDockerJSON("/containers/json?all=1"));
         if (!is_array($rawCts)) {
             fv3_debug_log("fv3_read_container_labels: read unavailable");
             return null;
         }
+        // The image each was created from, as Unraid lists it (inspect; cached by the name read before this one)
+        $created = array_column(fv3_docker_quiet(fn() => $dockerClient->getDockerContainers()) ?: [], 'Image', 'Name');
         $answered = [];
         foreach ($rawCts as $rc) {
             $rcRaw = is_array($rc) ? ($rc['Names'][0] ?? '') : '';
@@ -423,6 +426,7 @@
             }
             $rcName = ltrim($rcRaw, '/');
             $answered[$rcName] = true;
+            $facts[$rcName] = fv3_match_facts(is_string($created[$rcName] ?? null) ? array_replace_recursive($rc, ['info' => ['Config' => ['Image' => $created[$rcName]]]]) : $rc);
             $rcLabel = $rc['Labels']['folder.view3'] ?? '';
             if (is_string($rcLabel) && $rcLabel !== '') { $ctLabels[$rcName] = $rcLabel; }
         }
@@ -627,6 +631,8 @@
     require_once(__DIR__ . '/lib.folders.php');
     // Docker and VM order: userprefs.cfg, the autostart file, folder membership and the page order
     require_once(__DIR__ . '/lib.order.php');
+    // A folder's regex with its Match and Ignore case, for membership and the foreign import
+    require_once(__DIR__ . '/lib.match.php');
 
     function exportAll() : array {
         global $configDir;
