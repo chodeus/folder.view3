@@ -1974,18 +1974,20 @@ window.fv3InstallDockerTableWidthFix = () => {
 
     const autostartIdx = headers.findIndex(h => h.classList && h.classList.contains('nine'));
     if (autostartIdx >= 0 && !displayHidden[autostartIdx]) {
-        const folderRow = tbl.querySelector('tr.folder');
-        const cell = folderRow?.children[folderRow.children.length - 2];
-        let visibleNeed = 100;
-        if (cell) {
+        // The widest folder switch with its shown label: a folder's mixed label can be longer than On and Off
+        let need = 0;
+        tbl.querySelectorAll('tr.folder').forEach(folderRow => {
+            const cell = folderRow.children[folderRow.children.length - 2];
+            if (!cell) return;
             const switchBg = cell.querySelector('.switch-button-background');
             const labels = Array.from(cell.querySelectorAll('.switch-button-label'))
                 .filter(l => getComputedStyle(l).display !== 'none');
             let total = 0;
             if (switchBg) total += switchBg.getBoundingClientRect().width;
             for (const l of labels) total += l.getBoundingClientRect().width;
-            if (total > 0) visibleNeed = Math.max(Math.ceil(total) + 24, 100);
-        }
+            if (total > need) need = total;
+        });
+        const visibleNeed = need > 0 ? Math.max(Math.ceil(need) + 24, 100) : 100;
         if (maxCols[autostartIdx] > visibleNeed) maxCols[autostartIdx] = visibleNeed;
     }
 
@@ -2320,3 +2322,79 @@ window.fv3SetupResizeListeners = (folderMapGetter, cookieName) => {
         }, 100);
     }, true);
 };
+
+// switchButton knows only on and off. A folder where some members autostart and some do not is drawn unchecked (one click
+// turns them all on), with the knob in the middle and the langs "mixed" label: td.fv3-autostart-mixed in folder-common.css.
+const fv3AutostartQuiet = new Set();   // folders whose switch is being set by code: its change handler does nothing
+const fv3AutostartBusy = new Set();    // folders switching their members: member changes do not redraw the folder
+
+const fv3AutostartDrawnMixed = (id) => $(`#folder-${id}-auto`).closest('td').hasClass('fv3-autostart-mixed');
+
+// A folder's own switch changed (its change handler): switchMembers(id, on) switches each member, then the folder is redrawn
+// from boxes(id), its members' input.autostart
+async function fv3FolderAutostartChange(el, boxes, switchMembers) {
+    // Element id is folder-<id>-auto and ids may contain '-', so strip the ends rather than split
+    const id = el.target.id.slice('folder-'.length, -'-auto'.length);
+    if (fv3AutostartQuiet.has(id)) return;
+    const wasMixed = fv3AutostartDrawnMixed(id);
+    // Before the first await: switchButton animates the knob right after this handler returns
+    fv3MarkAutostartMixed(id, false);
+    fv3AutostartBusy.add(id);
+    try {
+        await switchMembers(id, el.target.checked);
+    } finally {
+        fv3AutostartBusy.delete(id);
+        // From the members as they ended: one the reader switched back while the folder was saving leaves it mixed
+        fv3RedrawFolderAutostart(id, boxes(id), wasMixed);
+    }
+}
+
+// A member's own switch changed: redraw its folder's switch (on, off or mixed), unless that folder is switching its members
+function fv3WatchMemberAutostart(boxes) {
+    $(document).on('change', 'tr[class*="-element"] input.autostart', function () {
+        const id = fv3MemberFolderId($(this).closest('tr'));
+        if (id === null || fv3AutostartBusy.has(id)) return;
+        fv3RedrawFolderAutostart(id, boxes(id));
+    });
+}
+
+function fv3MarkAutostartMixed(id, mixed) {
+    const $td = $(`#folder-${id}-auto`).closest('td');
+    $td.toggleClass('fv3-autostart-mixed', mixed).children('.fv3-autostart-mixed-label').remove();
+    if (mixed) {
+        const $bg = $td.children('.switch-button-background');
+        // data-i18n: script.php translates the page again once the language pack loads. The click: Unraid binds clicks only to
+        // its own ON and OFF labels
+        $('<span class="switch-button-label fv3-autostart-mixed-label" data-i18n="mixed">').text(fv3I18nOr('mixed', 'Mix'))
+            .on('click', () => $bg.trigger('click'))
+            .insertAfter($bg);
+    }
+}
+
+// Redraw a folder's switch from its members' own switches ($boxes: their input.autostart), without switching any member.
+// wasMixed: how the folder was drawn before the change, for a caller that has already redrawn it
+function fv3RedrawFolderAutostart(id, $boxes, wasMixed = fv3AutostartDrawnMixed(id)) {
+    const $input = $(`#folder-${id}-auto`);
+    if (!$input.siblings('.switch-button-background').length || !$boxes.length) return;
+    const on = $boxes.filter(':checked').length;
+    const all = on === $boxes.length;
+    const mixed = on > 0 && !all;
+    // The class goes first: switchButton animates the knob from where it is drawn now
+    fv3MarkAutostartMixed(id, false);
+    if ($input.prop('checked') !== all) {
+        fv3AutostartQuiet.add(id);
+        try { $input.switchButton('option', 'checked', all); } finally { fv3AutostartQuiet.delete(id); }
+    }
+    fv3MarkAutostartMixed(id, mixed);
+    // The Docker autostart column is sized to the widest label: measure again, every view (the VMs page has no such table)
+    if (mixed !== wasMixed) {
+        fv3ResetWidthSnapshots();
+        fv3ScheduleWidthFix();
+    }
+}
+
+// The folder id of a member row (class folder-<id>-element; ids may contain '-')
+function fv3MemberFolderId(row) {
+    const cls = ($(row).attr('class') || '').split(/\s+/).find((c) => /^folder-.+-element$/.test(c));
+    return cls ? cls.slice('folder-'.length, -'-element'.length) : null;
+}

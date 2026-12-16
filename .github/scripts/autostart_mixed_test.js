@@ -1,0 +1,186 @@
+// node .github/scripts/autostart_mixed_test.js — a folder's autostart switch shows on, off or mixed from its members' switches, on the
+// Docker and VMs pages drawn by the real createFolders, and the Docker autostart column fits each folder's label (npm ci in this folder first)
+'use strict';
+const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Three folders by default: some, all and none of their members autostart; the id my-some has a '-'. On Docker, app-g runs under
+// Compose and has no autostart switch. before(p): runs on the Docker page before it is drawn
+const open = async (kind, { members, autostart, before } = {}) => {
+    const docker = kind === 'docker';
+    members = members || { 'my-some': ['app-a', 'app-b', 'app-c'], all: ['app-d', 'app-e', ...(docker ? ['app-g'] : [])], none: ['app-f'] };
+    autostart = autostart || ['app-a', 'app-c', 'app-d', 'app-e'];
+    const names = Object.values(members).flat();
+    const prefs = [...Object.keys(members).map((id) => `folder-${id}`), ...names];
+    let p;
+    if (docker) {
+        const folders = Object.fromEntries(Object.entries(members).map(([id, containers]) => [id, { name: id, regex: '', containers }]));
+        const d = await drawDocker({ folders, containers: names, prefs, autostart, compose: names.includes('app-g') ? ['app-g'] : [], switchButton: fakeSwitchButton });
+        if (before) before(d.p);
+        if (!await d.draw()) throw new Error(`Docker page not drawn: ${d.p.errors.join('; ')}`);
+        p = d.p;
+    } else {
+        const folders = Object.fromEntries(Object.entries(members).map(([id, containers]) => [id,
+            { name: id, icon: '', regex: '', containers, settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
+        p = await drawVms({ folders, names, prefs, autostart, switchButton: fakeSwitchButton });
+    }
+    const box = (n) => p.$(docker ? `input.autostart[container="${n}"]` : `input.autostart[uuid="u${names.indexOf(n)}"]`);
+    // Unraid's side, the boundary: once the list is in it draws every member's switch, then binds the change handler that saves
+    // it with a POST, whose ajaxComplete folderAutostart waits for on the Docker page. Each save is counted
+    const posted = [];
+    const switches = p.$(names.filter((n) => box(n).length).map((n) => box(n)[0]));
+    switches.switchButton({ labels_placement: 'right', on_label: 'On', off_label: 'Off' });
+    switches.on('change', function () {
+        const n = names.find((m) => box(m)[0] === this);
+        posted.push(n);
+        p.realAjax({ url: docker ? '/plugins/dynamix.docker.manager/include/UpdateConfig.php' : '/plugins/dynamix.vm.manager/include/VMajax.php', type: 'POST', data: { name: n } });
+    });
+    const settle = async () => { for (let i = 0; i < 40; i++) await p.tick(100); };
+    const td = (id) => p.$(`#folder-${id}-auto`).closest('td');
+    return {
+        p, posted, box, settle,
+        // What the reader sees of a folder's switch: on or off, drawn mixed (knob centred), and its label with the key script.php translates
+        folder: (id) => ({
+            on: p.$(`#folder-${id}-auto`).prop('checked'),
+            mixed: td(id).hasClass('fv3-autostart-mixed'),
+            label: td(id).children('.fv3-autostart-mixed-label').map((i, e) => `${p.$(e).text()}|${p.$(e).attr('data-i18n')}`).get(),
+        }),
+        switches: () => names.filter((n) => box(n).length).map((n) => `${n}:${box(n).prop('checked') ? 'on' : 'off'}`).join(' '),
+        clickMember: async (n) => { box(n).siblings('.switch-button-background').trigger('click'); await settle(); },
+        // during(): runs right after the click, before the saves it starts are answered; its result is returned
+        clickFolder: async (id, during) => { td(id).children('.switch-button-background').trigger('click'); const seen = during && during(); await settle(); return seen; },
+        clickMixLabel: async (id) => { td(id).children('.fv3-autostart-mixed-label').trigger('click'); await settle(); },
+    };
+};
+
+const MIXED = { on: false, mixed: true, label: ['Mix|mixed'] };
+const ON = { on: true, mixed: false, label: [] };
+const OFF = { on: false, mixed: false, label: [] };
+
+// The Docker page in German with Unraid's header classes and FV3's folder-common.css. jsdom has no layout, so widths are stubbed:
+// a switch's track 25 px, a shown label 7 px a character, a header its set width, else 200 px
+const german = (view) => (p) => {
+    const th = p.$('#docker_containers > thead > tr > th');
+    th.eq(7).addClass('load advanced');
+    th.eq(8).addClass('nine');
+    th.eq(9).addClass('five');
+    // Unraid's jquery.switchbutton.css floats the track and its labels; FV3's own sheet loads after it
+    p.$('<style>').text('.switch-button-label{float:left}.switch-button-background{float:left}').appendTo('head');
+    p.$('<style>').text(read('styles/folder-common.css')).appendTo('head');
+    p.$('<input type="checkbox" class="advancedview">').appendTo('body');
+    p.$.i18n = (key) => ({ on: 'Ein', off: 'Aus', mixed: 'Gemischt' }[key] || key);
+    p.$.cookie = (name) => (name === 'docker_listview_mode' ? view.mode : undefined);
+    const width = (el) => {
+        if (p.w.getComputedStyle(el).display === 'none') return 0;
+        if (el.matches('th')) return parseFloat(el.style.width) || 200;
+        if (el.matches('.switch-button-background')) return 25;
+        return el.matches('.switch-button-label') ? 7 * el.textContent.length : 0;
+    };
+    p.w.HTMLElement.prototype.getBoundingClientRect = function () {
+        const w = width(this);
+        return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
+    };
+};
+// Each width the autostart column is set to: the widest folder's switch and shown label, plus 24 px, at least 100 px
+const FITS_EIN = '100px';                      // 25 + 3 × 7 + 24 = 70, so the 100 px floor
+const FITS_GEMISCHT = `${25 + 8 * 7 + 24}px`;  // 105 px
+
+(async () => {
+    for (const kind of ['docker', 'vm']) {
+        const t = await open(kind);
+        const s = (id) => t.folder(id);
+        check(`${kind}: some members autostart: the folder is drawn off and mixed, with one "Mix" label`, same(s('my-some'), MIXED), s('my-some'));
+        check(`${kind}: every member autostarts: the folder is on${kind === 'docker' ? ', a Compose member without a switch left out' : ''}`, same(s('all'), ON), s('all'));
+        check(`${kind}: no member autostarts: the folder is off`, same(s('none'), OFF), s('none'));
+
+        await t.clickMember('app-b');
+        check(`${kind}: the last member switched on: the folder turns on, and no other member is switched`,
+            same(s('my-some'), ON) && same(t.posted, ['app-b']), { folder: s('my-some'), posted: t.posted });
+
+        t.posted.length = 0;
+        await t.clickMember('app-a');
+        check(`${kind}: one member switched off: the folder is mixed again, and the others stay on`,
+            same(s('my-some'), MIXED) && same(t.posted, ['app-a']) && t.switches().startsWith('app-a:off app-b:on app-c:on'), { folder: s('my-some'), posted: t.posted, switches: t.switches() });
+
+        t.posted.length = 0;
+        await t.clickMixLabel('my-some');
+        check(`${kind}: a click on the "Mix" label switches on only the member that was off`,
+            same(s('my-some'), ON) && same(t.posted, ['app-a']) && t.switches().startsWith('app-a:on app-b:on app-c:on'), { folder: s('my-some'), posted: t.posted, switches: t.switches() });
+
+        t.posted.length = 0;
+        const midway = await t.clickFolder('my-some', () => ({ folder: s('my-some'), switches: t.switches() }));
+        // The Docker page waits for each container's save before the next: the folder must not flip to mixed meanwhile
+        if (kind === 'docker') {
+            check('docker: while the folder switches its members one by one, its switch stays off, not mixed',
+                same(midway.folder, OFF) && midway.switches.startsWith('app-a:off app-b:on app-c:on'), midway);
+        }
+        check(`${kind}: a click on an on folder switches each of its members off`,
+            same(s('my-some'), OFF) && same([...t.posted].sort(), ['app-a', 'app-b', 'app-c']) && t.switches().startsWith('app-a:off app-b:off app-c:off'), { folder: s('my-some'), posted: t.posted, switches: t.switches() });
+
+        if (kind === 'docker') {
+            // The folder turns app-a on and waits for its save; the reader switches app-a back off meanwhile, and the folder goes on
+            // with app-b and app-c
+            t.posted.length = 0;
+            await t.clickFolder('my-some', () => t.box('app-a').siblings('.switch-button-background').trigger('click'));
+            check('docker: a member the reader switches back while the folder saves leaves the folder mixed, not on',
+                same(s('my-some'), MIXED) && same([...t.posted].sort(), ['app-a', 'app-a', 'app-b', 'app-c']) && t.switches().startsWith('app-a:off app-b:on app-c:on'), { folder: s('my-some'), posted: t.posted, switches: t.switches() });
+        }
+
+        check(`${kind}: the other folders and their members are untouched`,
+            same(s('all'), ON) && same(s('none'), OFF) && t.switches().endsWith('app-d:on app-e:on app-f:off'), { all: s('all'), none: s('none'), switches: t.switches() });
+        check(`${kind}: no page errors`, t.p.errors.length === 0, t.p.errors);
+    }
+
+    {
+        // A mixed folder below one that is on: the column fits the longer label, not only the first folder's
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], 'my-some': ['app-a', 'app-b', 'app-c'] }, autostart: ['app-a', 'app-d', 'app-e'], before: german({ mode: 'basic' }) });
+        await t.settle();
+        const col = t.p.$('#docker_containers th.nine')[0].style.width;
+        check('docker widths: a later folder drawn mixed: the autostart column fits its "Gemischt" label', same(t.folder('my-some').mixed, true) && col === FITS_GEMISCHT, { col, folder: t.folder('my-some') });
+        // jsdom has no layout: what keeps the line whole is no float and no wrapping, read from the cascade
+        const flow = (id) => {
+            const td = t.p.$(`#folder-${id}-auto`).closest('td')[0];
+            const style = (el) => (el ? `${t.p.w.getComputedStyle(el).float}/${t.p.w.getComputedStyle(el).display}` : 'missing');
+            return { wrap: t.p.w.getComputedStyle(td).whiteSpace, track: style(td.querySelector('.switch-button-background')), label: style(td.querySelector('.fv3-autostart-mixed-label')) };
+        };
+        check('docker widths: the mixed folder\'s switch and "Gemischt" sit on one line: not floated, not wrapped',
+            same(flow('my-some'), { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inline-block' }), flow('my-some'));
+        check('docker widths: a folder that is on keeps Unraid\'s floated switch', same(flow('all').track, 'left/block'), flow('all'));
+        // Each measurement can move the other columns (docker.js replays the last one for that reason)
+        const runs = t.p.w.fv3GetWidthState().runs;
+        await t.clickMember('app-b');
+        check('docker widths: a member switched while its folder stays mixed: the table is not measured again',
+            same(t.folder('my-some').mixed, true) && t.p.w.fv3GetWidthState().runs === runs, { runs: [runs, t.p.w.fv3GetWidthState().runs], folder: t.folder('my-some') });
+        check('docker widths: no page errors on the laid-out page', t.p.errors.length === 0, t.p.errors);
+    }
+
+    {
+        // Switched by the reader: the column grows when a folder turns mixed and shrinks back once it is not, in both list views
+        const view = { mode: 'basic' };
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german(view) });
+        const col = () => t.p.$('#docker_containers th.nine')[0].style.width;
+        // Unraid's basic/advanced toggle: it sets the cookie, then the checkbox's change runs. docker.js puts the old widths back and
+        // sets the new ones on the next animation frame, which jsdom runs on the real clock
+        const toggle = async (mode) => {
+            view.mode = mode;
+            t.p.$('.advancedview').prop('checked', mode === 'advanced').trigger('change');
+            await new Promise((resolve) => t.p.w.requestAnimationFrame(() => resolve()));
+            await t.settle();
+        };
+        await t.settle();
+        check('docker widths: no folder mixed: the autostart column fits "Ein"', col() === FITS_EIN, col());
+        await toggle('advanced');
+        await toggle('basic');
+        await t.clickMember('app-a');
+        check('docker widths: a member switched on turns its folder mixed: the column grows to fit "Gemischt"',
+            same(t.folder('two').mixed, true) && col() === FITS_GEMISCHT, { col: col(), folder: t.folder('two') });
+        await toggle('advanced');
+        check('docker widths: the advanced view, measured before the folder turned mixed, fits "Gemischt" too', col() === FITS_GEMISCHT, col());
+        await t.clickFolder('two');
+        check('docker widths: a click on the mixed folder turns it on: the column is back to fit "Ein"',
+            same(t.folder('two'), { on: true, mixed: false, label: [] }) && col() === FITS_EIN, { col: col(), folder: t.folder('two') });
+        check('docker widths: no page errors while switching', t.p.errors.length === 0, t.p.errors);
+    }
+    done();
+})();

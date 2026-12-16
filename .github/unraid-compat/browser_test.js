@@ -234,6 +234,30 @@ function popupState(name) {
     };
 }
 
+// A folder's autostart switch and its members' as drawn: each knob's centre from its track's in px (Unraid's switch puts it at an end)
+function autostartState([id, members]) {
+    const { seen } = window.fv3Test;
+    const input = document.getElementById(`folder-${id}-auto`);
+    const cell = input?.closest('td');
+    if (!cell?.querySelector('.switch-button-button')) return { error: 'the folder has no autostart switch' };
+    const box = (el) => el.getBoundingClientRect();
+    const knob = (td) => {
+        const k = box(td.querySelector('.switch-button-button')), t = box(td.querySelector('.switch-button-background'));
+        return Math.round((k.left + k.right - t.left - t.right) / 2);
+    };
+    const track = box(cell.querySelector('.switch-button-background'));
+    const labels = [...cell.querySelectorAll('.switch-button-label')].filter(seen);
+    return {
+        folder: { on: input.checked, mixed: cell.classList.contains('fv3-autostart-mixed'), knob: knob(cell) },
+        label: labels.map((l) => l.textContent.trim()).join(' + '),
+        beside: labels.every((l) => box(l).top < track.bottom && box(l).bottom > track.top),
+        members: Object.fromEntries(members.map((m) => {
+            const sw = document.querySelector(`input.autostart[container="${m}"]`);
+            return [m, sw ? { on: sw.checked, knob: knob(sw.closest('td')) } : 'no switch'];
+        })),
+    };
+}
+
 // A page whose script never yields stalls page.evaluate, which has no timeout: past this the view fails, not the step's time limit
 const VIEW_LIMIT = 90000;
 
@@ -313,6 +337,7 @@ async function fv3Steps(tab, v) {
     const now = await tab.evaluate(widths), was = measured[where];
     if (was) check((!was.page || now.page) && (was.table !== true || now.table), `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
     else if (Object.keys(measured).length) check(false, `${where}: widths not compared, the Unraid-alone pass did not measure this view`);
+    if (page === 'Docker') await mixedAutostart(tab, where);
     await tab.screenshot({ path: `${file}.png`, fullPage: true });
     if (PREVIEW[page]) {
         await press(tab.locator(PREVIEW[page]).first(), `${PREVIEWED}'s preview icon`);
@@ -330,6 +355,24 @@ async function fv3Steps(tab, v) {
     }
     const banners = await tab.evaluate(() => window.fv3Test.banners);
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
+}
+
+// Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch
+// turns Media back to mixed. Its knob must sit where Unraid draws an On member's, and in the middle of the track when mixed
+async function mixedAutostart(tab, where) {
+    const read = () => settled(tab, autostartState, [MEDIA, ['app-a', 'app-b']]);
+    const start = await read();
+    if (start.error) throw new Error(`Media: ${start.error}`);
+    const onKnob = start.members['app-a']?.knob, offKnob = start.members['app-b']?.knob;
+    const want = (folder, label, appB) => ({ folder, label, beside: true, members: { 'app-a': { on: true, knob: onKnob }, 'app-b': appB ? { on: true, knob: onKnob } : { on: false, knob: offKnob } } });
+    const mixed = want({ on: false, mixed: true, knob: 0 }, 'Mix', false);
+    if (!check(same(start, mixed) && onKnob !== offKnob, `${where}: Media's autostart switch is drawn as ${JSON.stringify(start)}, not mixed: ${JSON.stringify(mixed)}`)) return;
+    await press(tab.locator(`#folder-${MEDIA}-auto ~ .switch-button-background`), "Media's autostart switch");
+    const all = await read(), allOn = want({ on: true, mixed: false, knob: onKnob }, 'On', true);
+    if (!check(same(all, allOn), `${where}: a click on Media's mixed autostart switch drew ${JSON.stringify(all)}, not ${JSON.stringify(allOn)}`)) return;
+    await press(tab.locator('input.autostart[container="app-b"] ~ .switch-button-background'), "app-b's autostart switch");
+    const back = await read();
+    check(same(back, mixed), `${where}: app-b's autostart switched back off drew Media's as ${JSON.stringify(back)}, not mixed: ${JSON.stringify(mixed)}`);
 }
 
 // A save as the page posts it; anything but a 200, or an FV3 answer without FV3's header, stops the run

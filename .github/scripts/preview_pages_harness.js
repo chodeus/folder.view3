@@ -143,7 +143,8 @@ const makePage = async (opts = {}) => {
     const resized = (el = w.document.documentElement) => observing.filter(([, t]) => t === el).forEach(([o]) => o.cb([{ target: el }], o));
     $.i18n = (key) => key;
     $.fn.i18n = function () { return this; };
-    $.fn.switchButton = function () { return this; };
+    // Unraid's switchButton plugin: drawn by opts.switchButton (fakeSwitchButton) when a test clicks the switches, else a no-op
+    $.fn.switchButton = opts.switchButton ? opts.switchButton($) : function () { return this; };
     $.fn.tabs = function () { return this; };
     $.cookie = () => undefined;
     // Tooltipster: captures the options; open()/close() call the plugin's own callbacks
@@ -245,14 +246,43 @@ const FOLDER_SETTINGS = {
     preview_overflow: 0, preview_row_separator: false, context: 0, context_trigger: 0, context_graph: 0, context_graph_time: 60, preview_border: false,
     lock_colors: true, update_column: false, use_global_defaults: false, default_action: false, expand_tab: false, override_default_actions: false, expand_dashboard: false,
 };
-// Unraid's row for one container (DockerContainers.php), cut to the cells docker.js reads
-const dockerRow = (name, sid) => `<tr class="sortable" id="ct-${name}"><td class="ct-name"><span class="outer"><span id="${sid}" class="hand"><img class="img" src=""></span>` +
+// Unraid's switchButton (webgui jquery.switchbutton.js), labels on the right: drawing it sets the input to options.checked (else its
+// own state) and fires change once; each flip (track or label click, option 'checked') sets the input, fires change, shows its label
+const fakeSwitchButton = ($) => function (opts, key, value) {
+    return this.each(function () {
+        const $input = $(this);
+        if (opts === 'option') {
+            const sw = $input.data('fakeSwitch');
+            if (key === 'checked' && value !== sw.checked) sw.flip();
+            return;
+        }
+        const $bg = $('<div class="switch-button-background"><div class="switch-button-button"></div></div>');
+        const $off = $('<span class="switch-button-label off">').html(opts.off_label ?? 'OFF');
+        const $on = $('<span class="switch-button-label on">').html(opts.on_label ?? 'ON');
+        $input.hide().after($bg, $off, $on, $('<div>').css({ clear: 'left' }));
+        const sw = { checked: !(opts.checked === undefined ? $input.prop('checked') : opts.checked) };
+        sw.flip = () => {
+            sw.checked = !sw.checked;
+            $input.prop('checked', sw.checked).change();
+            $off.toggle(!sw.checked);
+            $on.toggle(sw.checked);
+            $bg.toggleClass('checked', sw.checked);
+        };
+        $input.data('fakeSwitch', sw);
+        [$bg, $off, $on].forEach(($el) => $el.on('click', () => { sw.flip(); return false; }));
+        sw.flip();
+    });
+};
+
+// Unraid's row for one container (DockerContainers.php), cut to the cells docker.js reads; auto null: no autostart switch (not dockerman)
+const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${name}"><td class="ct-name"><span class="outer"><span id="${sid}" class="hand"><img class="img" src=""></span>` +
     `<span class="inner"><span class="appname"><a class="exec">${name}</a></span><br><i id="load-${sid}" class="fa fa-play started green-text"></i><span class="state">started</span></span></span></td>` +
     '<td class="updatecolumn"><span class="green-text">up-to-date</span></td><td></td><td></td><td></td><td></td><td></td><td class="advanced"></td>' +
-    `<td><input type="checkbox" class="autostart" container="${name}"></td><td></td></tr>`;
+    `<td>${auto === null ? '' : `<input type="checkbox" class="autostart" container="${name}"${auto ? ' checked' : ''}>`}</td><td></td></tr>`;
 
-// The Docker page drawn by the real createFolders() from docker.json's folders, Docker's container names and userprefs.cfg's values
-const drawDocker = async ({ folders, containers, prefs, listed, api = false }) => {
+// The Docker page drawn by the real createFolders() from docker.json's folders, Docker's container names and userprefs.cfg's values.
+// autostart: the containers that autostart (default all); compose: those another manager runs, with no autostart switch
+const drawDocker = async ({ folders, containers, prefs, listed, api = false, autostart, compose = [], switchButton }) => {
     const sid = (i) => String(i).padStart(12, 'a');
     const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
@@ -261,7 +291,7 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false }) =
     // false = 0); how it orders several missing ones among themselves is its own tie-break, so they stay as given
     const shown = missing.concat(saved);
     const info = {};
-    const p = await makePage({ page: 'docker', api, answers: {
+    const p = await makePage({ page: 'docker', api, switchButton, answers: {
         'read.php': () => JSON.stringify(defs),
         'read_order.php': () => JSON.stringify(prefs),
         'read_info.php': () => JSON.stringify(info),
@@ -269,7 +299,12 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false }) =
         // readUnraidOrder() to the fixture's own list
         'read_unraid_order.php': () => JSON.stringify(listed || saved.concat(missing)),
     } });
-    shown.forEach((n, i) => { info[n] = p.ct(sid(i), n); });
+    shown.forEach((n, i) => {
+        info[n] = p.ct(sid(i), n);
+        if (compose.includes(n)) info[n].info.State.manager = 'composeman';
+        else if (autostart) info[n].info.State.Autostart = autostart.includes(n);
+    });
+    const auto = (n) => (compose.includes(n) ? null : info[n].info.State.Autostart);
     const posts = [];
     // A request whose url holds an entry of `failing` is refused (503, with a reason as sync_order.php gives one). One in
     // `dropped` goes through jQuery's own ajax and gets the empty 200 Unraid before 7.4 answers a stale csrf_token with
@@ -285,7 +320,7 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false }) =
     // One list load: Unraid replaces the rows, then the page builds its folders. The harness clock is manual, so tick() moves it
     const render = () => {
         p.$('#docker_list').empty();
-        shown.forEach((n, i) => p.$(dockerRow(n, sid(i))).appendTo('#docker_list'));
+        shown.forEach((n, i) => p.$(dockerRow(n, sid(i), auto(n))).appendTo('#docker_list'));
     };
     const draw = async () => {
         render();
@@ -306,19 +341,20 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false }) =
 };
 
 // Unraid's row for one VM (VMMachines.php), stopped, with its hidden detail row
-const vmRow = (name, i) => `<tr parent-id="${i}" class="sortable"><td class="vm-name"><span class="outer"><span id="vm-u${i}" class="hand"><img class="img" src=""></span>` +
+const vmRow = (name, i, auto = false) => `<tr parent-id="${i}" class="sortable"><td class="vm-name"><span class="outer"><span id="vm-u${i}" class="hand"><img class="img" src=""></span>` +
     `<span class="inner"><a>${name}</a><br><i class="fa fa-square stopped red-text"></i><span class="state">stopped</span></span></span></td><td></td>` +
-    `<td><input class="autostart" type="checkbox" uuid="u${i}"></td></tr><tr child-id="${i}" id="name-${i}" style="display:none"><td colspan="3"></td></tr>`;
+    `<td><input class="autostart" type="checkbox" uuid="u${i}"${auto ? ' checked' : ''}></td></tr><tr child-id="${i}" id="name-${i}" style="display:none"><td colspan="3"></td></tr>`;
 
-// The VMs page drawn by the real vm.js from vm.json's folders as given, the VMs (all shut off, uuid u0, u1, …) and userprefs.cfg's values
-const drawVms = async ({ folders, names, prefs }) => {
-    const info = Object.fromEntries(names.map((n, i) => [n, { uuid: `u${i}`, state: 'shutoff', autostart: false }]));
-    const p = await makePage({ page: 'vm', api: false, answers: {
+// The VMs page drawn by the real vm.js from vm.json's folders as given, the VMs (all shut off, uuid u0, u1, …) and userprefs.cfg's values.
+// autostart: the VMs that autostart (default none)
+const drawVms = async ({ folders, names, prefs, autostart = [], switchButton }) => {
+    const info = Object.fromEntries(names.map((n, i) => [n, { uuid: `u${i}`, state: 'shutoff', autostart: autostart.includes(n) }]));
+    const p = await makePage({ page: 'vm', api: false, switchButton, answers: {
         'read.php': () => JSON.stringify(folders), 'read_order.php': () => JSON.stringify(prefs),
         'read_unraid_order.php': () => JSON.stringify(names), 'read_info.php': () => JSON.stringify(info),
     } });
     fakeXhr(p.w, () => ({ status: 200, body: '' }));
-    p.w.loadlist_original = () => p.$('#kvm_list').html(names.map(vmRow).join(''));
+    p.w.loadlist_original = () => p.$('#kvm_list').html(names.map((n, i) => vmRow(n, i, autostart.includes(n))).join(''));
     p.g('loadlist()');
     p.g('fv3DrawList()');
     for (let i = 0; i < 50 && !(p.w.fv3DrawLog || []).some((d) => d.outcome === 'drawn') && !p.errors.length; i++) await p.tick(100);
@@ -368,4 +404,4 @@ const phpServer = (label, { containers = [] } = {}) => {
     return { config, server, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
 };
 
-module.exports = { makePage, drawDocker, drawVms, fakeXhr, scriptHelpers, check, done, flush, read, phpServer, plugin, FOLDER_SETTINGS };
+module.exports = { makePage, drawDocker, drawVms, fakeSwitchButton, fakeXhr, scriptHelpers, check, done, flush, read, phpServer, plugin, FOLDER_SETTINGS };

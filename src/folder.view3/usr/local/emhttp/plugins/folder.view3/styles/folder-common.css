@@ -683,3 +683,32 @@ tr[data-fv3-preview-status="symbol"] .fv3-status-line { display: inline; }
 tr[data-fv3-preview-status="grayscale"] .folder-preview-wrapper > span[data-fv3-state="stopped"] {
     filter: grayscale(100%);
 }
+
+/* Folder autostart switch, mixed: some members autostart and some do not (fv3MarkAutostartMixed in shared.js).
+   The left half in the accent colour over the theme's own off track */
+td.fv3-autostart-mixed .switch-button-background {
+    background-image: linear-gradient(90deg, var(--fv3-accent-color, var(--color-orange, #f0a30a)) 50%, transparent 50%);
+}
+/* !important: switchButton sets the knob's left inline */
+td.fv3-autostart-mixed .switch-button-button {
+    left: 50% !important;
+    transform: translateX(-50%);
+}
+/* !important: switchButton shows and hides its labels inline */
+td.fv3-autostart-mixed .switch-button-label.off,
+td.fv3-autostart-mixed .switch-button-label.on {
+    display: none !important;
+}
+td.fv3-autostart-mixed .fv3-autostart-mixed-label {
+    color: var(--fv3-accent-color, var(--color-orange, #f0a30a));
+}
+/* One line: Unraid floats the track and its label, so in a column a theme keeps at its narrowest a longer label drops below */
+td.fv3-autostart-mixed {
+    white-space: nowrap;
+}
+td.fv3-autostart-mixed .switch-button-background,
+td.fv3-autostart-mixed .fv3-autostart-mixed-label {
+    float: none;
+    display: inline-block;
+    vertical-align: middle;
+}

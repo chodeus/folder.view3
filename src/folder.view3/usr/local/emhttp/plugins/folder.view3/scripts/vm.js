@@ -106,9 +106,8 @@ const createFolders = async () => {
                 const nameId = tr.id;
                 const vmRow = document.querySelector(`tr:not(.folder) a[onclick*='toggle_id("${nameId}")']`)?.closest('tr');
                 if (!vmRow) return;
-                const folderMatch = vmRow.className.match(/folder-(\S+?)-element/);
-                if (folderMatch) {
-                    const folderId = folderMatch[1];
+                const folderId = fv3MemberFolderId(vmRow);
+                if (folderId !== null) {
                     tr.classList.add(`folder-${folderId}-element`, 'folder-element');
                     const isExpanded = document.querySelector(`.dropDown-${folderId}`)?.getAttribute('active') === 'true';
                     if (isExpanded) {
@@ -177,6 +176,7 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
     let started = 0;
     let paused = 0;
     let autostart = 0;
+    let autostartable = 0;
     let autostartStarted = 0;
     let remBefore = 0;
 
@@ -363,6 +363,7 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
             started += ct.state!=="shutoff" ? 1 : 0;
             paused += (ct.state === "paused" || ct.state === "pmsuspended") ? 1 : 0;
             autostart += ct.autostart ? 1 : 0;
+            autostartable += 1;
             autostartStarted += (ct.autostart && ct.state!=="shutoff") ? 1 : 0;
 
             folderEvents.dispatchEvent(new CustomEvent('vm-post-folder-preview', {detail: {
@@ -414,8 +415,10 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
         $(`tr.folder-id-${id} span.folder-state`).text(`${started}/${Object.entries(folder.containers).length} ${$.i18n(stateKey)}`);
     }
 
-    const folderHasAutostart = autostart > 0;
+    // On only when every VM autostarts; some but not all is drawn as mixed
+    const folderHasAutostart = autostart > 0 && autostart === autostartable;
     $(`#folder-${id}-auto`).switchButton({ labels_placement: 'right', off_label: $.i18n('off'), on_label: $.i18n('on'), checked: folderHasAutostart });
+    fv3MarkAutostartMixed(id, autostart > 0 && autostart < autostartable);
 
     if(autostart === 0) {
         $(`tr.folder-id-${id}`).addClass('no-autostart');
@@ -449,20 +452,15 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
 };
 
 // Autostart toggle handler: syncs each VM's autostart to the folder's new state.
-const folderAutostart = (el) => {
-    const status = el.target.checked;
-    // Element id is folder-<id>-auto and ids may contain '-', so strip the ends rather than split
-    const id = el.target.id.slice('folder-'.length, -'-auto'.length);
-    // A VM's detail rows (child-id) carry the folder's class too, and have no autostart switch
-    const containers = $(`tr.folder-${id}-element:not([child-id])`);
-    for (const container of containers) {
-        const el = $(container).children().last();
-        const cstatus = el.children('.autostart')[0].checked;
-        if ((status && !cstatus) || (!status && cstatus)) {
-            el.children('.switch-button-background').click();
-        }
+const folderAutostart = (el) => fv3FolderAutostartChange(el, vmMemberAutostartBoxes, (id, status) => {
+    for (const box of vmMemberAutostartBoxes(id)) {
+        if (box.checked !== status) $(box).siblings('.switch-button-background').click();
     }
-};
+});
+
+// The autostart checkboxes of a folder's VMs: a VM's detail rows (child-id) carry the folder's class too, and have no switch
+const vmMemberAutostartBoxes = (id) => $(`tr.folder-${id}-element:not([child-id])`).map((i, row) => $(row).children().last().children('.autostart')[0]);
+fv3WatchMemberAutostart(vmMemberAutostartBoxes);
 
 const dropDownButton = (id) => fv3DropDownButton('vm', globalFolders, id, applyVmZebra);
 const rmFolder = (id) => fv3RmFolder('vm', globalFolders, loadlist, id);
