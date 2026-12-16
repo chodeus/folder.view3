@@ -74,9 +74,9 @@ window.fv3ApplyDefaults = (folder) => {
     }
 };
 
-// Call after the folder data is in, just before the folders are drawn: the function it returns scrolls back there once they have painted
+// Call after the folder data is in, just before the folders are drawn: the function it returns scrolls back there before the next paint
 window.fv3KeepScroll = () => {
-    const at = () => window.scrollY || document.documentElement.scrollTop || 0;
+    const at = () => window.scrollY;
     const was = at();
     return () => {
         if (was <= 0) return;
