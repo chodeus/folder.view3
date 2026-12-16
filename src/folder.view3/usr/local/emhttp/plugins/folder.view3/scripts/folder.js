@@ -305,6 +305,20 @@ const updateIcon = (e) => {
     e.previousElementSibling.src = e.value;
 };
 
+// The browser's error for a regex that doesn't compile, else ''
+const fv3RegexError = (value) => {
+    try { new RegExp(value); return ''; } catch (err) { return err.message; }
+};
+
+// Shows the field's compile error under it, or hides the warning; submitForm refuses to save while there is one
+const fv3ShowRegexError = (value) => {
+    const error = fv3RegexError(value);
+    const warning = document.getElementById('fv3-regex-warning');
+    warning.textContent = error ? fv3I18nOr('regex-invalid', "The folder can't be saved until the regex is fixed: $1", error) : '';
+    warning.style.display = error ? 'block' : 'none';
+    return error;
+};
+
 // Re-partition choose/selectedRegex by matching the regex field against container names.
 const updateRegex = (e) => {
     choose = choose.concat(selectedRegex);
@@ -312,20 +326,19 @@ const updateRegex = (e) => {
     // A label claim is void for containers explicitly assigned to another folder (issue #55)
     selectedRegex = choose.filter(el => el.Label === fldName && !otherExplicitMembers.has(el.Name));
     choose = choose.filter(el => el.Label !== fldName || otherExplicitMembers.has(el.Name));
-    if (e.value) {
-        try {
-            const regex = new RegExp(e.value);
-            for (let i = 0; i < choose.length; i++) {
-                // Containers label-claimed or explicitly assigned elsewhere can't be regex-captured (matches render, issues #46/#55)
-                if (regex.test(choose[i].Name) && !(choose[i].Label && labelFolderNames.has(choose[i].Label)) && !otherExplicitMembers.has(choose[i].Name)) {
-                    const tmpSel = choose.splice(i, 1)[0];
-                    if(!selectedRegex.includes(tmpSel)) {
-                        selectedRegex.push(tmpSel);
-                    }
-                    i--;
+    const regexError = fv3ShowRegexError(e.value);
+    if (e.value && !regexError) {
+        const regex = new RegExp(e.value);
+        for (let i = 0; i < choose.length; i++) {
+            // Containers label-claimed or explicitly assigned elsewhere can't be regex-captured (matches render, issues #46/#55)
+            if (regex.test(choose[i].Name) && !(choose[i].Label && labelFolderNames.has(choose[i].Label)) && !otherExplicitMembers.has(choose[i].Name)) {
+                const tmpSel = choose.splice(i, 1)[0];
+                if(!selectedRegex.includes(tmpSel)) {
+                    selectedRegex.push(tmpSel);
                 }
+                i--;
             }
-        } catch (e) { console.error('[FV3] Invalid regex:', e); }
+        }
     }
     updateList();
 };
@@ -529,6 +542,11 @@ const submitForm = async (e) => {
     if (e.name.value.toString().trim().toLowerCase() === 'root') {
         swal({ title: fv3I18nOr('reserved-name', 'Reserved Name'), text: fv3I18nOr('reserved-name-root', "'root' is reserved by Unraid's Docker organizer — please pick another folder name."), type: 'error' });
         return;
+    }
+    const regexError = fv3RegexError(e.regex.value.toString());
+    if (regexError) {
+        swal({ title: fv3I18nOr('regex-invalid-title', 'Regex Error'), text: fv3I18nOr('regex-invalid', "The folder can't be saved until the regex is fixed: $1", regexError), type: 'error' });
+        return false;
     }
     const actions = $('input[name*="custom_action"]').map((i, e) => fv3SafeParse($(e).val(), {})).get();
     const folder = {

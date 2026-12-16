@@ -373,6 +373,8 @@
     "unknown-error": "Nieznany błąd",
     "name-length-warning": "Zalecane maksimum to 20 znaków — dłuższe nazwy zostaną obcięte.",
     "regex-placeholder": "np. plex.* lub ^my-stack-",
+    "regex-invalid": "Folderu nie można zapisać, dopóki regex nie zostanie poprawiony: $1",
+    "regex-invalid-title": "Błąd regex",
     "error": "Błąd",
     "warning": "Ostrzeżenie",
     "use-global-defaults-tooltip": "Użyj globalnych wartości domyślnych z Ustawienia wtyczki > Wartości domyślne",

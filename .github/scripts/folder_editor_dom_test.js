@@ -1,4 +1,4 @@
-// node .github/scripts/folder_editor_dom_test.js [plugin-dir] — the folder editor's regex-held rows and its Save, run through the real Folder.page and folder.js in jsdom (npm ci in this folder first)
+// node .github/scripts/folder_editor_dom_test.js [plugin-dir] — the folder editor's regex-held rows, its regex warning and its Save, run through the real Folder.page and folder.js in jsdom (npm ci in this folder first)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -78,6 +78,8 @@ const openEditor = async ({ id, folders, containers, answers = {} }) => {
         errors, row, toggle, loaded: run('fv3FolderLoaded'),
         show: (on) => change(toggle.querySelector('input'), on),
         tick: (name, on = true) => change(doc.querySelector(`table.sortable input.container-switch[value="${name}"]`), on),
+        // The warning under the regex field as shown; '' while it is hidden
+        regexWarning: () => { const el = doc.getElementById('fv3-regex-warning'); return el.style.display === 'none' ? '' : el.textContent; },
         // Typing in the regex field calls updateRegex, which rebuilds the list
         typeRegex: (value) => { const input = doc.querySelector('input[name="regex"]'); input.value = value; run('updateRegex')(input); },
         // Submits the form as Save does: the requests it sent, the dialogs it showed, whether it went back to the tab, and
@@ -156,6 +158,25 @@ const check = (label, ok, detail) => {
     check('a Save whose start-order sync was refused warns with the reason, and goes back to the tab only once that warning is closed',
         unsynced.posts.join() === 'update.php,sync_order.php' && unsynced.dialogs.length === 1 && !unsynced.back && unsynced.backOnceClosed
         && unsynced.dialogs[0].includes('"type":"warning"') && unsynced.dialogs[0].includes('Saved, but the Docker start order could not be updated: the autostart file could not be written'), unsynced);
+
+    const bad = await openEditor({ id: 'A', folders: { ...folders, A: { name: 'Apps', regex: '(plex', containers: [] } }, containers: ['plex', 'sonarr'] });
+    const badSaved = "The folder can't be saved until the regex is fixed: Invalid regular expression: /(plex/: Unterminated group";
+    check('a saved regex that does not compile shows its error under the field when the editor opens, and takes nothing',
+        bad.errors.length === 0 && bad.regexWarning() === badSaved && !bad.row('plex').checked, { warning: bad.regexWarning(), errors: bad.errors });
+    const badSave = await bad.save();
+    check('Apply with that regex shows the same error, sends nothing and stays in the editor',
+        badSave.posts.length === 0 && badSave.dialogs.length === 1 && badSave.dialogs[0].includes('"type":"error"')
+        && badSave.dialogs[0].includes(badSaved) && !badSave.backOnceClosed, badSave);
+    bad.typeRegex('');
+    check('clearing the field hides the warning', bad.regexWarning() === '', bad.regexWarning());
+    bad.typeRegex('[');
+    check('typing a regex that does not compile shows its error',
+        bad.regexWarning() === "The folder can't be saved until the regex is fixed: Invalid regular expression: /[/: Unterminated character class", bad.regexWarning());
+    bad.typeRegex('^plex');
+    check('fixing the regex hides the warning and the regex captures its match', bad.regexWarning() === '' && bad.row('plex').checked, bad.regexWarning());
+    const fixedSave = await bad.save();
+    check('Apply then saves and goes back to the tab',
+        fixedSave.posts.join() === 'update.php,sync_order.php' && fixedSave.dialogs.length === 0 && fixedSave.back, fixedSave);
 
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);

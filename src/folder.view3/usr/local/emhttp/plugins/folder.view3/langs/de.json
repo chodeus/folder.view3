@@ -373,6 +373,8 @@
     "unknown-error": "Unbekannter Fehler",
     "name-length-warning": "20 Zeichen sind das empfohlene Maximum — längere Namen werden abgeschnitten.",
     "regex-placeholder": "z. B. plex.* oder ^my-stack-",
+    "regex-invalid": "Der Ordner kann erst gespeichert werden, wenn der Regex korrigiert ist: $1",
+    "regex-invalid-title": "Regex-Fehler",
     "error": "Fehler",
     "warning": "Warnung",
     "use-global-defaults-tooltip": "Globale Standardwerte aus Plugin-Einstellungen > Ordner-Standardwerte verwenden",
