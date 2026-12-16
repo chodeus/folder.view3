@@ -100,6 +100,7 @@ const createFolders = async () => {
     });
     fv3Debug('createFolders', 'New folderobserver created.');
 
+    const restoreScroll = fv3KeepScroll();
     fv3Debug('createFolders', 'Dispatching docker-pre-folders-creation event.');
     folderEvents.dispatchEvent(new CustomEvent('docker-pre-folders-creation', {detail: {
         folders: folders,
@@ -182,6 +183,8 @@ const createFolders = async () => {
     }
 
     try { $('#docker_list').sortable('refresh'); } catch(e) {}
+
+    restoreScroll();
 
     fv3Debug('createFolders', 'Dispatching docker-post-folders-creation event.');
     folderEvents.dispatchEvent(new CustomEvent('docker-post-folders-creation', {detail: {

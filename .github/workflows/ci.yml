@@ -93,6 +93,8 @@ jobs:
           node name_order_test.js
           node action_refusal_test.js
           node rename_update_test.js
+          node list_scroll_test.js
+          node add_folder_button_test.js
 
       - name: Validate plugin manifest (XML)
         run: xmllint --noout folder.view3.plg

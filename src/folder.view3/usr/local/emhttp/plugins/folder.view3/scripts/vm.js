@@ -44,6 +44,7 @@ const createFolders = async () => {
 
     let foldersDone = {};
 
+    const restoreScroll = fv3KeepScroll();
     folderEvents.dispatchEvent(new CustomEvent('vm-pre-folders-creation', {detail: {
         folders: folders,
         order: order,
@@ -155,6 +156,7 @@ const createFolders = async () => {
     document.querySelectorAll('#kvm_table th.th1').forEach(th => { th.style.width = nameColWidth + 'px'; });
 
     folderDebugMode  = false;
+    restoreScroll();
 };
 
 // The rows under a list entry, up to the next sortable row: a VM's detail rows, an opened folder's VMs
