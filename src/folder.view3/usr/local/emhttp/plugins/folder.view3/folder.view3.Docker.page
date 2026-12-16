@@ -13,7 +13,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 <script>setTimeout(function(){document.documentElement.classList.add('fv3-docker-ready')},8000)</script>
 <script>
     $(document).ready(() => {
-        // Prevent duplicate buttons if a legacy folder.view is still installed or multiple scripts run
+        // One Add Folder button: remove every other plugin's (a legacy folder.view's too), and add ours only if no run before did
         $('input[value="Add Folder"]:not(.fv3-add-folder-btn)').remove();
         if (!$('.fv3-add-folder-btn').length) {
             var $btn = $(`<input type="button" class="fv3-add-folder-btn" onclick="createFolderBtn()" value="Add Folder" data-i18n="[value]add-folder">`);
