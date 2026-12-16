@@ -373,6 +373,8 @@
     "unknown-error": "Errore sconosciuto",
     "name-length-warning": "Il massimo consigliato è 20 caratteri — i nomi più lunghi verranno troncati.",
     "regex-placeholder": "es. plex.* o ^my-stack-",
+    "regex-invalid": "La cartella non può essere salvata finché la regex non viene corretta: $1",
+    "regex-invalid-title": "Errore regex",
     "error": "Errore",
     "warning": "Avviso",
     "use-global-defaults-tooltip": "Usa i valori predefiniti globali da Impostazioni plugin > Valori predefiniti",

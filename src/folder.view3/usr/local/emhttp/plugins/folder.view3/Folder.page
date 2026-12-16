@@ -114,6 +114,7 @@ Markdown="false"
                     <dd>
                         <img class="img" style="visibility: hidden;">
                         <input type="text" name="regex" oninput="updateRegex(this)" value="" placeholder="e.g. plex.* or ^my-stack-" data-i18n="[placeholder]regex-placeholder">
+                        <div id="fv3-regex-warning" style="color: #e22828; font-size: 12px; display: none;"></div>
                     </dd>
                 </dl>
                 <blockquote class="inline_help">

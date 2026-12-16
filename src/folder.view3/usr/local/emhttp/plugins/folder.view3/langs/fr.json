@@ -373,6 +373,8 @@
     "unknown-error": "Erreur inconnue",
     "name-length-warning": "La longueur maximale recommandée est de 20 caractères — les noms plus longs seront tronqués.",
     "regex-placeholder": "ex. plex.* ou ^my-stack-",
+    "regex-invalid": "Le dossier ne peut pas être enregistré tant que l'expression rationnelle n'est pas corrigée : $1",
+    "regex-invalid-title": "Erreur d'expression rationnelle",
     "error": "Erreur",
     "warning": "Avertissement",
     "use-global-defaults-tooltip": "Utiliser les valeurs par défaut globales de Paramètres du plugin > Valeurs par défaut",

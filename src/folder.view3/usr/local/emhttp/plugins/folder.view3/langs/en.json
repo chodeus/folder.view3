@@ -373,6 +373,8 @@
     "unknown-error": "Unknown error",
     "name-length-warning": "20 characters is the recommended maximum — longer names will be truncated/clipped.",
     "regex-placeholder": "e.g. plex.* or ^my-stack-",
+    "regex-invalid": "The folder can't be saved until the regex is fixed: $1",
+    "regex-invalid-title": "Regex Error",
     "error": "Error",
     "warning": "Warning",
     "use-global-defaults-tooltip": "Use global defaults from Plugin Settings > Defaults",
