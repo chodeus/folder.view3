@@ -2125,9 +2125,8 @@ window.fv3InstallDockerTableWidthFix = () => {
     if (uptimeIdx >= 0) collapsedColsFit[uptimeIdx] = 0;
     const widthsCollapsedFit = distributeSlack(collapsedColsFit, 'fit');
 
-    // EXPANDED kept from a genuine (container-rows-visible) measurement at this list width. COLLAPSED derived from it
-    // (hide Uptime → Volume) so expanding shifts only Volume, never rearranges the middles (#31);
-    // standalone fit only when expanded overflows.
+    // EXPANDED kept from a genuine (rows shown) measurement at this list width. COLLAPSED is it with Uptime's width given to Volume,
+    // so opening a folder moves only Volume (#31); its own fit only when EXPANDED overflows the list
     const view = fv3CurrentDockerView();
     const measuredExpanded = (typeof fv3AnyNonFolderRowVisible === 'function') && fv3AnyNonFolderRowVisible();
     const prev = _fv3ViewCache[view] || {};

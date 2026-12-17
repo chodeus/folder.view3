@@ -1,6 +1,5 @@
-// node .github/scripts/autostart_mixed_test.js — a folder's autostart switch shows on, off or mixed from its members' switches, on the
-// Docker and VMs pages drawn by the real createFolders, the Docker autostart column fits each folder's label, and a folder opened or shut
-// sets Docker's columns as its rows come and go, for the window's width (npm ci in this folder first)
+// node .github/scripts/autostart_mixed_test.js — folder autostart switches on, off or mixed (real createFolders, Docker and VMs), and
+// Docker's columns: Autostart fits each label, a folder opened or shut sets them with its rows, for the window's width (npm ci first)
 'use strict';
 const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
 
