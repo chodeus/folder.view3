@@ -1,8 +1,11 @@
 const applyVmZebra = () => {
     let visibleIndex = 0;
-    // The list's own rows only: a VM's details hold a table Unraid stripes itself
+    // The list's own rows only. A VM's details (child-id) take no stripe: the gap under their table would show it as an empty row,
+    // and opening them would restripe every row below
     $('#kvm_list > tr').each(function() {
-        if ($(this).is(':visible')) {
+        if (this.hasAttribute('child-id')) {
+            this.style.backgroundColor = 'transparent';
+        } else if ($(this).is(':visible')) {
             this.style.backgroundColor = (visibleIndex % 2 === 1)
                 ? 'var(--fv3-row-alt-bg, var(--dynamix-tablesorter-tbody-row-alt-bg-color))'
                 : 'var(--fv3-row-bg, transparent)';
@@ -774,10 +777,6 @@ window.loadlist = (x) => {
 };
 
 fv3SetupResizeListeners(() => globalFolders, 'vm_listview_mode');
-// Once per page, not per draw: the table outlives every list reload
-document.addEventListener('click', (e) => {
-    if (e.target.closest('#kvm_table a[onclick*="toggle_id"]')) setTimeout(applyVmZebra, 400);
-});
 
 const createFolderBtn = () => fv3CreateFolderBtn('vm', '/VMs/Folder');
 

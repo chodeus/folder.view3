@@ -92,13 +92,19 @@ function columnOverruns() {
     }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
 }
 
-// The VM list's stripes, '' when they hold: each shown row differs in colour from the row above it, and the rows of a VM's
-// details keep the colour Unraid's styles give them
+// The VM list's stripes, '' when they hold: each shown row of the list, a VM's details aside, differs in colour from the one above
+// it; the gap under each VM's opened details shows their table's colour; and the details' rows keep the colour Unraid's styles give them
 function vmStripes() {
     const bg = (el) => getComputedStyle(el).backgroundColor;
+    // What is drawn at an element: its own colour, else the nearest ancestor's
+    const drawn = (el) => { for (; el; el = el.parentElement) if (bg(el) !== 'rgba(0, 0, 0, 0)') return bg(el); return 'nothing'; };
     const shown = (el) => el.getClientRects().length > 0;
-    const rows = [...document.querySelectorAll('#kvm_list > tr')].filter(shown);
+    const rows = [...document.querySelectorAll('#kvm_list > tr:not([child-id])')].filter(shown);
     const problems = rows.slice(1).flatMap((row, i) => (bg(row) === bg(rows[i]) ? [`shown rows ${i + 1} and ${i + 2} of the list are both ${bg(row)}`] : []));
+    for (const row of [...document.querySelectorAll('#kvm_list > tr[child-id]')].filter(shown)) {
+        const gap = drawn(row.querySelector(':scope > td')), table = drawn(row.querySelector(':scope > td > table'));
+        if (gap !== table) problems.push(`the gap under ${row.id}'s details is ${gap}, not their table's ${table}`);
+    }
     const details = [...document.querySelectorAll('#kvm_list tr[id^="name-"] table tr')].filter(shown);
     if (!details.length) problems.push("no VM's details are open, so their rows were not checked");
     for (const row of details) {
