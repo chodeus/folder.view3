@@ -405,12 +405,15 @@ body[data-fv3-toggle] .switch-button-label {
     padding-right: 2px;
 }
 
-/* Under an FV3 toggle style, one line for each autostart switch and its label: Unraid floats both, so a label the cell cannot hold drops below the track.
-   nowrap too: a line may break between two inline-blocks. shared.js sizes Docker's column to the widest line */
+/* One line for an autostart switch and its label, in a mixed folder and under an FV3 toggle style: Unraid floats both, so a label the
+   cell cannot hold drops below the track. nowrap too: a line may break between two inline-blocks. shared.js sizes Docker's column to it */
+td.fv3-autostart-mixed,
 body[data-fv3-toggle] #docker_list td:has(> .switch-button-background),
 body[data-fv3-toggle] #kvm_list td:has(> .switch-button-background) {
     white-space: nowrap;
 }
+td.fv3-autostart-mixed .switch-button-background,
+td.fv3-autostart-mixed .fv3-autostart-mixed-label,
 body[data-fv3-toggle] #docker_list td > .switch-button-background,
 body[data-fv3-toggle] #docker_list td > .switch-button-label,
 body[data-fv3-toggle] #kvm_list td > .switch-button-background,
@@ -730,14 +733,4 @@ body[data-fv3-toggle] td.fv3-autostart-mixed .switch-button-background {
 }
 body[data-fv3-toggle] td.fv3-autostart-mixed .switch-button-button {
     background: var(--fv3-accent-color, var(--color-orange, #f0a30a));
-}
-/* One line: Unraid floats the track and its label, so in a column a theme keeps at its narrowest a longer label drops below */
-td.fv3-autostart-mixed {
-    white-space: nowrap;
-}
-td.fv3-autostart-mixed .switch-button-background,
-td.fv3-autostart-mixed .fv3-autostart-mixed-label {
-    float: none;
-    display: inline-block;
-    vertical-align: middle;
 }
