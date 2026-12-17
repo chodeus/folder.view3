@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours, headerLabels, vmStripes } = require('./layout');
+const { widths, layoutState, dockerRowColours, columnOverruns, vmStripes } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -217,7 +217,7 @@ const memoryView = (v) => LIST[v.page] && v.kind === 'chromium' && v.theme === T
 // The reader's place through list reloads in each browser at the first theme's second width; the folder editor in the first theme at every width
 const placeView = (v) => LIST[v.page] && v.theme === THEMES[0] && v.width === SIZES[1][0];
 const editorView = (v) => LIST[v.page] && v.theme === THEMES[0];
-// Docker's header across window widths: Basic view at the second theme's first width, Advanced at the third's
+// Docker's columns across window widths: Basic view at the second theme's first width, Advanced at the third's
 const HEADER_VIEWS = { [THEMES[1]]: 'basic', [THEMES[2]]: 'advanced' };
 const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[0][0];
 // The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
@@ -548,12 +548,12 @@ async function fv3Steps(tab, v) {
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);
-    if (headerView(v)) await headerLabelsFit(tab, v);
+    if (headerView(v)) await columnsHoldText(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
 }
 
-// Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no header label runs past its column
-async function headerLabelsFit(tab, v) {
+// Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column
+async function columnsHoldText(tab, v) {
     const mode = HEADER_VIEWS[v.theme];
     await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
     await load(tab, v);
@@ -570,7 +570,7 @@ async function headerLabelsFit(tab, v) {
             // A window resize sizes the columns again 150 ms later (fv3ScheduleWidthFix)
             await tab.waitForFunction((n) => window.fv3GetWidthState().runs > n, runs, { timeout: 5000 })
                 .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
-            const past = await settled(tab, headerLabels);
+            const past = await settled(tab, columnOverruns);
             check(!past, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${past}`);
         }
     }

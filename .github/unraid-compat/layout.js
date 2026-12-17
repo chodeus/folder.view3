@@ -80,12 +80,15 @@ function dockerRowColours(stripeVariable) {
     return problems.slice(0, 3).join('; ');
 }
 
-// Docker's header labels that run past their own column, '' when none does
-function headerLabels() {
-    return [...document.querySelectorAll('#docker_containers > thead > tr > th')].filter((th) => th.offsetWidth).map((th) => {
+// Docker's header labels, and shown containers' values in the columns FV3 shares the window between (Network to Volume
+// Mappings), that run past their own column; '' when none does
+function columnOverruns() {
+    const rows = [...document.querySelectorAll('#docker_list > tr:not(.folder)')].filter((row) => row.getClientRects().length);
+    const cells = [...document.querySelectorAll('#docker_containers > thead > tr > th'), ...rows.flatMap((row) => [...row.cells].slice(2, 7))];
+    return cells.filter((cell) => cell.offsetWidth).map((cell) => {
         const text = document.createRange();
-        text.selectNodeContents(th);
-        return [th.innerText.trim(), text.getBoundingClientRect().right - th.getBoundingClientRect().right];
+        text.selectNodeContents(cell);
+        return [cell.innerText.trim().replace(/\s+/g, ' '), text.getBoundingClientRect().right - cell.getBoundingClientRect().right];
     }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
 }
 
@@ -109,4 +112,4 @@ function vmStripes() {
     return problems.slice(0, 3).join('; ');
 }
 
-module.exports = { widths, layoutState, dockerRowColours, headerLabels, vmStripes };
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, vmStripes };

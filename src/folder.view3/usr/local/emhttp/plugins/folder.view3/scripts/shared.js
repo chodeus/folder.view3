@@ -1969,16 +1969,25 @@ window.fv3InstallDockerTableWidthFix = () => {
 
     const containerW = (tbl.parentElement && tbl.parentElement.clientWidth) || tbl.clientWidth;
     const targetW = containerW - 2;
-    const MIN_FLEX = 120; // expanded columns shrink to at most this before the table scrolls instead
 
-    // The narrowest column that holds each label, border-box as fv3ApplyCachedWidths sets it: the label may take its own
+    // The narrowest column that holds a cell's text, border-box as fv3ApplyCachedWidths sets it: the text may take its own
     // right padding and still end inside its column, but a narrower column runs it into the next one
-    const labelW = headers.map(h => {
+    const fitW = (cell) => {
         const text = document.createRange();
-        text.selectNodeContents(h);
-        const cs = getComputedStyle(h);
+        text.selectNodeContents(cell);
+        const cs = getComputedStyle(cell);
         return Math.ceil(text.getBoundingClientRect().width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0));
+    };
+    const labelW = headers.map(fitW);
+    // Middle columns' widest one-line value (Unraid's nowrap cells; Volume Mappings wraps), for when containers show
+    const valueW = headers.map(() => 0);
+    const measureValues = (rows) => rows.forEach(row => {
+        for (let i = 2; i <= 6; i++) {
+            const td = row.cells[i];
+            if (td && getComputedStyle(td).whiteSpace === 'nowrap') valueW[i] = Math.max(valueW[i], fitW(td));
+        }
     });
+    measureValues(Array.from(tbl.querySelectorAll(':scope > tbody > tr:not(.folder)')).filter(r => r.getClientRects().length));
     const maxCols = headers.map(h => h.getBoundingClientRect().width);
     let verContentMax = 0;
 
@@ -1995,6 +2004,7 @@ window.fv3InstallDockerTableWidthFix = () => {
             const w = h.getBoundingClientRect().width;
             if (w > maxCols[i]) maxCols[i] = w;
         });
+        measureValues(children);
         children.forEach(row => {
             const verTd = row.querySelector('td:nth-child(2)');
             if (!verTd) return;
@@ -2057,7 +2067,7 @@ window.fv3InstallDockerTableWidthFix = () => {
     maxCols.forEach((w, i) => { if (w > 0) maxCols[i] = Math.max(w, labelW[i]); });
 
     // Size middle columns (2-6): grow to fill the window if the content fits, else shrink to fit with none below its label
-    // (mode 'natural', expanded: first also none below MIN_FLEX, or its content if narrower), else keep content widths and scroll.
+    // (mode 'natural', containers shown: nor below its one-line values), else keep content widths and scroll.
     const distributeSlack = (cols, mode) => {
         const sum = cols.reduce((a, b) => a + b, 0);
         const widths = cols.map(Math.ceil);
@@ -2096,7 +2106,7 @@ window.fv3InstallDockerTableWidthFix = () => {
             fit[mid[mid.length - 1]] += targetW - fit.reduce((a, b) => a + b, 0);
             return fit;
         };
-        return (mode === 'natural' && shrink(i => Math.max(labelW[i], Math.min(cols[i], MIN_FLEX)))) || shrink(i => labelW[i]) || widths;
+        return shrink(mode === 'natural' ? (i => Math.max(labelW[i], valueW[i])) : (i => labelW[i])) || widths;
     };
 
     const uptimeIdx = headers.findIndex(h => h.classList && h.classList.contains('five'));
