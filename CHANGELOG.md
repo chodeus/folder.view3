@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.17.2 (beta)
 
 - The Docker and VMs pages no longer jump when their list reloads
 - The folder editor's regex error sits on its own line under the Regex field
