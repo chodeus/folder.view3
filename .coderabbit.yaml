@@ -252,7 +252,8 @@ reviews:
           Docker's header, in Basic and in Advanced view, with Media shut and
           open, at every 40 px of window width from 1000 to 1600: no label,
           nor a shown container's value from Network to Volume Mappings,
-          may run past its own column. With every container saved into Media,
+          may run past its own column. With every container in a folder
+          (app-d saved into Media; tool-c stays in Tools, measured shut),
           Media opened after the window narrowed from 1600 to 1000 px with
           every folder shut must be as wide as Docker's columns measure with
           it open. With each shown VM's details opened by its name link (each
