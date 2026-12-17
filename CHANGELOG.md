@@ -2,6 +2,19 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- The Docker and VMs pages no longer jump when their list reloads
+- The folder editor's regex error sits on its own line under the Regex field
+- Docker's column titles and values no longer run into the next column
+- A Docker folder opened after the window was resized now fits the window
+- Opening or shutting a Docker folder moves the page once, not twice
+- An opened VM's details no longer show an empty striped row under them
+- A VM's details keep Unraid's own colours, and the list keeps its stripes
+- Under an FV3 toggle style, each autostart switch keeps its label beside it
+- Under an FV3 toggle style, a mixed folder's switch uses that style's own track
+- Docker's Autostart column fits the longest On, Off or Mix label
+
 ## 2026.12.17.1 (beta)
 
 - A folder regex can match a container's image, network or Compose project instead of its name
