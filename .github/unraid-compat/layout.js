@@ -149,8 +149,8 @@ function switchLines([list, mixed]) {
     return problems.slice(0, 3).join('; ');
 }
 
-// A container's hidden autostart label made longer than any shown, '' when Docker's Autostart column measures as wide while it
-// is hidden as once it shows (a switch flipped later shows it, and nothing measures again). The page is put back after
+// A container's hidden autostart label made longer than any shown, '' when Autostart measures as wide while it is hidden as once it
+// shows (a switch flipped later shows it, nothing measures again) and, shown, it ends in its cell beside its switch. The page is put back
 function hiddenLabelFits(name) {
     const td = document.querySelector(`input.autostart[container="${name}"]`)?.closest('td');
     const labels = td ? [...td.querySelectorAll(':scope > .switch-button-label')] : [];
@@ -163,6 +163,11 @@ function hiddenLabelFits(name) {
         const before = measure();
         labels.forEach((l) => l.style.setProperty('display', l === hidden ? 'inline-block' : 'none', 'important'));
         const shown = measure();
+        const cell = td.getBoundingClientRect(), label = hidden.getBoundingClientRect();
+        const track = td.querySelector(':scope > .switch-button-background').getBoundingClientRect();
+        const end = cell.right - parseFloat(getComputedStyle(td).paddingRight);
+        if (label.top >= track.bottom) return `${name}'s long label, shown, drops below its switch in a ${shown} Autostart column`;
+        if (label.right > end + 0.5) return `${name}'s long label, shown, runs ${Math.round(label.right - end)} px past its cell in a ${shown} Autostart column`;
         return before === shown ? '' : `${name}'s hidden label longer than any shown: Autostart measures ${before} while it is hidden, ${shown} once it shows`;
     } finally {
         hidden.textContent = text;

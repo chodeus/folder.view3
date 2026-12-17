@@ -2071,7 +2071,7 @@ window.fv3InstallDockerTableWidthFix = () => {
     const autostartIdx = headers.findIndex(h => h.classList && h.classList.contains('nine'));
     if (autostartIdx >= 0 && !displayHidden[autostartIdx]) {
         const need = Math.ceil(autostartW);
-        // Capped at the widest switch line (100 px at least) and raised to it: a hidden label is not in the header's width
+        // Capped at the widest switch line or 100 px, whichever is wider, and raised to the line: a hidden label is not in the header's width
         maxCols[autostartIdx] = Math.min(Math.max(maxCols[autostartIdx], need), Math.max(need, 100));
     }
     // Before distributeSlack: no shown column below its label, so the room it shares already counts Version's and Autostart's

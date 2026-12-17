@@ -96,9 +96,9 @@ const german = (view) => (p) => {
         return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
     };
 };
-// Each width the autostart column is set to: its widest line, at least 100 px. A line: the cell's padding (6 + 20), the track (25)
-// with its margins (10 + 10), and its shown label; FV3's toggle styles give the label a 6 px left margin
-const FITS_EIN = '100px';                                        // 71 + 3 × 7 = 92, so the 100 px floor
+// From the 200 px header: Autostart capped at its widest line, or at 100 px when that is shorter. A line: the cell's padding (6 + 20),
+// the track (25) with its margins (10 + 10) and its widest label (a 6 px left margin under FV3's toggle styles)
+const FITS_EIN = '100px';                                        // 71 + 3 × 7 = 92, so the 100 px cap
 const FITS_GEMISCHT = `${6 + 20 + 10 + 25 + 10 + 8 * 7}px`;      // 127 px
 const FITS_GEMISCHT_STYLED = `${6 + 20 + 10 + 25 + 10 + 6 + 8 * 7}px`;  // 133 px
 const FITS_MEMBER = `${6 + 20 + 10 + 25 + 10 + 13 * 7}px`;       // 162 px: "Ausgeschaltet"
