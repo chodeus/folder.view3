@@ -264,14 +264,17 @@ function listScroll([list, top]) {
     return scroller.scrollTop;
 }
 
-// The first row in view at the top of what scrolls the list, and how far below that top it sits
+// The first row in view at the top of what scrolls the list, named, and how far below that top it sits
 function placeState(list) {
     const el = document.querySelector(list);
     const scroller = window.fv3Test.scroller(list);
     const edge = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
     const rows = [...el.children].filter((r) => r.getClientRects().length);
     const i = rows.findIndex((r) => r.getBoundingClientRect().top >= edge - 0.5);
-    return i < 0 ? 'no row in view' : `row ${i + 1} of ${rows.length}, ${Math.round(rows[i].getBoundingClientRect().top - edge)} px below the top`;
+    if (i < 0) return 'no row in view';
+    const outer = rows[i].querySelector('span.outer:has(.inner)');
+    const named = rows[i].querySelector('.folder-appname')?.innerText.trim() || (outer && window.fv3Test.name(outer)) || rows[i].id || 'a row with no name';
+    return `row ${i + 1} of ${rows.length} (${named}), ${Math.round(rows[i].getBoundingClientRect().top - edge)} px below the top`;
 }
 
 // 3 list reloads with `what` scrolled to its end: the list Unraid lands before FV3 draws its folders is shorter, and must not move it

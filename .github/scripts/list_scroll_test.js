@@ -56,8 +56,10 @@ const scroller = (p, start) => {
 
     // A reload holds the page at its height until its list is drawn. jsdom lays nothing out, so the page's height is given
     const folders = { lab: vm('vm-a') };
-    const vmPage = async () => {
+    const vmPage = async (settled = true) => {
         const p = await drawVms({ folders, names: ['vm-a', 'vm-b'], prefs: ['folder-lab', 'vm-a', 'vm-b'] });
+        // The page's first draw lets go of its own hold once its rows have settled
+        if (settled) await p.tick(1000);
         Object.defineProperty(p.w.document.documentElement, 'scrollHeight', { configurable: true, get: () => 2000 });
         // Unraid's VM list request: the list lands when the test says
         const land = p.w.loadlist_original;
@@ -86,10 +88,20 @@ const scroller = (p, start) => {
         land();
         p.g('fv3DrawList()');
         for (let i = 0; i < 20 && !outcomes('failed'); i++) await p.tick(100);
+        await p.tick(1000);
         // The user is told twice: the banner for the failed read, the console for the draw it stopped
         const errors = p.errors.filter((e) => !/Could not load folder data|VM: folder rendering failed/.test(e));
         check('VMs: a draw that fails lets go of the height its reload held', during === '2000px' && outcomes('failed') === 1 && held() === '' && !errors.length,
             `during=${during} failed=${outcomes('failed')} after=${held()} errors=${errors.join('; ')}`);
+    }
+
+    {
+        // Within a second of the page's first draw, its hold is still on at the height the page had before its list
+        const { p, held } = await vmPage(false);
+        const first = held();
+        p.g('loadlist()');
+        check("VMs: a reload while an earlier reload's hold is still on holds the page at its height now", first === '0px' && held() === '2000px' && !p.errors.length,
+            `the first hold ${first}, after the reload ${held()} errors=${p.errors.join('; ')}`);
     }
 
     {
@@ -118,8 +130,36 @@ const scroller = (p, start) => {
         p.g('fv3DrawList()');
         answer[1]();
         for (let i = 0; i < 20 && outcomes('drawn') < 3; i++) await p.tick(100);
-        check("VMs: a reload during a draw holds the height until that reload's own list is drawn", between === '2000px' && outcomes('drawn') === 3 && held() === '' && !p.errors.length,
-            `after the first draw ${between}, after the second ${held()} draws=${outcomes('drawn')} errors=${p.errors.join('; ')}`);
+        const settling = held();
+        await p.tick(1000);
+        check("VMs: a reload during a draw holds the height until that reload's own list is drawn and its rows have settled", between === '2000px' && settling === '2000px' && outcomes('drawn') === 3 && held() === '' && !p.errors.length,
+            `after the first draw ${between}, right after the second ${settling}, a second later ${held()} draws=${outcomes('drawn')} errors=${p.errors.join('; ')}`);
+    }
+
+    {
+        const { p, land, outcomes, held } = await vmPage();
+        const answer = folderData(p, false);
+        p.g('loadlist()');
+        land();
+        p.g('fv3DrawList()');
+        await p.tick(100);
+        // While that draw waits for its folder data: a reload whose list lands, then one whose list is still to come
+        p.g('loadlist()');
+        land();
+        p.g('fv3DrawList()');
+        p.g('loadlist()');
+        answer[0]();
+        for (let i = 0; i < 20 && outcomes('drawn') < 2; i++) await p.tick(100);
+        await p.tick(1000);
+        const waiting = held();
+        land();
+        p.g('fv3DrawList()');
+        answer[1]();
+        answer[2]();
+        for (let i = 0; i < 20 && outcomes('drawn') < 3; i++) await p.tick(100);
+        await p.tick(1000);
+        check("VMs: a reload begun after another reload's list landed holds the height until its own list is drawn", waiting === '2000px' && outcomes('drawn') === 3 && held() === '' && !p.errors.length,
+            `while its list was to come ${waiting}, after its draw ${held()} draws=${outcomes('drawn')} errors=${p.errors.join('; ')}`);
     }
 
     done();

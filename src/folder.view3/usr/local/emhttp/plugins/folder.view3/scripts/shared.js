@@ -86,7 +86,7 @@ window.fv3KeepScroll = () => {
     };
 };
 
-// From a list reload until its folders are drawn: the page keeps its height, so the shorter folderless list Unraid lands first
+// From a list reload until its folders are drawn and settled: the page keeps its height, so the shorter folderless list Unraid lands first
 // cannot scroll the reader up. A list that scrolls itself (7.0-7.1's fixed table header) keeps its own through .fv3-held-list
 window.fv3HoldPlace = (() => {
     const root = document.documentElement;
@@ -96,28 +96,42 @@ window.fv3HoldPlace = (() => {
         Object.entries(styles).forEach(([k, v]) => el.style.setProperty(k, v));
         return () => was.forEach(([k, v]) => (v ? el.style.setProperty(k, v) : el.style.removeProperty(k)));
     };
-    let unpin = null;
+    let undo = [];
+    let list = null;
     let timer = 0;
     const release = () => {
         clearTimeout(timer);
-        unpin?.();
-        unpin = null;
+        undo.forEach((fn) => fn());
+        undo = [];
+        list = null;
+    };
+    // A hold already on (a reload during a draw, or while its rows settle) rises to what the page and the list show now
+    const holdPage = () => {
+        if (undo.length) return root.style.setProperty('min-height', `${root.scrollHeight}px`);
+        // Scroll anchoring is off too: as FV3 regroups the rows, the browser would move the reader with them
+        undo.push(pin(root, { 'min-height': `${root.scrollHeight}px`, 'overflow-anchor': 'none' }));
+    };
+    const holdList = (selector) => {
+        if (list) {
+            const spacer = parseFloat(list.style.getPropertyValue('--fv3-held-list')) || 0;
+            return list.style.setProperty('--fv3-held-list', `${Math.max(spacer, list.scrollHeight - spacer)}px`);
+        }
+        const el = document.querySelector(selector);
+        if (!el || !/auto|scroll/.test(getComputedStyle(el).overflowY)) return;
+        list = el;
+        undo.push(pin(el, { '--fv3-held-list': `${el.scrollHeight}px`, 'overflow-anchor': 'none' }), () => el.classList.remove('fv3-held-list'));
+        el.classList.add('fv3-held-list');
     };
     const hold = (selector) => {
         clearTimeout(timer);
         // A list Unraid never answers is never drawn: the page lets go after this long
         timer = setTimeout(release, 30000);
-        if (unpin) return;
-        // Scroll anchoring is off too: as FV3 regroups the rows, the browser would move the reader with them
-        const undo = [pin(root, { 'min-height': `${root.scrollHeight}px`, 'overflow-anchor': 'none' })];
-        const el = document.querySelector(selector);
-        if (el && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
-            undo.push(pin(el, { '--fv3-held-list': `${el.scrollHeight}px`, 'overflow-anchor': 'none' }), () => el.classList.remove('fv3-held-list'));
-            el.classList.add('fv3-held-list');
-        }
-        unpin = () => undo.forEach((fn) => fn());
+        holdPage();
+        holdList(selector);
     };
-    return { hold, release };
+    // A draw has ended: its rows still settle to their height (preview heights, stats), so the page lets go a second later
+    const settle = () => { clearTimeout(timer); timer = setTimeout(release, 1000); };
+    return { hold, settle };
 })();
 
 // Puts each saved folder into the row order at its place among the userprefs.cfg entries that still exist, so a deleted
@@ -152,6 +166,8 @@ window.fv3ListDrawer = (rows, draw, onFail, data) => {
     let running = null;
     let landed = false;
     let reloaded = false;
+    // A reload began after the last list landed: its list is still to come
+    let awaiting = false;
     let lists = 0;
     // Every call leaves a line in fv3DrawLog, so a report of missing folders shows what became of each list
     const note = (outcome) => fv3RecordDraw(rows, outcome, $(rows).length, $(rows).filter('.folder').length + $(rows).find('.folder-showcase-outer').length);
@@ -162,18 +178,19 @@ window.fv3ListDrawer = (rows, draw, onFail, data) => {
         const at = lists;
         if (newer) newer.then((ok) => { if (ok && at === lists && !running) { note('refresh'); window.loadlist(); } });
     };
-    // A reload's held place (fv3HoldPlace) lasts until a draw ends with no newer reload's list still to land
-    const letGo = () => { if (!reloaded || landed) fv3HoldPlace.release(); };
+    // A reload's held place (fv3HoldPlace) lasts until a draw ends with no reload begun after the last list landed
+    const letGo = () => { if (!awaiting) fv3HoldPlace.settle(); };
     const run = () => {
         const list = $(rows).toArray();
         if (running) {
-            if (list.length ? list.some((row) => !running.has(row)) : reloaded) { landed = true; lists++; }
+            if (list.length ? list.some((row) => !running.has(row)) : reloaded) { landed = true; awaiting = false; lists++; }
             return note('running');
         }
         if (list.length ? list.some((row) => drawn.has(row)) : sinceReload) return note('kept');
         running = new WeakSet(list);
         landed = false;
         reloaded = false;
+        awaiting = false;
         lists++;
         new Promise((resolve) => resolve(draw())).then(() => {
             note('drawn');
@@ -192,7 +209,7 @@ window.fv3ListDrawer = (rows, draw, onFail, data) => {
         });
     };
     // An empty list has no rows to tell a new one by, so the page says when a reload begins; `list` holds its place (fv3HoldPlace)
-    run.reload = (list) => { sinceReload = false; reloaded = true; if (list) fv3HoldPlace.hold(list); };
+    run.reload = (list) => { sinceReload = false; reloaded = true; awaiting = true; if (list) fv3HoldPlace.hold(list); };
     return run;
 };
 
