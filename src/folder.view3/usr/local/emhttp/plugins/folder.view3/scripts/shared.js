@@ -2278,14 +2278,6 @@ window.fv3ScheduleWidthFix = () => {
     }, 150);
 };
 
-let _fv3ApplyTimer;
-window.fv3ScheduleApplyCachedWidths = () => {
-    clearTimeout(_fv3ApplyTimer);
-    _fv3ApplyTimer = setTimeout(() => {
-        try { fv3ApplyCachedWidths(); } catch (e) { fv3DebugWarn('ApplyWidths', e.message); }
-    }, 50);
-};
-
 // Pill height invariants (do not break):
 //   1. Clear inline height before measuring; otherwise the pill props the cell open.
 //   2. Observe preview CELL not row — observing the row causes growth loops.
@@ -2330,15 +2322,15 @@ window.fv3SchedulePillSize = () => {
         folderEvents.addEventListener('vm-post-folders-creation', fv3SchedulePillSize);
         folderEvents.addEventListener('docker-post-folder-expansion', fv3SchedulePillSize);
         folderEvents.addEventListener('vm-post-folder-expansion', fv3SchedulePillSize);
-        // First genuine expansion per view re-measures once for an accurate expanded snapshot; later
-        // expand/collapse just replays it (re-measuring each time jitters the preview pills).
+        // First genuine expansion per view re-measures once; later ones replay it (re-measuring jitters the preview pills) at once,
+        // with the rows: a moment later moves the page a second time
         folderEvents.addEventListener('docker-post-folder-expansion', () => {
             try {
                 const entry = _fv3ViewCache[fv3CurrentDockerView()];
                 if (fv3AnyNonFolderRowVisible() && (!entry || !entry.expandedGenuine)) {
                     fv3InstallDockerTableWidthFix();
                 } else {
-                    fv3ScheduleApplyCachedWidths();
+                    fv3ApplyCachedWidths();
                 }
             } catch (e) { fv3DebugWarn('WidthFix', e.message); }
         });
