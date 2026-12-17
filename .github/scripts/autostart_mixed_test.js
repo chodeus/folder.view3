@@ -1,5 +1,5 @@
-// node .github/scripts/autostart_mixed_test.js — a folder's autostart switch shows on, off or mixed from its members' switches, on the
-// Docker and VMs pages drawn by the real createFolders, and the Docker autostart column fits each folder's label (npm ci in this folder first)
+// node .github/scripts/autostart_mixed_test.js — folder autostart switches on, off or mixed (real createFolders, Docker and VMs), and
+// Docker's columns: Autostart fits each label, a folder opened or shut sets them with its rows, for the window's width (npm ci first)
 'use strict';
 const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
 
@@ -59,7 +59,7 @@ const ON = { on: true, mixed: false, label: [] };
 const OFF = { on: false, mixed: false, label: [] };
 
 // The Docker page in German with Unraid's header classes and FV3's folder-common.css. jsdom has no layout, so widths are stubbed:
-// a switch's track 25 px, a shown label 7 px a character, a header its set width, else 200 px
+// a switch's track 25 px, a shown label 7 px a character, a header its set width, else 200 px, and its label 7 px a character
 const german = (view) => (p) => {
     const th = p.$('#docker_containers > thead > tr > th');
     th.eq(7).addClass('load advanced');
@@ -79,6 +79,11 @@ const german = (view) => (p) => {
     };
     p.w.HTMLElement.prototype.getBoundingClientRect = function () {
         const w = width(this);
+        return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
+    };
+    // A header's label, as the width lock measures it
+    p.w.Range.prototype.getBoundingClientRect = function () {
+        const w = 7 * this.toString().trim().length;
         return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
     };
 };
@@ -181,6 +186,107 @@ const FITS_GEMISCHT = `${25 + 8 * 7 + 24}px`;  // 105 px
         check('docker widths: a click on the mixed folder turns it on: the column is back to fit "Ein"',
             same(t.folder('two'), { on: true, mixed: false, label: [] }) && col() === FITS_EIN, { col: col(), folder: t.folder('two') });
         check('docker widths: no page errors while switching', t.p.errors.length === 0, t.p.errors);
+    }
+    {
+        // Every container in a folder: the shut list drops Uptime. After the first open (measured), a folder opened or shut sets its
+        // columns in the same step as its rows, read before the clock moves: a moment later moves the page a second time
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german({ mode: 'basic' }) });
+        await t.settle();
+        const uptime = () => t.p.$('#docker_containers th.five')[0].style.width;
+        const chevron = (id) => { t.p.run(`dropDownButton(${JSON.stringify(id)})`, 'chevron'); return uptime(); };
+        const shut = uptime();
+        chevron('two');
+        await t.settle();
+        const opened = uptime();
+        check('docker widths: every folder shut drops Uptime, one open shows it', shut === '0px' && parseFloat(opened) > 0, { shut, opened });
+        const atShut = chevron('two');
+        await t.settle();
+        check('docker widths: a folder shut again drops Uptime in the same step as its rows', atShut === '0px' && uptime() === '0px', { atShut, after: uptime() });
+        const atOpen = chevron('two');
+        await t.settle();
+        check('docker widths: a folder opened again shows Uptime in the same step as its rows', atOpen === opened && uptime() === opened, { atOpen, opened, after: uptime() });
+        check('docker widths: no page errors while folders open and shut', t.p.errors.length === 0, t.p.errors);
+    }
+    {
+        // Every container in a folder. A folder opened in a 2400 px window (measured) and shut, the window narrowed to 1200 px with
+        // every folder shut, the folder opened again: the columns fill the 1200 px window (1198 px), as a fresh measurement does
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german({ mode: 'basic' }) });
+        await t.settle();
+        const win = { W: 2400 };
+        Object.defineProperty(t.p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? win.W : 0; } });
+        const table = () => t.p.$('#docker_containers')[0].style.minWidth;
+        const chevron = () => t.p.run('dropDownButton("two")', 'chevron');
+        chevron();
+        await t.settle();
+        const wide = table();
+        chevron();
+        await t.settle();
+        win.W = 1200;
+        t.p.w.dispatchEvent(new t.p.w.Event('resize'));
+        await t.settle();
+        chevron();
+        const opened = table();
+        await t.settle();
+        t.p.w.fv3ResetWidthSnapshots();
+        t.p.w.fv3InstallDockerTableWidthFix();
+        const fresh = table();
+        check('docker widths: a folder opened after the window narrowed with every folder shut fills the narrower window, as a fresh measurement does',
+            wide === '2398px' && opened === '1198px' && fresh === '1198px', { wide, opened, fresh });
+        check('docker widths: no page errors while the window narrows', t.p.errors.length === 0, t.p.errors);
+    }
+    // Headers (nat) almost fill the 1224 px list: rounding up the columns outside the middle overshoots it by 1 px. label: its text and
+    // the header's 1 px left padding; value: app-a's nowrap cells. A hidden column has no width drawn, only saved
+    const rounding = async (nat, label, value = {}) => {
+        const view = german({ mode: 'advanced' });
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: (p) => {
+            view(p);
+            p.$('<style>').text(Object.keys(value).map((i) => `#ct-app-a > td:nth-child(${+i + 1}){white-space:nowrap}`).join('')).appendTo('head');
+            const index = (el) => [...el.parentElement.children].indexOf(el);
+            const rect = (w) => ({ width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 });
+            const box = p.w.HTMLElement.prototype.getBoundingClientRect;
+            p.w.HTMLElement.prototype.getBoundingClientRect = function () {
+                return this.matches('#docker_containers > thead > tr > th') && !this.style.width ? rect(nat[index(this)]) : box.call(this);
+            };
+            const text = p.w.Range.prototype.getBoundingClientRect;
+            p.w.Range.prototype.getBoundingClientRect = function () {
+                const el = this.startContainer.nodeType === 1 ? this.startContainer : this.startContainer.parentElement;
+                if (el.matches('#docker_containers > thead > tr > th')) return rect(label[index(el)] - 1);
+                return el.matches('#ct-app-a > td') && value[index(el)] ? rect(value[index(el)]) : text.call(this);
+            };
+            Object.defineProperty(p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? 1224 : 0; } });
+            // jsdom lays nothing out: a shown row of the list has a box, as in a browser
+            const rects = p.w.Element.prototype.getClientRects;
+            p.w.Element.prototype.getClientRects = function () {
+                if (!this.matches('#docker_containers > tbody > tr')) return rects.call(this);
+                return p.w.getComputedStyle(this).display === 'none' ? [] : [rect(1)];
+            };
+        } });
+        await t.settle();
+        t.p.run('dropDownButton("two")', 'chevron');
+        await t.settle();
+        return { cols: t.p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.width)),
+            saved: t.p.w.fv3GetWidthState().snapshots.expanded, min: t.p.$('#docker_containers')[0].style.minWidth, errors: t.p.errors };
+    };
+    const sum = (cols) => cols.reduce((a, b) => a + b, 0);
+
+    {
+        // The px comes off a middle column with room above its label, never Volume Mappings at its 120 px label, and the row fills 1222 px
+        const LABEL = [70, 70, 84, 84, 84, 84, 120, 70, 70, 70];
+        const { cols, errors } = await rounding([300.5, 100, 100, 100, 100, 100, 120, 100.5, 100, 100.5], LABEL);
+        check('docker widths: rounding never takes Volume Mappings below its label, and the row fills the list',
+            cols[6] >= 120 && cols.every((w, i) => w >= LABEL[i]) && sum(cols) === 1222, { cols });
+        check('docker widths, rounding: no page errors', errors.length === 0, errors);
+    }
+
+    {
+        // Volume Mappings at its label, LAN IP:Port at its 130 px one-line value, Container Port hidden by the user's CSS: the px
+        // comes off Container IP, the one with room
+        const LABEL = [70, 70, 84, 84, 84, 84, 120, 70, 70, 70];
+        const { cols, saved, min, errors } = await rounding([370.5, 100, 100, 100, 0, 130, 120, 100.5, 100, 100.5], LABEL, { 5: 130 });
+        check('docker widths: rounding keeps a one-line value whole and a hidden column hidden, and takes the px where there is room',
+            cols[3] === 99 && Number.isNaN(cols[4]) && saved[4] === 0 && cols[5] === 130 && cols[6] === 120 && sum(saved) === 1222 && min === '1222px',
+            { cols, saved, min });
+        check('docker widths, rounding past a value and a hidden column: no page errors', errors.length === 0, errors);
     }
     done();
 })();

@@ -249,6 +249,19 @@ reviews:
           with the fixed table header; a scroll made while FV3 waits for its
           folder data must stay after the draw.
           The folder editor's regex error must sit under its field.
+          Docker's header, in Basic and in Advanced view, with Media shut and
+          open, at every 40 px of window width from 1000 to 1600: no label,
+          nor a shown container's value from Network to Volume Mappings,
+          may run past its own column. With every container in a folder
+          (app-d saved into Media; tool-c stays in Tools, measured shut),
+          Media opened after the window narrowed from 1600 to 1000 px with
+          every folder shut must be as wide as Docker's columns measure with
+          it open. With each shown VM's details opened by its name link (each
+          must open, or the check fails), and again with the first shut: each
+          shown list row but a details row must differ in colour from the row
+          above it and keep the colour it had before any opened, the gap under
+          each opened details must show its table's colour, and a details
+          table's rows keep the colour Unraid's styles give them.
           fake_logs.php holds the log checks both tests run. package.json
           pins playwright-core to the image's version, which
           browser_test.sh checks.
@@ -272,11 +285,14 @@ reviews:
         CI tests and helpers; nothing here ships in the plugin.
         - Tests load the shipped source (folderview3.js, lib.php, the page
           scripts under jsdom) and run it. Flag a test that copies the logic it
-          claims to check. Stubs are for Unraid's side only: HTTP, WebSocket,
-          Nchan, timers, the two webGui PHP files lib.php requires, and
-          Unraid's own page code FV3 calls: switchButton, Tooltipster, jQuery
-          UI's tabs, $.cookie, swal, loadlist, listview and resetSorting. The
-          compat browser test runs Unraid's real pages.
+          claims to check. Stubs are only for what FV3 does not own. Unraid's
+          side: HTTP, WebSocket, Nchan, timers, the two webGui PHP files
+          lib.php requires, and Unraid's own page code FV3 calls:
+          switchButton, Tooltipster, jQuery UI's tabs, $.cookie, swal,
+          loadlist, listview and resetSorting. The browser's layout, which
+          jsdom lacks: element and range sizes (getBoundingClientRect) and
+          scroll positions and sizes (scrollY, scrollTop, scrollHeight). The
+          compat browser test runs Unraid's real pages and layout.
         - A stub must not hide the behaviour under test: a test of a save,
           import or update path must reach the real function that does it.
         - New fixtures hold synthetic names, ids and hosts only. The FolderView

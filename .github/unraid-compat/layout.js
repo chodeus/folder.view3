@@ -80,4 +80,42 @@ function dockerRowColours(stripeVariable) {
     return problems.slice(0, 3).join('; ');
 }
 
-module.exports = { widths, layoutState, dockerRowColours };
+// Docker's header labels, and shown containers' values in the columns FV3 shares the window between (Network to Volume
+// Mappings), that run past their own column; '' when none does
+function columnOverruns() {
+    const rows = [...document.querySelectorAll('#docker_list > tr:not(.folder)')].filter((row) => row.getClientRects().length);
+    const cells = [...document.querySelectorAll('#docker_containers > thead > tr > th'), ...rows.flatMap((row) => [...row.cells].slice(2, 7))];
+    return cells.filter((cell) => cell.offsetWidth).map((cell) => {
+        const text = document.createRange();
+        text.selectNodeContents(cell);
+        return [cell.innerText.trim().replace(/\s+/g, ' '), text.getBoundingClientRect().right - cell.getBoundingClientRect().right];
+    }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
+}
+
+// The VM list's stripes, '' when they hold: each shown row of the list, a VM's details aside, differs in colour from the one above
+// it; the gap under each VM's opened details shows their table's colour; and the details' rows keep the colour Unraid's styles give them
+function vmStripes() {
+    const bg = (el) => getComputedStyle(el).backgroundColor;
+    // What is drawn at an element: its own colour, else the nearest ancestor's
+    const drawn = (el) => { for (; el; el = el.parentElement) if (bg(el) !== 'rgba(0, 0, 0, 0)') return bg(el); return 'nothing'; };
+    const shown = (el) => el.getClientRects().length > 0;
+    const rows = [...document.querySelectorAll('#kvm_list > tr:not([child-id])')].filter(shown);
+    const problems = rows.slice(1).flatMap((row, i) => (bg(row) === bg(rows[i]) ? [`shown rows ${i + 1} and ${i + 2} of the list are both ${bg(row)}`] : []));
+    for (const row of [...document.querySelectorAll('#kvm_list > tr[child-id]')].filter(shown)) {
+        const gap = drawn(row.querySelector(':scope > td')), table = drawn(row.querySelector(':scope > td > table'));
+        if (gap !== table) problems.push(`the gap under ${row.id}'s details is ${gap}, not their table's ${table}`);
+    }
+    const details = [...document.querySelectorAll('#kvm_list tr[id^="name-"] table tr')].filter(shown);
+    if (!details.length) problems.push("no VM's details are open, so their rows were not checked");
+    for (const row of details) {
+        const own = bg(row);
+        const inline = [row.style.getPropertyValue('background-color'), row.style.getPropertyPriority('background-color')];
+        row.style.removeProperty('background-color');
+        const unraid = bg(row);
+        if (inline[0]) row.style.setProperty('background-color', ...inline);
+        if (own !== unraid) problems.push(`"${row.innerText.trim().replace(/\s+/g, ' ').slice(0, 40)}" in a VM's details is ${own}, not ${unraid} as Unraid's styles paint it`);
+    }
+    return problems.slice(0, 3).join('; ');
+}
+
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, vmStripes };
