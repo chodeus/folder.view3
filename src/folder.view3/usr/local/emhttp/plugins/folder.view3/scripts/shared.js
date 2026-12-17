@@ -2053,6 +2053,8 @@ window.fv3InstallDockerTableWidthFix = () => {
         const visibleNeed = need > 0 ? Math.max(Math.ceil(need) + 24, 100) : 100;
         if (maxCols[autostartIdx] > visibleNeed) maxCols[autostartIdx] = visibleNeed;
     }
+    // Before distributeSlack: no shown column below its label, so the room it shares already counts Version's and Autostart's
+    maxCols.forEach((w, i) => { if (w > 0) maxCols[i] = Math.max(w, labelW[i]); });
 
     // Size middle columns (2-6): grow to fill the window if the content fits, else shrink to fit with none below its label
     // (mode 'natural', expanded: first also none below MIN_FLEX, or its content if narrower), else keep content widths and scroll.
@@ -2100,7 +2102,7 @@ window.fv3InstallDockerTableWidthFix = () => {
     const uptimeIdx = headers.findIndex(h => h.classList && h.classList.contains('five'));
     const volMappingsIdx = 6;
     const widthsExpanded = distributeSlack(maxCols, 'natural');
-    // Standalone collapsed fit — fallback for when expanded overflows (folders-only view still fits).
+    // Standalone collapsed fit, for when expanded overflows: without Uptime the folders-only view may still fit.
     const collapsedColsFit = maxCols.slice();
     if (uptimeIdx >= 0) collapsedColsFit[uptimeIdx] = 0;
     const widthsCollapsedFit = distributeSlack(collapsedColsFit, 'fit');
@@ -2139,8 +2141,6 @@ window.fv3InstallDockerTableWidthFix = () => {
         entry.collapsed[i] = m;
         entry.expanded[i] = m;
     }
-    // No shown column narrower than its label in either snapshot: Version and Autostart are sized above, not by distributeSlack
-    [entry.collapsed, entry.expanded].forEach(w => w.forEach((px, i) => { if (px > 0) w[i] = Math.max(px, labelW[i]); }));
     _fv3ViewCache[view] = entry;
     _fv3WidthSnapshots = entry;
 
