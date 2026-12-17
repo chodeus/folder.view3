@@ -1957,7 +1957,8 @@ window.fv3InstallDockerTableWidthFix = () => {
     if (!headers.length) return;
 
     document.getElementById(STYLE_ID)?.remove();
-    // A width-0 column's label is shrunk away too (fv3ApplyCachedWidths): it is measured at its own size
+    // A width-0 column's label and cells are shrunk away too (fv3ApplyCachedWidths): they are measured at their own size
+    document.getElementById('fv3-zerocol-style')?.remove();
     headers.forEach(th => { th.style.width = ''; th.style.boxSizing = ''; th.style.padding = ''; th.style.fontSize = ''; th.style.overflow = ''; });
     tbl.style.tableLayout = '';
     tbl.style.minWidth = '';
@@ -2117,13 +2118,14 @@ window.fv3InstallDockerTableWidthFix = () => {
     if (uptimeIdx >= 0) collapsedColsFit[uptimeIdx] = 0;
     const widthsCollapsedFit = distributeSlack(collapsedColsFit, 'fit');
 
-    // EXPANDED kept from a genuine (container-rows-visible) measurement. COLLAPSED derived from it
+    // EXPANDED kept from a genuine (container-rows-visible) measurement at this list width. COLLAPSED derived from it
     // (hide Uptime → Volume) so expanding shifts only Volume, never rearranges the middles (#31);
     // standalone fit only when expanded overflows.
     const view = fv3CurrentDockerView();
     const measuredExpanded = (typeof fv3AnyNonFolderRowVisible === 'function') && fv3AnyNonFolderRowVisible();
     const prev = _fv3ViewCache[view] || {};
-    const expanded = ((measuredExpanded || !prev.expandedGenuine) ? widthsExpanded : prev.expanded).slice();
+    const keepExpanded = !measuredExpanded && !!prev.expandedGenuine && prev.targetW === targetW;
+    const expanded = (keepExpanded ? prev.expanded : widthsExpanded).slice();
     let collapsed;
     if (expanded.reduce((a, b) => a + b, 0) <= targetW + 1) {
         collapsed = expanded.slice();
@@ -2138,7 +2140,8 @@ window.fv3InstallDockerTableWidthFix = () => {
     const entry = {
         expanded,
         collapsed,
-        expandedGenuine: measuredExpanded || !!prev.expandedGenuine,
+        expandedGenuine: measuredExpanded || keepExpanded,
+        targetW,
         collapsedGenuine: true,
         displayHidden,
         verCap,
@@ -2322,8 +2325,8 @@ window.fv3SchedulePillSize = () => {
         folderEvents.addEventListener('vm-post-folders-creation', fv3SchedulePillSize);
         folderEvents.addEventListener('docker-post-folder-expansion', fv3SchedulePillSize);
         folderEvents.addEventListener('vm-post-folder-expansion', fv3SchedulePillSize);
-        // First genuine expansion per view re-measures once; later ones replay it (re-measuring jitters the preview pills) at once,
-        // with the rows: a moment later moves the page a second time
+        // The first expansion per view, and the first after the list's width changed with every folder shut, re-measures; the rest
+        // replay it (re-measuring jitters the preview pills) at once, with the rows: a moment later moves the page a second time
         folderEvents.addEventListener('docker-post-folder-expansion', () => {
             try {
                 const entry = _fv3ViewCache[fv3CurrentDockerView()];

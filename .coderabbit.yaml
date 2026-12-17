@@ -252,9 +252,14 @@ reviews:
           Docker's header, in Basic and in Advanced view, with Media shut and
           open, at every 40 px of window width from 1000 to 1600: no label,
           nor a shown container's value from Network to Volume Mappings,
-          may run past its own column. With each shown VM's details opened by
-          its name link (each must open, or the check fails), each shown list
-          row must differ in colour from the row above it, and a details
+          may run past its own column. With every container saved into Media,
+          Media opened after the window narrowed from 1600 to 1000 px with
+          every folder shut must be as wide as Docker's columns measure with
+          it open. With each shown VM's details opened by its name link (each
+          must open, or the check fails), and again with the first shut: each
+          shown list row but a details row must differ in colour from the row
+          above it and keep the colour it had before any opened, the gap under
+          each opened details must show its table's colour, and a details
           table's rows keep the colour Unraid's styles give them.
           fake_logs.php holds the log checks both tests run. package.json
           pins playwright-core to the image's version, which
