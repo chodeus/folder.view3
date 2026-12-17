@@ -1982,18 +1982,25 @@ window.fv3InstallDockerTableWidthFix = () => {
     const labelW = headers.map(fitW);
     // Middle columns' widest one-line value (Unraid's nowrap cells; Volume Mappings wraps), for when containers show
     const valueW = headers.map(() => 0);
-    // The widest autostart line, a folder's or a container's: the cell's padding, then the track and each shown label with
-    // their margins (FV3's toggle styles add some)
+    // The widest switch line, a folder's or a container's: the cell's padding, then the track and its labels with their margins
+    // (FV3's toggle styles add some). Its widest label counts, shown or not: a switch flipped later shows another, and nothing re-measures
     let autostartW = 0;
     const outerW = (el, cs = getComputedStyle(el)) => el.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-    const measureAutostart = (rows) => rows.forEach(row => {
-        const track = row.querySelector(':scope > td > .switch-button-background');
-        if (!track) return;
-        const cs = getComputedStyle(track.parentElement);
-        const shown = Array.from(track.parentElement.querySelectorAll(':scope > .switch-button-label')).filter(l => getComputedStyle(l).display !== 'none');
-        const w = shown.reduce((a, l) => a + outerW(l), outerW(track) + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0));
-        if (w > autostartW) autostartW = w;
-    });
+    const measureAutostart = (rows) => {
+        const lines = rows.map(row => row.querySelector(':scope > td > .switch-button-background')).filter(Boolean)
+            .map(track => ({ track, labels: Array.from(track.parentElement.querySelectorAll(':scope > .switch-button-label')) }));
+        lines.forEach(l => { l.shown = l.labels.filter(x => getComputedStyle(x).display !== 'none').reduce((a, x) => a + outerW(x), 0); });
+        const labels = lines.flatMap(l => l.labels);
+        const styles = labels.map(x => x.getAttribute('style'));
+        // Every label shown at once, then read: one layout. !important: switchButton hides a label inline, FV3 a mixed folder's On and Off
+        labels.forEach(x => { x.style.cssText += ';display:inline-block !important;visibility:hidden !important;'; });
+        lines.forEach(({ track, labels: own, shown }) => {
+            const cs = getComputedStyle(track.parentElement);
+            const w = outerW(track) + Math.max(shown, ...own.map(x => outerW(x))) + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+            if (w > autostartW) autostartW = w;
+        });
+        labels.forEach((x, i) => { if (styles[i] === null) x.removeAttribute('style'); else x.setAttribute('style', styles[i]); });
+    };
     const measureValues = (rows) => rows.forEach(row => {
         for (let i = 2; i <= 6; i++) {
             const td = row.cells[i];

@@ -230,6 +230,23 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
     }
 
     {
+        // Every member on ("Ein") and Off longer ("Ausgeschaltet"): the column fits each switch's widest label from the start, so a
+        // member switched off later still fits, though no folder turns mixed and nothing measures again
+        const t = await open('docker', { members: { one: ['app-a'], all: ['app-d', 'app-e'] }, autostart: ['app-a', 'app-d', 'app-e'], before: german({ mode: 'basic' }),
+            labels: { on: 'Ein', off: 'Ausgeschaltet' } });
+        await t.settle();
+        const col = () => t.p.$('#docker_containers th.nine')[0].style.width;
+        const drawn = col();
+        t.p.run('dropDownButton("one")', 'chevron');
+        await t.settle();
+        await t.clickMember('app-a');
+        const shown = t.box('app-a').siblings('.switch-button-label').filter((i, e) => t.p.w.getComputedStyle(e).display !== 'none').text();
+        check('docker widths: every member on, its Off label longer: the column fits "Ausgeschaltet" before and after a member is switched off',
+            drawn === FITS_MEMBER && shown === 'Ausgeschaltet' && col() === FITS_MEMBER, { drawn, shown, after: col() });
+        check('docker widths, a member switched off: no page errors', t.p.errors.length === 0, t.p.errors);
+    }
+
+    {
         // Every container in a folder: the shut list drops Uptime. After the first open (measured), a folder opened or shut sets its
         // columns in the same step as its rows, read before the clock moves: a moment later moves the page a second time
         const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german({ mode: 'basic' }) });

@@ -405,7 +405,7 @@ body[data-fv3-toggle] .switch-button-label {
     padding-right: 2px;
 }
 
-/* One line for every autostart switch and its label: Unraid floats both, so a label the cell cannot hold drops below the track.
+/* Under an FV3 toggle style, one line for each autostart switch and its label: Unraid floats both, so a label the cell cannot hold drops below the track.
    nowrap too: a line may break between two inline-blocks. shared.js sizes Docker's column to the widest line */
 body[data-fv3-toggle] #docker_list td:has(> .switch-button-background),
 body[data-fv3-toggle] #kvm_list td:has(> .switch-button-background) {

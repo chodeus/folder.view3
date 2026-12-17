@@ -660,13 +660,16 @@ async function vmDetailStripes(tab, v) {
 }
 
 // Each toggle style saved, the page loaded and its folder opened: every shown autostart label beside its switch and inside its
-// cell, and on Docker Media (mixed) in the style's off track with an accent knob. Unraid's own switch is saved back at the end
+// cell, and on Docker Media (mixed) in the style's off track with an accent knob. The CSS tool's config is saved back at the end
 async function toggleStyles(tab, v) {
-    const save = (toggle) => post(admin, '/plugins/folder.view3/server/update_css_config.php', { config: JSON.stringify({ toggle_style: toggle }), csrf_token: fakeToken }, `the ${toggle} toggle style`);
+    const saved = await admin.get(`${base}/plugins/folder.view3/server/read_css_config.php`);
+    const config = saved.ok() ? await saved.json() : null;
+    if (!check(config && typeof config === 'object' && !Array.isArray(config), `${v.where}: the CSS tool's config could not be read to put back: status ${saved.status()}`)) return;
+    const save = (wanted, what) => post(admin, '/plugins/folder.view3/server/update_css_config.php', { config: JSON.stringify(wanted), csrf_token: fakeToken }, what);
     const [folder, opened, open] = OPEN[v.page];
     try {
         for (const toggle of TOGGLES) {
-            await save(toggle);
+            await save({ ...config, toggle_style: toggle }, `the ${toggle} toggle style`);
             await load(tab, v);
             await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
             await open(tab);
@@ -677,7 +680,7 @@ async function toggleStyles(tab, v) {
             check(!wrong, `${v.where}, the ${toggle} toggle style, ${folder} open: ${wrong}`);
         }
     } finally {
-        await save('default');
+        await save(config, "the CSS tool's config saved back");
     }
 }
 
