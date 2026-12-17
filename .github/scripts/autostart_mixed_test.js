@@ -59,7 +59,7 @@ const ON = { on: true, mixed: false, label: [] };
 const OFF = { on: false, mixed: false, label: [] };
 
 // The Docker page in German with Unraid's header classes and FV3's folder-common.css. jsdom has no layout, so widths are stubbed:
-// a switch's track 25 px, a shown label 7 px a character, a header its set width, else 200 px
+// a switch's track 25 px, a shown label 7 px a character, a header its set width, else 200 px, and its label 7 px a character
 const german = (view) => (p) => {
     const th = p.$('#docker_containers > thead > tr > th');
     th.eq(7).addClass('load advanced');
@@ -79,6 +79,11 @@ const german = (view) => (p) => {
     };
     p.w.HTMLElement.prototype.getBoundingClientRect = function () {
         const w = width(this);
+        return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
+    };
+    // A header's label, as the width lock measures it
+    p.w.Range.prototype.getBoundingClientRect = function () {
+        const w = 7 * this.toString().trim().length;
         return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
     };
 };

@@ -1957,7 +1957,8 @@ window.fv3InstallDockerTableWidthFix = () => {
     if (!headers.length) return;
 
     document.getElementById(STYLE_ID)?.remove();
-    headers.forEach(th => { th.style.width = ''; th.style.boxSizing = ''; });
+    // A width-0 column's label is shrunk away too (fv3ApplyCachedWidths): it is measured at its own size
+    headers.forEach(th => { th.style.width = ''; th.style.boxSizing = ''; th.style.padding = ''; th.style.fontSize = ''; th.style.overflow = ''; });
     tbl.style.tableLayout = '';
     tbl.style.minWidth = '';
     void tbl.offsetHeight;
@@ -1970,6 +1971,14 @@ window.fv3InstallDockerTableWidthFix = () => {
     const targetW = containerW - 2;
     const MIN_FLEX = 120; // expanded columns shrink to at most this before the table scrolls instead
 
+    // The narrowest column that holds each label, border-box as fv3ApplyCachedWidths sets it: the label may take its own
+    // right padding and still end inside its column, but a narrower column runs it into the next one
+    const labelW = headers.map(h => {
+        const text = document.createRange();
+        text.selectNodeContents(h);
+        const cs = getComputedStyle(h);
+        return Math.ceil(text.getBoundingClientRect().width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0));
+    });
     const maxCols = headers.map(h => h.getBoundingClientRect().width);
     let verContentMax = 0;
 
@@ -2045,28 +2054,11 @@ window.fv3InstallDockerTableWidthFix = () => {
         if (maxCols[autostartIdx] > visibleNeed) maxCols[autostartIdx] = visibleNeed;
     }
 
-    // Size middle columns (2-6). mode 'fit' (collapsed): shrink to viewport. mode 'natural' (expanded):
-    // grow to fill if it fits, else shrink to MIN_FLEX, else keep content width and let the table scroll.
+    // Size middle columns (2-6): grow to fill the window if the content fits, else shrink to fit with none below its label
+    // (mode 'natural', expanded: first also none below MIN_FLEX, or its content if narrower), else keep content widths and scroll.
     const distributeSlack = (cols, mode) => {
         const sum = cols.reduce((a, b) => a + b, 0);
         const widths = cols.map(Math.ceil);
-        const nudge = () => {
-            const finalSum = widths.reduce((a, b) => a + b, 0);
-            if (finalSum !== targetW) {
-                const diff = targetW - finalSum;
-                if (widths[6] + diff >= 60) widths[6] += diff;
-            }
-        };
-        const shrinkToFit = () => {
-            const overflow = sum - targetW;
-            let flex = 0;
-            for (let i = 2; i <= 6; i++) flex += cols[i];
-            if (flex > overflow) {
-                const scale = (flex - overflow) / flex;
-                for (let i = 2; i <= 6; i++) widths[i] = Math.max(40, Math.floor(cols[i] * scale));
-                nudge();
-            }
-        };
         if (sum < targetW) {
             // content fits: grow the flexible middle columns (2-6) to fill the window
             const extra = targetW - sum;
@@ -2077,33 +2069,32 @@ window.fv3InstallDockerTableWidthFix = () => {
                     if (cols[i] > 0) widths[i] = Math.floor(cols[i] + extra * (cols[i] / flex));
                 }
             }
-            nudge();
-        } else if (mode === 'fit') {
-            shrinkToFit();
-        } else {
-            // expanded: shrink toward fit but not below MIN_FLEX; if it still overflows, keep content
-            // widths and scroll.
-            const overflow = sum - targetW;
-            let flex = 0;
-            for (let i = 2; i <= 6; i++) if (cols[i] > 0) flex += cols[i];
-            if (flex > 0) {
-                const scale = Math.max(0, (flex - overflow) / flex);
-                const trial = widths.slice();
-                for (let i = 2; i <= 6; i++) {
-                    if (cols[i] > 0) trial[i] = Math.max(Math.min(cols[i], MIN_FLEX), Math.floor(cols[i] * scale));
-                }
-                let fs = trial.reduce((a, b) => a + b, 0);
-                // Absorb the flooring/rounding residual into Volume (col 6) so a near-fit settles exactly
-                // instead of bailing to a scroll over a few px.
-                const diff = targetW - fs;
-                if (trial[6] + diff >= MIN_FLEX) { trial[6] += diff; fs += diff; }
-                if (fs <= targetW) {
-                    for (let i = 2; i <= 6; i++) widths[i] = trial[i];
-                }
-                // else: still overflows → keep content widths, scroll.
-            }
+            const diff = targetW - widths.reduce((a, b) => a + b, 0);
+            if (widths[6] + diff >= 60) widths[6] += diff;
+            return widths;
         }
-        return widths;
+        // One factor for every middle column; a column it would take below its floor stays at the floor, and the rest
+        // share what is left. null when none is shown (a hidden table) or the floors alone overflow
+        const mid = [2, 3, 4, 5, 6].filter(i => cols[i] > 0);
+        const room = targetW - widths.reduce((a, w, i) => a + (mid.includes(i) ? 0 : w), 0);
+        const shrink = (floor) => {
+            if (!mid.length || mid.reduce((a, i) => a + floor(i), 0) > room) return null;
+            let free = mid;
+            let scale = 0;
+            for (;;) {
+                const pinned = mid.filter(i => !free.includes(i)).reduce((a, i) => a + floor(i), 0);
+                scale = (room - pinned) / free.reduce((a, i) => a + cols[i], 0);
+                const low = free.filter(i => cols[i] * scale < floor(i));
+                if (!low.length) break;
+                free = free.filter(i => !low.includes(i));
+            }
+            const fit = widths.slice();
+            mid.forEach(i => { fit[i] = free.includes(i) ? Math.floor(cols[i] * scale) : floor(i); });
+            // The rounding's few px go to the last middle column, so the row fills the window exactly
+            fit[mid[mid.length - 1]] += targetW - fit.reduce((a, b) => a + b, 0);
+            return fit;
+        };
+        return (mode === 'natural' && shrink(i => Math.max(labelW[i], Math.min(cols[i], MIN_FLEX)))) || shrink(i => labelW[i]) || widths;
     };
 
     const uptimeIdx = headers.findIndex(h => h.classList && h.classList.contains('five'));
@@ -2148,6 +2139,8 @@ window.fv3InstallDockerTableWidthFix = () => {
         entry.collapsed[i] = m;
         entry.expanded[i] = m;
     }
+    // No shown column narrower than its label in either snapshot: Version and Autostart are sized above, not by distributeSlack
+    [entry.collapsed, entry.expanded].forEach(w => w.forEach((px, i) => { if (px > 0) w[i] = Math.max(px, labelW[i]); }));
     _fv3ViewCache[view] = entry;
     _fv3WidthSnapshots = entry;
 

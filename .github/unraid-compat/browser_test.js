@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours } = require('./layout');
+const { widths, layoutState, dockerRowColours, headerLabels, vmStripes } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -217,6 +217,11 @@ const memoryView = (v) => LIST[v.page] && v.kind === 'chromium' && v.theme === T
 // The reader's place through list reloads in each browser at the first theme's second width; the folder editor in the first theme at every width
 const placeView = (v) => LIST[v.page] && v.theme === THEMES[0] && v.width === SIZES[1][0];
 const editorView = (v) => LIST[v.page] && v.theme === THEMES[0];
+// Docker's header across window widths: Basic view at the second theme's first width, Advanced at the third's
+const HEADER_VIEWS = { [THEMES[1]]: 'basic', [THEMES[2]]: 'advanced' };
+const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[0][0];
+// The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
+const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 
 // One reload of Unraid's list, until FV3 has drawn it
@@ -543,6 +548,41 @@ async function fv3Steps(tab, v) {
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);
+    if (headerView(v)) await headerLabelsFit(tab, v);
+    if (stripesView(v)) await vmDetailStripes(tab, v);
+}
+
+// Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no header label runs past its column
+async function headerLabelsFit(tab, v) {
+    const mode = HEADER_VIEWS[v.theme];
+    await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
+    await load(tab, v);
+    await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+    const [folder, opened, open] = OPEN.Docker;
+    for (const state of ['shut', 'open']) {
+        if (state === 'open') {
+            await open(tab);
+            await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
+        }
+        for (let width = 1000; width <= 1600; width += 40) {
+            const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
+            await tab.setViewportSize({ width, height: SIZES[0][1] });
+            // A window resize sizes the columns again 150 ms later (fv3ScheduleWidthFix)
+            await tab.waitForFunction((n) => window.fv3GetWidthState().runs > n, runs, { timeout: 5000 })
+                .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
+            const past = await settled(tab, headerLabels);
+            check(!past, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${past}`);
+        }
+    }
+}
+
+// Each shown VM's details opened as a user opens them, by its name: the list keeps its stripes, the details' rows Unraid's own
+async function vmDetailStripes(tab, v) {
+    const names = tab.locator('#kvm_list a[onclick*="toggle_id"]');
+    const count = await names.count();
+    for (let i = 0; i < count; i++) if (await names.nth(i).isVisible()) await press(names.nth(i), `VM name ${i + 1}'s details link`);
+    const stripes = await settled(tab, vmStripes);
+    check(!stripes, `${v.where}: with each shown VM's details open, ${stripes}`);
 }
 
 // Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch

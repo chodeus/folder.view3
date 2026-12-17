@@ -80,4 +80,33 @@ function dockerRowColours(stripeVariable) {
     return problems.slice(0, 3).join('; ');
 }
 
-module.exports = { widths, layoutState, dockerRowColours };
+// Docker's header labels that run past their own column, '' when none does
+function headerLabels() {
+    return [...document.querySelectorAll('#docker_containers > thead > tr > th')].filter((th) => th.offsetWidth).map((th) => {
+        const text = document.createRange();
+        text.selectNodeContents(th);
+        return [th.innerText.trim(), text.getBoundingClientRect().right - th.getBoundingClientRect().right];
+    }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
+}
+
+// The VM list's stripes, '' when they hold: each shown row differs in colour from the row above it, and the rows of a VM's
+// details keep the colour Unraid's styles give them
+function vmStripes() {
+    const bg = (el) => getComputedStyle(el).backgroundColor;
+    const shown = (el) => el.getClientRects().length > 0;
+    const rows = [...document.querySelectorAll('#kvm_list > tr')].filter(shown);
+    const problems = rows.slice(1).flatMap((row, i) => (bg(row) === bg(rows[i]) ? [`shown rows ${i + 1} and ${i + 2} of the list are both ${bg(row)}`] : []));
+    const details = [...document.querySelectorAll('#kvm_list tr[id^="name-"] table tr')].filter(shown);
+    if (!details.length) problems.push("no VM's details are open, so their rows were not checked");
+    for (const row of details) {
+        const own = bg(row);
+        const inline = [row.style.getPropertyValue('background-color'), row.style.getPropertyPriority('background-color')];
+        row.style.removeProperty('background-color');
+        const unraid = bg(row);
+        if (inline[0]) row.style.setProperty('background-color', ...inline);
+        if (own !== unraid) problems.push(`"${row.innerText.trim().replace(/\s+/g, ' ').slice(0, 40)}" in a VM's details is ${own}, not ${unraid} as Unraid's styles paint it`);
+    }
+    return problems.slice(0, 3).join('; ');
+}
+
+module.exports = { widths, layoutState, dockerRowColours, headerLabels, vmStripes };
