@@ -123,6 +123,13 @@ body[data-fv3-unraid="modern"] div.title {
 }
 
 /* --- General Folder Styles --- */
+/* fv3HoldPlace: a list that scrolls itself keeps its scroll range while Unraid reloads it, so its reader is not moved */
+.fv3-held-list::after {
+    content: '';
+    display: block;
+    height: var(--fv3-held-list);
+}
+
 @media (hover: hover) {
     .hover:hover div.folder-preview div {
         visibility: visible;

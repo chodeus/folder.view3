@@ -232,15 +232,23 @@ reviews:
           pages in Chromium and Firefox and checks what the user sees (rows,
           tiles, an opened folder, the advanced preview's layout) against
           values written by hand. A failed request or console error passes
-          only for a service the fake does not run (ABSENT) or for Unraid's
-          own unload handler. Clicks are a user's; only where an element of
-          Unraid's page frame named in FRAME covers the target is the click
+          only for a service the fake does not run (ABSENT), for Unraid's
+          own unload handler, or for a request already in flight when the
+          test navigates that the navigation cuts off (Firefox reports
+          those). Clicks are a user's; only where an element of Unraid's
+          page frame named in FRAME covers the target is the click
           dispatched instead. In one Chromium view of Docker and of VMs,
           3 list reloads must each draw the list as it was; after the third,
           no row of the first list may be left in memory (Docker from Unraid
           7.2: before it, Unraid's own readmore keeps old rows) and no
           listener may be added to document, window or the list's table (CDP
-          forces the garbage collection).
+          forces the garbage collection). In both browsers at 768 px, with
+          Docker's and VMs' list scrolled to its end, 3 reloads must leave the
+          same row in view at the same offset, read once FV3 has let go of the
+          held place: the page's scroll, and on Unraid 7.0-7.1 the list's own
+          with the fixed table header; a scroll made while FV3 waits for its
+          folder data must stay after the draw.
+          The folder editor's regex error must sit under its field.
           fake_logs.php holds the log checks both tests run. package.json
           pins playwright-core to the image's version, which
           browser_test.sh checks.
