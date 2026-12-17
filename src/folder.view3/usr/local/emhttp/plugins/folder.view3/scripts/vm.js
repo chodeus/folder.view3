@@ -1,6 +1,7 @@
 const applyVmZebra = () => {
     let visibleIndex = 0;
-    $('#kvm_table tbody tr').each(function() {
+    // The list's own rows only: a VM's details hold a table Unraid stripes itself
+    $('#kvm_list > tr').each(function() {
         if ($(this).is(':visible')) {
             this.style.backgroundColor = (visibleIndex % 2 === 1)
                 ? 'var(--fv3-row-alt-bg, var(--dynamix-tablesorter-tbody-row-alt-bg-color))'
