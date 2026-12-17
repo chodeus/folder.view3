@@ -262,6 +262,13 @@ reviews:
           above it and keep the colour it had before any opened, the gap under
           each opened details must show its table's colour, and a details
           table's rows keep the colour Unraid's styles give them.
+          Under each FV3 toggle style (flat, rounded, material, pill), in the
+          gray theme at 1440 px, with Docker's Media and VMs' Lab open: each
+          shown autostart label must sit beside its switch and inside its
+          cell; Media, mixed, must show the style's off track with the knob
+          in its Mix label's colour; app-b's hidden On, made longer than any
+          shown label, must count in Docker's Autostart width as it does once
+          shown. The CSS tool's config is put back after.
           fake_logs.php holds the log checks both tests run. package.json
           pins playwright-core to the image's version, which
           browser_test.sh checks.

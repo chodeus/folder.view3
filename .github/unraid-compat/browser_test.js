@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours, columnOverruns, vmStripes } = require('./layout');
+const { widths, layoutState, dockerRowColours, columnOverruns, vmStripes, switchLines, hiddenLabelFits } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -222,6 +222,9 @@ const HEADER_VIEWS = { [THEMES[1]]: 'basic', [THEMES[2]]: 'advanced' };
 const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[0][0];
 // The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
 const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width === SIZES[0][0];
+// FV3's own toggle styles, as the CSS tool saves them: Docker and VMs in one theme and width
+const TOGGLES = ['flat', 'rounded', 'material', 'pill'];
+const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 
 // One reload of Unraid's list, until FV3 has drawn it
@@ -551,6 +554,7 @@ async function fv3Steps(tab, v) {
     if (headerView(v)) await columnsHoldText(tab, v);
     if (headerView(v)) await widthsAfterNarrowing(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
+    if (toggleView(v)) await toggleStyles(tab, v);
 }
 
 // Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column
@@ -653,6 +657,34 @@ async function vmDetailStripes(tab, v) {
     check(!stripes, `${v.where}: with ${rows[0]}'s details shut again and the rest open, ${stripes}`);
     colours = await settled(tab, listColours);
     check(same(colours, before), `${v.where}: ${rows[0]}'s details shut again restriped the list from ${JSON.stringify(before)} to ${JSON.stringify(colours)}`);
+}
+
+// Each toggle style saved, its folder opened: each shown autostart label beside its switch and in its cell, Docker's Media (mixed)
+// in the style's off track with an accent knob, app-b's hidden On in Autostart's width. The CSS tool's config is put back
+async function toggleStyles(tab, v) {
+    const saved = await admin.get(`${base}/plugins/folder.view3/server/read_css_config.php`);
+    const config = saved.ok() ? await saved.json() : null;
+    if (!check(config && typeof config === 'object' && !Array.isArray(config), `${v.where}: the CSS tool's config could not be read to put back: status ${saved.status()}`)) return;
+    const save = (wanted, what) => post(admin, '/plugins/folder.view3/server/update_css_config.php', { config: JSON.stringify(wanted), csrf_token: fakeToken }, what);
+    const [folder, opened, open] = OPEN[v.page];
+    try {
+        for (const toggle of TOGGLES) {
+            await save({ ...config, toggle_style: toggle }, `the ${toggle} toggle style`);
+            await load(tab, v);
+            await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+            await open(tab);
+            await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
+            const drawn = await settled(tab, () => document.body.getAttribute('data-fv3-toggle') || '');
+            if (!check(drawn === toggle, `${v.where}: the ${toggle} toggle style is saved, but the page draws ${drawn || "Unraid's own"}`)) continue;
+            const wrong = await settled(tab, switchLines, [LIST[v.page], v.page === 'Docker' ? MEDIA : null]);
+            check(!wrong, `${v.where}, the ${toggle} toggle style, ${folder} open: ${wrong}`);
+            if (v.page !== 'Docker') continue;
+            const unfit = await tab.evaluate(hiddenLabelFits, 'app-b');
+            check(!unfit, `${v.where}, the ${toggle} toggle style, ${folder} open: ${unfit}`);
+        }
+    } finally {
+        await save(config, "the CSS tool's config saved back");
+    }
 }
 
 // Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch

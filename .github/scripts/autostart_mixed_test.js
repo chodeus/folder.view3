@@ -1,13 +1,13 @@
 // node .github/scripts/autostart_mixed_test.js — folder autostart switches on, off or mixed (real createFolders, Docker and VMs), and
-// Docker's columns: Autostart fits each label, a folder opened or shut sets them with its rows, for the window's width (npm ci first)
+// Docker's columns: Autostart fits each switch's widest line, a folder opened or shut sets them with its rows (npm ci first)
 'use strict';
 const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Three folders by default: some, all and none of their members autostart; the id my-some has a '-'. On Docker, app-g runs under
-// Compose and has no autostart switch. before(p): runs on the Docker page before it is drawn
-const open = async (kind, { members, autostart, before } = {}) => {
+// Compose and has no autostart switch. before(p): runs on the Docker page before it is drawn. labels: the members' On and Off
+const open = async (kind, { members, autostart, before, labels = { on: 'On', off: 'Off' } } = {}) => {
     const docker = kind === 'docker';
     members = members || { 'my-some': ['app-a', 'app-b', 'app-c'], all: ['app-d', 'app-e', ...(docker ? ['app-g'] : [])], none: ['app-f'] };
     autostart = autostart || ['app-a', 'app-c', 'app-d', 'app-e'];
@@ -30,7 +30,7 @@ const open = async (kind, { members, autostart, before } = {}) => {
     // it with a POST, whose ajaxComplete folderAutostart waits for on the Docker page. Each save is counted
     const posted = [];
     const switches = p.$(names.filter((n) => box(n).length).map((n) => box(n)[0]));
-    switches.switchButton({ labels_placement: 'right', on_label: 'On', off_label: 'Off' });
+    switches.switchButton({ labels_placement: 'right', on_label: labels.on, off_label: labels.off });
     switches.on('change', function () {
         const n = names.find((m) => box(m)[0] === this);
         posted.push(n);
@@ -58,15 +58,19 @@ const MIXED = { on: false, mixed: true, label: ['Mix|mixed'] };
 const ON = { on: true, mixed: false, label: [] };
 const OFF = { on: false, mixed: false, label: [] };
 
-// The Docker page in German with Unraid's header classes and FV3's folder-common.css. jsdom has no layout, so widths are stubbed:
-// a switch's track 25 px, a shown label 7 px a character, a header its set width, else 200 px, and its label 7 px a character
+// Docker in German with Unraid's header classes, FV3's folder-common.css and view.toggle as the saved toggle style. Stubbed widths (no
+// layout in jsdom): a track 25 px, a shown label or header label 7 px a character, a header its set width, else 200 px
 const german = (view) => (p) => {
     const th = p.$('#docker_containers > thead > tr > th');
     th.eq(7).addClass('load advanced');
     th.eq(8).addClass('nine');
     th.eq(9).addClass('five');
-    // Unraid's jquery.switchbutton.css floats the track and its labels; FV3's own sheet loads after it
-    p.$('<style>').text('.switch-button-label{float:left}.switch-button-background{float:left}').appendTo('head');
+    // Unraid's jquery.switchbutton.css floats the track and its labels, and default-dynamix.css pads the cells; FV3's sheet loads after
+    p.$('<style>').text('.switch-button-label{float:left}.switch-button-background{float:left;margin:1px 10px}'
+        + '#docker_containers tbody tr td{padding:4px 20px 4px 6px}').appendTo('head');
+    const fetch = p.w.fetch;
+    p.w.fetch = (url, init) => (String(url).includes('/read_css_config.php') && view.toggle
+        ? Promise.resolve({ ok: true, json: async () => ({ toggle_style: view.toggle }) }) : fetch(url, init));
     p.$('<style>').text(read('styles/folder-common.css')).appendTo('head');
     p.$('<input type="checkbox" class="advancedview">').appendTo('body');
     p.$.i18n = (key) => ({ on: 'Ein', off: 'Aus', mixed: 'Gemischt' }[key] || key);
@@ -81,15 +85,31 @@ const german = (view) => (p) => {
         const w = width(this);
         return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
     };
+    // A drawn element's box; none under display: none (a shut folder's members)
+    p.w.Element.prototype.getClientRects = function () {
+        for (let el = this; el; el = el.parentElement) if (p.w.getComputedStyle(el).display === 'none') return [];
+        return [this.getBoundingClientRect()];
+    };
     // A header's label, as the width lock measures it
     p.w.Range.prototype.getBoundingClientRect = function () {
         const w = 7 * this.toString().trim().length;
         return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
     };
 };
-// Each width the autostart column is set to: the widest folder's switch and shown label, plus 24 px, at least 100 px
-const FITS_EIN = '100px';                      // 25 + 3 × 7 + 24 = 70, so the 100 px floor
-const FITS_GEMISCHT = `${25 + 8 * 7 + 24}px`;  // 105 px
+// From the 200 px header: Autostart capped at its widest line, or at 100 px when that is shorter. A line: the cell's padding (6 + 20),
+// the track (25) with its margins (10 + 10) and its widest label (a 6 px left margin under FV3's toggle styles)
+const FITS_EIN = '100px';                                        // 71 + 3 × 7 = 92, so the 100 px cap
+const FITS_GEMISCHT = `${6 + 20 + 10 + 25 + 10 + 8 * 7}px`;      // 127 px
+const FITS_GEMISCHT_STYLED = `${6 + 20 + 10 + 25 + 10 + 6 + 8 * 7}px`;  // 133 px
+const FITS_MEMBER = `${6 + 20 + 10 + 25 + 10 + 13 * 7}px`;       // 162 px: "Ausgeschaltet"
+
+// jsdom has no layout: what keeps a line whole is no float and no wrapping, read from the cascade. td: an autostart cell
+const lineFlow = (t, td) => {
+    const style = (el) => (el ? `${t.p.w.getComputedStyle(el).float}/${t.p.w.getComputedStyle(el).display}` : 'missing');
+    const label = [...td.children].find((el) => el.matches('.switch-button-label') && t.p.w.getComputedStyle(el).display !== 'none');
+    return { wrap: t.p.w.getComputedStyle(td).whiteSpace, track: style(td.querySelector(':scope > .switch-button-background')), label: style(label) };
+};
+const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inline-block' };
 
 (async () => {
     for (const kind of ['docker', 'vm']) {
@@ -143,14 +163,9 @@ const FITS_GEMISCHT = `${25 + 8 * 7 + 24}px`;  // 105 px
         await t.settle();
         const col = t.p.$('#docker_containers th.nine')[0].style.width;
         check('docker widths: a later folder drawn mixed: the autostart column fits its "Gemischt" label', same(t.folder('my-some').mixed, true) && col === FITS_GEMISCHT, { col, folder: t.folder('my-some') });
-        // jsdom has no layout: what keeps the line whole is no float and no wrapping, read from the cascade
-        const flow = (id) => {
-            const td = t.p.$(`#folder-${id}-auto`).closest('td')[0];
-            const style = (el) => (el ? `${t.p.w.getComputedStyle(el).float}/${t.p.w.getComputedStyle(el).display}` : 'missing');
-            return { wrap: t.p.w.getComputedStyle(td).whiteSpace, track: style(td.querySelector('.switch-button-background')), label: style(td.querySelector('.fv3-autostart-mixed-label')) };
-        };
+        const flow = (id) => lineFlow(t, t.p.$(`#folder-${id}-auto`).closest('td')[0]);
         check('docker widths: the mixed folder\'s switch and "Gemischt" sit on one line: not floated, not wrapped',
-            same(flow('my-some'), { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inline-block' }), flow('my-some'));
+            same(flow('my-some'), ONE_LINE), flow('my-some'));
         check('docker widths: a folder that is on keeps Unraid\'s floated switch', same(flow('all').track, 'left/block'), flow('all'));
         // Each measurement can move the other columns (docker.js replays the last one for that reason)
         const runs = t.p.w.fv3GetWidthState().runs;
@@ -187,6 +202,53 @@ const FITS_GEMISCHT = `${25 + 8 * 7 + 24}px`;  // 105 px
             same(t.folder('two'), { on: true, mixed: false, label: [] }) && col() === FITS_EIN, { col: col(), folder: t.folder('two') });
         check('docker widths: no page errors while switching', t.p.errors.length === 0, t.p.errors);
     }
+    {
+        // The flat toggle style, saved in the CSS tool: the page loads it after the draw, as Unraid's does. Folders' and members' lines
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], 'my-some': ['app-a', 'app-b', 'app-c'] }, autostart: ['app-a', 'app-d', 'app-e'], before: german({ mode: 'basic', toggle: 'flat' }) });
+        await t.settle();
+        const col = t.p.$('#docker_containers th.nine')[0].style.width;
+        const style = t.p.w.document.body.getAttribute('data-fv3-toggle');
+        check('docker widths, flat toggle style: the autostart column fits "Gemischt" and its label margin', style === 'flat' && col === FITS_GEMISCHT_STYLED, { col, style });
+        const cells = { 'the mixed folder': t.p.$('#folder-my-some-auto').closest('td')[0], 'the folder that is on': t.p.$('#folder-all-auto').closest('td')[0],
+            'a member that is on': t.box('app-a').closest('td')[0], 'a member that is off': t.box('app-b').closest('td')[0] };
+        for (const [what, td] of Object.entries(cells)) {
+            check(`docker widths, flat toggle style: ${what}'s switch and label sit on one line: not floated, not wrapped`, same(lineFlow(t, td), ONE_LINE), lineFlow(t, td));
+        }
+        check('docker widths, flat toggle style: no page errors', t.p.errors.length === 0, t.p.errors);
+    }
+
+    {
+        // Members' own words longer than their folders': the column fits a member's line too, though its folder is shut
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german({ mode: 'basic' }),
+            labels: { on: 'Eingeschaltet', off: 'Ausgeschaltet' } });
+        await t.settle();
+        const col = t.p.$('#docker_containers th.nine')[0].style.width;
+        check('docker widths: a member\'s "Ausgeschaltet" is longer than its folder\'s "Aus": the column fits the member\'s line', col === FITS_MEMBER, col);
+        check('docker widths, longer member labels: no page errors', t.p.errors.length === 0, t.p.errors);
+    }
+
+    {
+        // Every member on ("Ein"), Off longer ("Ausgeschaltet"): a member switched off later fits, though nothing measures again.
+        // Autostart's header 110 px, as in a browser: as wide as what shows, not the hidden label
+        const t = await open('docker', { members: { one: ['app-a'], all: ['app-d', 'app-e'] }, autostart: ['app-a', 'app-d', 'app-e'], before: (p) => {
+            german({ mode: 'basic' })(p);
+            const box = p.w.HTMLElement.prototype.getBoundingClientRect;
+            p.w.HTMLElement.prototype.getBoundingClientRect = function () {
+                return this.matches('th.nine') && !this.style.width ? { width: 110, height: 20, left: 0, right: 110, top: 0, bottom: 20, x: 0, y: 0 } : box.call(this);
+            };
+        }, labels: { on: 'Ein', off: 'Ausgeschaltet' } });
+        await t.settle();
+        const col = () => t.p.$('#docker_containers th.nine')[0].style.width;
+        const drawn = col();
+        t.p.run('dropDownButton("one")', 'chevron');
+        await t.settle();
+        await t.clickMember('app-a');
+        const shown = t.box('app-a').siblings('.switch-button-label').filter((i, e) => t.p.w.getComputedStyle(e).display !== 'none').text();
+        check('docker widths: every member on, its Off label longer: the column fits "Ausgeschaltet" before and after a member is switched off',
+            drawn === FITS_MEMBER && shown === 'Ausgeschaltet' && col() === FITS_MEMBER, { drawn, shown, after: col() });
+        check('docker widths, a member switched off: no page errors', t.p.errors.length === 0, t.p.errors);
+    }
+
     {
         // Every container in a folder: the shut list drops Uptime. After the first open (measured), a folder opened or shut sets its
         // columns in the same step as its rows, read before the clock moves: a moment later moves the page a second time

@@ -118,4 +118,62 @@ function vmStripes() {
     return problems.slice(0, 3).join('; ');
 }
 
-module.exports = { widths, layoutState, dockerRowColours, columnOverruns, vmStripes };
+// The list's shown autostart switches, '' when they hold: each shown label beside its track and inside its cell. mixed: a mixed
+// folder's id, drawn in the style's own off track (a member's that is off) with the knob in the colour of its "Mix" label
+function switchLines([list, mixed]) {
+    const { seen, name } = window.fv3Test;
+    const box = (el) => el.getBoundingClientRect();
+    const problems = [];
+    for (const track of [...document.querySelectorAll(`${list} td > .switch-button-background`)].filter(seen)) {
+        const cell = track.parentElement, row = cell.closest('tr');
+        const who = row.classList.contains('folder') ? row.querySelector('.folder-appname')?.textContent.trim() : name(row.querySelector('td.ct-name span.outer, td.vm-name span.outer'));
+        const end = box(cell).right - parseFloat(getComputedStyle(cell).paddingRight);
+        for (const label of [...cell.querySelectorAll(':scope > .switch-button-label')].filter(seen)) {
+            const l = box(label), t = box(track), text = label.textContent.trim();
+            if (l.top >= t.bottom || l.bottom <= t.top) problems.push(`${who}'s "${text}" is below its switch`);
+            else if (l.right > end + 0.5) problems.push(`${who}'s "${text}" runs ${Math.round(l.right - end)} px past its cell`);
+        }
+    }
+    if (mixed) {
+        const cell = document.getElementById(`folder-${mixed}-auto`)?.closest('td.fv3-autostart-mixed');
+        const off = [...document.querySelectorAll(`${list} > tr:not(.folder) td > .switch-button-background:not(.checked)`)].find(seen);
+        const paint = (el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`;
+        if (!cell || !off) problems.push('no folder drawn mixed, or no member switch that is off, to compare its look with');
+        else {
+            const track = cell.querySelector(':scope > .switch-button-background'), knob = track.querySelector('.switch-button-button');
+            const accent = getComputedStyle(cell.querySelector('.fv3-autostart-mixed-label')).color;
+            if (paint(track) !== paint(off)) problems.push(`the mixed folder's track is ${paint(track)}, not the style's off track ${paint(off)}`);
+            if (getComputedStyle(knob).backgroundColor !== accent) problems.push(`the mixed folder's knob is ${getComputedStyle(knob).backgroundColor}, not its "Mix" label's ${accent}`);
+        }
+    }
+    return problems.slice(0, 3).join('; ');
+}
+
+// A container's hidden autostart label made longer than any shown, '' when Autostart measures as wide while it is hidden as once it
+// shows (a switch flipped later shows it, nothing measures again) and, shown, it ends in its cell beside its switch. The page is put back
+function hiddenLabelFits(name) {
+    const td = document.querySelector(`input.autostart[container="${name}"]`)?.closest('td');
+    const labels = td ? [...td.querySelectorAll(':scope > .switch-button-label')] : [];
+    const hidden = labels.find((l) => getComputedStyle(l).display === 'none');
+    if (!hidden) return `${name} has no hidden autostart label`;
+    const measure = () => { window.fv3ResetWidthSnapshots(); window.fv3InstallDockerTableWidthFix(); return document.querySelector('#docker_containers th.nine').style.width; };
+    const styles = labels.map((l) => l.getAttribute('style')), text = hidden.textContent;
+    hidden.textContent = 'AusgeschaltetAusgeschaltet';
+    try {
+        const before = measure();
+        labels.forEach((l) => l.style.setProperty('display', l === hidden ? 'inline-block' : 'none', 'important'));
+        const shown = measure();
+        const cell = td.getBoundingClientRect(), label = hidden.getBoundingClientRect();
+        const track = td.querySelector(':scope > .switch-button-background').getBoundingClientRect();
+        const end = cell.right - parseFloat(getComputedStyle(td).paddingRight);
+        if (label.top >= track.bottom) return `${name}'s long label, shown, drops below its switch in a ${shown} Autostart column`;
+        if (label.right > end + 0.5) return `${name}'s long label, shown, runs ${Math.round(label.right - end)} px past its cell in a ${shown} Autostart column`;
+        return before === shown ? '' : `${name}'s hidden label longer than any shown: Autostart measures ${before} while it is hidden, ${shown} once it shows`;
+    } finally {
+        hidden.textContent = text;
+        labels.forEach((l, i) => (styles[i] === null ? l.removeAttribute('style') : l.setAttribute('style', styles[i])));
+        measure();
+    }
+}
+
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, vmStripes, switchLines, hiddenLabelFits };

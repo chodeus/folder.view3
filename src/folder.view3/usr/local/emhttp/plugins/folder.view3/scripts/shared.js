@@ -1982,13 +1982,34 @@ window.fv3InstallDockerTableWidthFix = () => {
     const labelW = headers.map(fitW);
     // Middle columns' widest one-line value (Unraid's nowrap cells; Volume Mappings wraps), for when containers show
     const valueW = headers.map(() => 0);
+    // The widest switch line, a folder's or a container's: the cell's padding, then the track and its labels with their margins
+    // (FV3's toggle styles add some). Its widest label counts, shown or not: a switch flipped later shows another, and nothing re-measures
+    let autostartW = 0;
+    const outerW = (el, cs = getComputedStyle(el)) => el.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+    const measureAutostart = (rows) => {
+        const lines = rows.map(row => row.querySelector(':scope > td > .switch-button-background')).filter(Boolean)
+            .map(track => ({ track, labels: Array.from(track.parentElement.querySelectorAll(':scope > .switch-button-label')) }));
+        lines.forEach(l => { l.shown = l.labels.filter(x => getComputedStyle(x).display !== 'none').reduce((a, x) => a + outerW(x), 0); });
+        const labels = lines.flatMap(l => l.labels);
+        const styles = labels.map(x => x.getAttribute('style'));
+        // Every label shown at once, then read: one layout. !important: switchButton hides a label inline, FV3 a mixed folder's On and Off
+        labels.forEach(x => { x.style.cssText += ';display:inline-block !important;visibility:hidden !important;'; });
+        lines.forEach(({ track, labels: own, shown }) => {
+            const cs = getComputedStyle(track.parentElement);
+            const w = outerW(track) + Math.max(shown, ...own.map(x => outerW(x))) + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+            if (w > autostartW) autostartW = w;
+        });
+        labels.forEach((x, i) => { if (styles[i] === null) x.removeAttribute('style'); else x.setAttribute('style', styles[i]); });
+    };
     const measureValues = (rows) => rows.forEach(row => {
         for (let i = 2; i <= 6; i++) {
             const td = row.cells[i];
             if (td && getComputedStyle(td).whiteSpace === 'nowrap') valueW[i] = Math.max(valueW[i], fitW(td));
         }
     });
-    measureValues(Array.from(tbl.querySelectorAll(':scope > tbody > tr:not(.folder)')).filter(r => r.getClientRects().length));
+    const shownRows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
+    measureValues(shownRows.filter(r => !r.classList.contains('folder')));
+    measureAutostart(shownRows);
     const maxCols = headers.map(h => h.getBoundingClientRect().width);
     let verContentMax = 0;
 
@@ -2006,6 +2027,7 @@ window.fv3InstallDockerTableWidthFix = () => {
             if (w > maxCols[i]) maxCols[i] = w;
         });
         measureValues(children);
+        measureAutostart(children);
         children.forEach(row => {
             const verTd = row.querySelector('td:nth-child(2)');
             if (!verTd) return;
@@ -2048,21 +2070,9 @@ window.fv3InstallDockerTableWidthFix = () => {
 
     const autostartIdx = headers.findIndex(h => h.classList && h.classList.contains('nine'));
     if (autostartIdx >= 0 && !displayHidden[autostartIdx]) {
-        // The widest folder switch with its shown label: a folder's mixed label can be longer than On and Off
-        let need = 0;
-        tbl.querySelectorAll('tr.folder').forEach(folderRow => {
-            const cell = folderRow.children[folderRow.children.length - 2];
-            if (!cell) return;
-            const switchBg = cell.querySelector('.switch-button-background');
-            const labels = Array.from(cell.querySelectorAll('.switch-button-label'))
-                .filter(l => getComputedStyle(l).display !== 'none');
-            let total = 0;
-            if (switchBg) total += switchBg.getBoundingClientRect().width;
-            for (const l of labels) total += l.getBoundingClientRect().width;
-            if (total > need) need = total;
-        });
-        const visibleNeed = need > 0 ? Math.max(Math.ceil(need) + 24, 100) : 100;
-        if (maxCols[autostartIdx] > visibleNeed) maxCols[autostartIdx] = visibleNeed;
+        const need = Math.ceil(autostartW);
+        // Capped at the widest switch line or 100 px, whichever is wider, and raised to the line: a hidden label is not in the header's width
+        maxCols[autostartIdx] = Math.min(Math.max(maxCols[autostartIdx], need), Math.max(need, 100));
     }
     // Before distributeSlack: no shown column below its label, so the room it shares already counts Version's and Autostart's
     maxCols.forEach((w, i) => { if (w > 0) maxCols[i] = Math.max(w, labelW[i]); });
