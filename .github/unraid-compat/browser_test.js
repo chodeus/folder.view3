@@ -580,7 +580,17 @@ async function columnsHoldText(tab, v) {
 async function vmDetailStripes(tab, v) {
     const names = tab.locator('#kvm_list a[onclick*="toggle_id"]');
     const count = await names.count();
-    for (let i = 0; i < count; i++) if (await names.nth(i).isVisible()) await press(names.nth(i), `VM name ${i + 1}'s details link`);
+    const rows = [];
+    for (let i = 0; i < count; i++) {
+        if (!(await names.nth(i).isVisible())) continue;
+        const row = /toggle_id\("([^"]+)"\)/.exec(await names.nth(i).getAttribute('onclick'))?.[1] ?? `VM name ${i + 1}'s row`;
+        // A folder's preview repeats its members' name links: a second click shuts the details again
+        if (rows.includes(row)) continue;
+        rows.push(row);
+        await press(names.nth(i), `VM name ${i + 1}'s details link`);
+    }
+    const shut = await settled(tab, (ids) => ids.filter((id) => !document.getElementById(id)?.querySelector('table')?.getClientRects().length), rows);
+    if (!check(!shut.length, `${v.where}: ${shut.join(', ')} of ${rows.length} VM details did not open from their name links`)) return;
     const stripes = await settled(tab, vmStripes);
     check(!stripes, `${v.where}: with each shown VM's details open, ${stripes}`);
 }
