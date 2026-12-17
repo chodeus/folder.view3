@@ -2070,6 +2070,7 @@ window.fv3InstallDockerTableWidthFix = () => {
     // Size middle columns (2-6): grow to fill the window if the content fits, else shrink to fit with none below its label
     // (mode 'natural', containers shown: nor below its one-line values), else keep content widths and scroll.
     const distributeSlack = (cols, mode) => {
+        const floor = mode === 'natural' ? (i => Math.max(labelW[i], valueW[i])) : (i => labelW[i]);
         const sum = cols.reduce((a, b) => a + b, 0);
         const widths = cols.map(Math.ceil);
         if (sum < targetW) {
@@ -2082,8 +2083,14 @@ window.fv3InstallDockerTableWidthFix = () => {
                     if (cols[i] > 0) widths[i] = Math.floor(cols[i] + extra * (cols[i] / flex));
                 }
             }
-            const diff = targetW - widths.reduce((a, b) => a + b, 0);
-            if (widths[6] + diff >= 60) widths[6] += diff;
+            let diff = targetW - widths.reduce((a, b) => a + b, 0);
+            if (diff > 0 && widths[6] + diff >= 60) widths[6] += diff;
+            // The other columns rounded up can overshoot the window by a few px: taken back only above a middle column's floor
+            for (let i = 6; diff < 0 && i >= 2; i--) {
+                const take = Math.min(Math.max(widths[i] - floor(i), 0), -diff);
+                widths[i] -= take;
+                diff += take;
+            }
             return widths;
         }
         // One factor for every middle column; a column it would take below its floor stays at the floor, and the rest
@@ -2107,7 +2114,7 @@ window.fv3InstallDockerTableWidthFix = () => {
             fit[mid[mid.length - 1]] += targetW - fit.reduce((a, b) => a + b, 0);
             return fit;
         };
-        return shrink(mode === 'natural' ? (i => Math.max(labelW[i], valueW[i])) : (i => labelW[i])) || widths;
+        return shrink(floor) || widths;
     };
 
     const uptimeIdx = headers.findIndex(h => h.classList && h.classList.contains('five'));

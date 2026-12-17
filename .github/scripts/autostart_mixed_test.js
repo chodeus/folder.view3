@@ -235,5 +235,35 @@ const FITS_GEMISCHT = `${25 + 8 * 7 + 24}px`;  // 105 px
             wide === '2398px' && opened === '1198px' && fresh === '1198px', { wide, opened, fresh });
         check('docker widths: no page errors while the window narrows', t.p.errors.length === 0, t.p.errors);
     }
+    {
+        // Content that almost fills a 1224 px list (1221.5 px): rounding the columns outside the middle up overshoots it by 1 px. The
+        // px comes off a middle column with room above its label, never Volume Mappings at its 120 px label, and the row fills 1222 px
+        const NAT = [300.5, 100, 100, 100, 100, 100, 120, 100.5, 100, 100.5];
+        // Each label's floor: its text, 1 px shorter, and the header's 1 px left border
+        const LABEL = [70, 70, 84, 84, 84, 84, 120, 70, 70, 70];
+        const view = german({ mode: 'advanced' });
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: (p) => {
+            view(p);
+            const th = (el) => el && el.closest && el.closest('#docker_containers > thead > tr > th');
+            const index = (el) => [...el.parentElement.children].indexOf(el);
+            const rect = (w) => ({ width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 });
+            const box = p.w.HTMLElement.prototype.getBoundingClientRect;
+            p.w.HTMLElement.prototype.getBoundingClientRect = function () {
+                return this.matches('#docker_containers > thead > tr > th') && !this.style.width ? rect(NAT[index(this)]) : box.call(this);
+            };
+            const text = p.w.Range.prototype.getBoundingClientRect;
+            p.w.Range.prototype.getBoundingClientRect = function () {
+                const cell = th(this.startContainer.nodeType === 1 ? this.startContainer : this.startContainer.parentElement);
+                return cell ? rect(LABEL[index(cell)] - 1) : text.call(this);
+            };
+            Object.defineProperty(p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? 1224 : 0; } });
+        } });
+        await t.settle();
+        t.p.run('dropDownButton("two")', 'chevron');
+        await t.settle();
+        const cols = t.p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.width));
+        check('docker widths: rounding never takes Volume Mappings below its label, and the row fills the list',
+            cols[6] >= 120 && cols.every((w, i) => w >= LABEL[i]) && cols.reduce((a, b) => a + b, 0) === 1222, { cols });
+    }
     done();
 })();
