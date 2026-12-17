@@ -227,6 +227,12 @@ async function reloadList(tab, page, i) {
         .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
 }
 
+// FV3 holds a reloaded list's place until a second after it draws the list (fv3HoldPlace): a place is read once it lets go
+async function released(tab, page) {
+    await tab.waitForFunction((list) => !document.documentElement.style.minHeight && !document.querySelector(list).classList.contains('fv3-held-list'), LIST[page], { timeout: 5000 })
+        .catch(() => { throw new Error('FV3 still held the page 5 s after it drew the list Unraid reloaded'); });
+}
+
 // 3 list reloads: each drawn as the list was, then no row of the first list in memory and no listener added to document,
 // window or the list's table
 async function reloadsKeepNothing(tab, { where, page }) {
@@ -268,9 +274,11 @@ function listScroll([list, top]) {
 function placeState(list) {
     const el = document.querySelector(list);
     const scroller = window.fv3Test.scroller(list);
-    const edge = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+    const page = scroller === document.scrollingElement;
+    const edge = page ? 0 : scroller.getBoundingClientRect().top;
+    const bottom = page ? innerHeight : scroller.getBoundingClientRect().bottom;
     const rows = [...el.children].filter((r) => r.getClientRects().length);
-    const i = rows.findIndex((r) => r.getBoundingClientRect().top >= edge - 0.5);
+    const i = rows.findIndex((r) => r.getBoundingClientRect().top >= edge - 0.5 && r.getBoundingClientRect().top < bottom);
     if (i < 0) return 'no row in view';
     const outer = rows[i].querySelector('span.outer:has(.inner)');
     const named = rows[i].querySelector('.folder-appname')?.innerText.trim() || (outer && window.fv3Test.name(outer)) || rows[i].id || 'a row with no name';
@@ -279,10 +287,14 @@ function placeState(list) {
 
 // 3 list reloads with `what` scrolled to its end: the list Unraid lands before FV3 draws its folders is shorter, and must not move it
 async function placeKept(tab, where, page, what) {
+    // The page's own first draw holds it too
+    await released(tab, page);
     if (!check(await tab.evaluate(listScroll, [LIST[page], 'end']) > 0, `${where}: ${what} does not scroll, so the place a reload keeps was not tested`)) return;
     const was = await settled(tab, placeState, LIST[page]);
+    if (!check(was !== 'no row in view', `${where}: with ${what} scrolled to its end no row of the list is in view, so the place a reload keeps was not tested`)) return;
     for (let i = 0; i < 3; i++) {
         await reloadList(tab, page, i);
+        await released(tab, page);
         const now = await settled(tab, placeState, LIST[page]);
         check(now === was, `${where}: with ${what} scrolled to its end, Unraid's list reload ${i + 1} of 3 left ${now} in view, not ${was} as before`);
     }
@@ -301,6 +313,7 @@ async function placeKept(tab, where, page, what) {
         answer();
         await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
             .catch(() => { throw new Error('FV3 did not draw the reloaded list within 20 s of its folder data'); });
+        await released(tab, page);
         const at = await settled(tab, listScroll, [LIST[page]]);
         check(Math.abs(at - to) <= 1, `${where}: the reader scrolled ${what} to ${to} while FV3 waited for its folder data, and the draw moved it to ${at}`);
     } finally {
@@ -429,7 +442,10 @@ async function view(browser, kind, theme, [width, height], page, steps) {
         tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
         tab.on('console', (m) => { if (m.type() === 'error' && !excused(m, page)) errors.push(`console error: ${m.text()} (${m.location()?.url || 'no source'})`); });
         tab.on('response', (r) => { if (r.status() >= 400 && !absent(r.url())) errors.push(`${r.status()} for ${r.url()}`); });
-        tab.on('requestfailed', (r) => { if (!absent(r.url())) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`); });
+        tab.on('requestfailed', (r) => {
+            const cut = tab.leaving && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
+            if (!absent(r.url()) && !cut) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
+        });
         await Promise.race([steps(tab, v), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`the view took over ${VIEW_LIMIT / 1000} s`)), VIEW_LIMIT); })]);
     } catch (e) {
         check(false, `${where}: ${e.message.split('\n')[0]}`);
@@ -445,7 +461,9 @@ async function view(browser, kind, theme, [width, height], page, steps) {
 
 // The page as the theme's stylesheet draws it, or the view fails
 async function load(tab, { where, page, theme }) {
-    const loaded = await tab.goto(`${base}/${page}`);
+    // Firefox reports the left page's requests the navigation cuts off (Unraid's 6 s Report.php post) as failed; they are not
+    tab.leaving = true;
+    const loaded = await tab.goto(`${base}/${page}`).finally(() => { tab.leaving = false; });
     if (loaded?.status() !== 200) throw new Error(`/${page} answered ${loaded?.status()}`);
     check(await tab.evaluate((t) => [...document.querySelectorAll('link[rel=stylesheet]')]
         .some((l) => new RegExp(`/webGui/styles/(?:themes/|default-)${t}\\.css`).test(l.getAttribute('href'))), theme), `${where}: the ${theme} theme's stylesheet is not on the page`);
