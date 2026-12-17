@@ -1,5 +1,6 @@
 // node .github/scripts/autostart_mixed_test.js — a folder's autostart switch shows on, off or mixed from its members' switches, on the
-// Docker and VMs pages drawn by the real createFolders, and the Docker autostart column fits each folder's label (npm ci in this folder first)
+// Docker and VMs pages drawn by the real createFolders, the Docker autostart column fits its widest line, and a folder opened or shut
+// sets Docker's columns as its rows come and go (npm ci in this folder first)
 'use strict';
 const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
 
@@ -226,6 +227,27 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         const col = t.p.$('#docker_containers th.nine')[0].style.width;
         check('docker widths: a member\'s "Ausgeschaltet" is longer than its folder\'s "Aus": the column fits the member\'s line', col === FITS_MEMBER, col);
         check('docker widths, longer member labels: no page errors', t.p.errors.length === 0, t.p.errors);
+    }
+
+    {
+        // Every container in a folder: the shut list drops Uptime. After the first open (measured), a folder opened or shut sets its
+        // columns in the same step as its rows, read before the clock moves: a moment later moves the page a second time
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german({ mode: 'basic' }) });
+        await t.settle();
+        const uptime = () => t.p.$('#docker_containers th.five')[0].style.width;
+        const chevron = (id) => { t.p.run(`dropDownButton(${JSON.stringify(id)})`, 'chevron'); return uptime(); };
+        const shut = uptime();
+        chevron('two');
+        await t.settle();
+        const opened = uptime();
+        check('docker widths: every folder shut drops Uptime, one open shows it', shut === '0px' && parseFloat(opened) > 0, { shut, opened });
+        const atShut = chevron('two');
+        await t.settle();
+        check('docker widths: a folder shut again drops Uptime in the same step as its rows', atShut === '0px' && uptime() === '0px', { atShut, after: uptime() });
+        const atOpen = chevron('two');
+        await t.settle();
+        check('docker widths: a folder opened again shows Uptime in the same step as its rows', atOpen === opened && uptime() === opened, { atOpen, opened, after: uptime() });
+        check('docker widths: no page errors while folders open and shut', t.p.errors.length === 0, t.p.errors);
     }
     done();
 })();

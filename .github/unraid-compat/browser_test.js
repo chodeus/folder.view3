@@ -580,23 +580,35 @@ async function columnsHoldText(tab, v) {
     }
 }
 
-// Each shown VM's details opened as a user opens them, by its name: the list keeps its stripes, the details' rows Unraid's own
+// Each shown VM's details opened as a user opens them, by its name, then the first shut again, so the rest move one row: the list
+// keeps its stripes, the gap under each opened details their table's colour, the details' rows Unraid's own
 async function vmDetailStripes(tab, v) {
     const names = tab.locator('#kvm_list a[onclick*="toggle_id"]');
     const count = await names.count();
-    const rows = [];
+    const listColours = () => [...document.querySelectorAll('#kvm_list > tr:not([child-id])')].filter((r) => r.getClientRects().length).map((r) => getComputedStyle(r).backgroundColor);
+    const before = await settled(tab, listColours);
+    const rows = [], links = [];
     for (let i = 0; i < count; i++) {
         if (!(await names.nth(i).isVisible())) continue;
         const row = /toggle_id\("([^"]+)"\)/.exec(await names.nth(i).getAttribute('onclick'))?.[1] ?? `VM name ${i + 1}'s row`;
         // A folder's preview repeats its members' name links: a second click shuts the details again
         if (rows.includes(row)) continue;
         rows.push(row);
+        links.push(i);
         await press(names.nth(i), `VM name ${i + 1}'s details link`);
     }
     const shut = await settled(tab, (ids) => ids.filter((id) => !document.getElementById(id)?.querySelector('table')?.getClientRects().length), rows);
     if (!check(!shut.length, `${v.where}: ${shut.join(', ')} of ${rows.length} VM details did not open from their name links`)) return;
-    const stripes = await settled(tab, vmStripes);
+    let stripes = await settled(tab, vmStripes);
     check(!stripes, `${v.where}: with each shown VM's details open, ${stripes}`);
+    let colours = await settled(tab, listColours);
+    check(same(colours, before), `${v.where}: opening each shown VM's details restriped the list from ${JSON.stringify(before)} to ${JSON.stringify(colours)}`);
+    await press(names.nth(links[0]), `${rows[0]}'s details link again`);
+    if (!check(await settled(tab, (id) => !document.getElementById(id)?.getClientRects().length, rows[0]), `${v.where}: ${rows[0]}'s details did not shut from its name link`)) return;
+    stripes = await settled(tab, vmStripes);
+    check(!stripes, `${v.where}: with ${rows[0]}'s details shut again and the rest open, ${stripes}`);
+    colours = await settled(tab, listColours);
+    check(same(colours, before), `${v.where}: ${rows[0]}'s details shut again restriped the list from ${JSON.stringify(before)} to ${JSON.stringify(colours)}`);
 }
 
 // Each toggle style saved, the page loaded and its folder opened: every shown autostart label beside its switch and inside its
