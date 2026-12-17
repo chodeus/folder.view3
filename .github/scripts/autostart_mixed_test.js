@@ -231,9 +231,15 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
 
     {
         // Every member on ("Ein") and Off longer ("Ausgeschaltet"): the column fits each switch's widest label from the start, so a
-        // member switched off later still fits, though no folder turns mixed and nothing measures again
-        const t = await open('docker', { members: { one: ['app-a'], all: ['app-d', 'app-e'] }, autostart: ['app-a', 'app-d', 'app-e'], before: german({ mode: 'basic' }),
-            labels: { on: 'Ein', off: 'Ausgeschaltet' } });
+        // member switched off later still fits, though no folder turns mixed and nothing measures again. A browser's Autostart
+        // header is as wide as what shows (110 px), not the hidden label
+        const t = await open('docker', { members: { one: ['app-a'], all: ['app-d', 'app-e'] }, autostart: ['app-a', 'app-d', 'app-e'], before: (p) => {
+            german({ mode: 'basic' })(p);
+            const box = p.w.HTMLElement.prototype.getBoundingClientRect;
+            p.w.HTMLElement.prototype.getBoundingClientRect = function () {
+                return this.matches('th.nine') && !this.style.width ? { width: 110, height: 20, left: 0, right: 110, top: 0, bottom: 20, x: 0, y: 0 } : box.call(this);
+            };
+        }, labels: { on: 'Ein', off: 'Ausgeschaltet' } });
         await t.settle();
         const col = () => t.p.$('#docker_containers th.nine')[0].style.width;
         const drawn = col();

@@ -149,4 +149,26 @@ function switchLines([list, mixed]) {
     return problems.slice(0, 3).join('; ');
 }
 
-module.exports = { widths, layoutState, dockerRowColours, columnOverruns, vmStripes, switchLines };
+// A container's hidden autostart label made longer than any shown, '' when Docker's Autostart column measures as wide while it
+// is hidden as once it shows (a switch flipped later shows it, and nothing measures again). The page is put back after
+function hiddenLabelFits(name) {
+    const td = document.querySelector(`input.autostart[container="${name}"]`)?.closest('td');
+    const labels = td ? [...td.querySelectorAll(':scope > .switch-button-label')] : [];
+    const hidden = labels.find((l) => getComputedStyle(l).display === 'none');
+    if (!hidden) return `${name} has no hidden autostart label`;
+    const measure = () => { window.fv3ResetWidthSnapshots(); window.fv3InstallDockerTableWidthFix(); return document.querySelector('#docker_containers th.nine').style.width; };
+    const styles = labels.map((l) => l.getAttribute('style')), text = hidden.textContent;
+    hidden.textContent = 'AusgeschaltetAusgeschaltet';
+    try {
+        const before = measure();
+        labels.forEach((l) => l.style.setProperty('display', l === hidden ? 'inline-block' : 'none', 'important'));
+        const shown = measure();
+        return before === shown ? '' : `${name}'s hidden label longer than any shown: Autostart measures ${before} while it is hidden, ${shown} once it shows`;
+    } finally {
+        hidden.textContent = text;
+        labels.forEach((l, i) => (styles[i] === null ? l.removeAttribute('style') : l.setAttribute('style', styles[i])));
+        measure();
+    }
+}
+
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, vmStripes, switchLines, hiddenLabelFits };
