@@ -2,6 +2,13 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: a reload's held place lasts until the drawn rows settle and every newer list is in
+- fix: list reloads keep the reader's place; the regex error sits under its field
+- fix: Docker's column titles and values stay in their columns; a VM's details keep Unraid's colours (#229)
+- fix: under an FV3 toggle style, each autostart switch keeps its label beside it, and a mixed folder looks like the style's switch (#231)
+
 ## 2026.12.17.1 (beta)
 
 - A folder regex can match a container's image, network or Compose project instead of its name
