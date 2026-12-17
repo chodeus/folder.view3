@@ -405,6 +405,21 @@ body[data-fv3-toggle] .switch-button-label {
     padding-right: 2px;
 }
 
+/* One line for every autostart switch and its label: Unraid floats both, so a label the cell cannot hold drops below the track.
+   nowrap too: a line may break between two inline-blocks. shared.js sizes Docker's column to the widest line */
+body[data-fv3-toggle] #docker_list td:has(> .switch-button-background),
+body[data-fv3-toggle] #kvm_list td:has(> .switch-button-background) {
+    white-space: nowrap;
+}
+body[data-fv3-toggle] #docker_list td > .switch-button-background,
+body[data-fv3-toggle] #docker_list td > .switch-button-label,
+body[data-fv3-toggle] #kvm_list td > .switch-button-background,
+body[data-fv3-toggle] #kvm_list td > .switch-button-label {
+    float: none;
+    display: inline-block;
+    vertical-align: middle;
+}
+
 body[data-fv3-toggle] tr.folder .switch-button-label + div[style*="clear"],
 body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     display: none;
