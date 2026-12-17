@@ -724,6 +724,13 @@ td.fv3-autostart-mixed .switch-button-label.on {
 td.fv3-autostart-mixed .fv3-autostart-mixed-label {
     color: var(--fv3-accent-color, var(--color-orange, #f0a30a));
 }
+/* Under an FV3 toggle style: the style's own off track, the knob in the accent colour */
+body[data-fv3-toggle] td.fv3-autostart-mixed .switch-button-background {
+    background-image: none;
+}
+body[data-fv3-toggle] td.fv3-autostart-mixed .switch-button-button {
+    background: var(--fv3-accent-color, var(--color-orange, #f0a30a));
+}
 /* One line: Unraid floats the track and its label, so in a column a theme keeps at its narrowest a longer label drops below */
 td.fv3-autostart-mixed {
     white-space: nowrap;
