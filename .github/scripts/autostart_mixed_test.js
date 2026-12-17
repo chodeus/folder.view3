@@ -58,9 +58,8 @@ const MIXED = { on: false, mixed: true, label: ['Mix|mixed'] };
 const ON = { on: true, mixed: false, label: [] };
 const OFF = { on: false, mixed: false, label: [] };
 
-// The Docker page in German with Unraid's header classes and FV3's folder-common.css, and view.toggle as the CSS tool's saved toggle
-// style. jsdom has no layout, so widths are stubbed: a switch's track 25 px, a shown label 7 px a character, a header its set width,
-// else 200 px, and its label 7 px a character
+// Docker in German with Unraid's header classes, FV3's folder-common.css and view.toggle as the saved toggle style. Stubbed widths (no
+// layout in jsdom): a track 25 px, a shown label or header label 7 px a character, a header its set width, else 200 px
 const german = (view) => (p) => {
     const th = p.$('#docker_containers > thead > tr > th');
     th.eq(7).addClass('load advanced');
@@ -229,9 +228,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
     }
 
     {
-        // Every member on ("Ein") and Off longer ("Ausgeschaltet"): the column fits each switch's widest label from the start, so a
-        // member switched off later still fits, though no folder turns mixed and nothing measures again. A browser's Autostart
-        // header is as wide as what shows (110 px), not the hidden label
+        // Every member on ("Ein"), Off longer ("Ausgeschaltet"): a member switched off later fits, though nothing measures again.
+        // Autostart's header 110 px, as in a browser: as wide as what shows, not the hidden label
         const t = await open('docker', { members: { one: ['app-a'], all: ['app-d', 'app-e'] }, autostart: ['app-a', 'app-d', 'app-e'], before: (p) => {
             german({ mode: 'basic' })(p);
             const box = p.w.HTMLElement.prototype.getBoundingClientRect;
