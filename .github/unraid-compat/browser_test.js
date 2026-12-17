@@ -552,6 +552,7 @@ async function fv3Steps(tab, v) {
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);
     if (headerView(v)) await columnsHoldText(tab, v);
+    if (headerView(v)) await widthsAfterNarrowing(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
 }
@@ -577,6 +578,53 @@ async function columnsHoldText(tab, v) {
             const past = await settled(tab, columnOverruns);
             check(!past, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${past}`);
         }
+    }
+}
+
+// Every container in a folder (app-d saved into Media for this check): Media opened in a 1600 px window and shut, the window narrowed
+// to 1000 px with every folder shut, Media opened again: the table is as wide as Docker's columns measure with Media open
+async function widthsAfterNarrowing(tab, v) {
+    const mode = HEADER_VIEWS[v.theme];
+    const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=docker`);
+    const media = saved.ok() ? (await saved.json())[MEDIA] : undefined;
+    if (!check(media, `${v.where}: no Media folder to save app-d into: status ${saved.status()}`)) return;
+    // A container that joins a folder moves into its block of Unraid's saved order and stays there when it leaves: saved back too
+    const ordered = await admin.get(`${base}/plugins/folder.view3/server/read_order.php?type=docker`);
+    const order = ordered.ok() ? Object.values(await ordered.json()) : [];
+    if (!check(order.length, `${v.where}: no saved Docker order to put back after the check: status ${ordered.status()}`)) return;
+    const save = (folder, what) => post(admin, '/plugins/folder.view3/server/update.php', { type: 'docker', id: MEDIA, csrf_token: fakeToken, content: JSON.stringify(folder) }, what);
+    const table = () => Math.round(document.querySelector('#docker_containers').getBoundingClientRect().width);
+    const loose = () => [...document.querySelectorAll('#docker_list > tr:not(.folder)')].filter((row) => row.getClientRects().length).length;
+    const [, opened, open] = OPEN.Docker;
+    const resize = async (width) => {
+        const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
+        await tab.setViewportSize({ width, height: SIZES[0][1] });
+        await tab.waitForFunction((n) => window.fv3GetWidthState().runs > n, runs, { timeout: 5000 })
+            .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
+    };
+    await save({ ...media, containers: [...media.containers, 'app-d'] }, 'app-d saved into Media');
+    try {
+        await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
+        await tab.setViewportSize({ width: 1600, height: SIZES[0][1] });
+        await load(tab, v);
+        await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+        if (!check(await settled(tab, loose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
+        await settled(tab, table);
+        await open(tab);
+        if (!check(await settled(tab, loose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        await resize(1000);
+        await open(tab);
+        const reopened = await settled(tab, table);
+        await resize(1001);
+        await resize(1000);
+        const measured = await settled(tab, table);
+        check(reopened === measured, `${v.where}: in ${mode} view, Media opened after the window narrowed from 1600 to 1000 px with every folder shut is ${reopened} px wide, not the ${measured} px Docker's columns measure with it open`);
+    } finally {
+        await save(media, 'Media saved back');
+        await post(admin, '/plugins/dynamix.docker.manager/include/UserPrefs.php', { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken },
+            "Unraid's saved Docker order put back");
     }
 }
 

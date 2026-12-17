@@ -1,6 +1,6 @@
 // node .github/scripts/autostart_mixed_test.js — a folder's autostart switch shows on, off or mixed from its members' switches, on the
 // Docker and VMs pages drawn by the real createFolders, the Docker autostart column fits its widest line, and a folder opened or shut
-// sets Docker's columns as its rows come and go (npm ci in this folder first)
+// sets Docker's columns as its rows come and go, for the window's width (npm ci in this folder first)
 'use strict';
 const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
 
@@ -248,6 +248,33 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         await t.settle();
         check('docker widths: a folder opened again shows Uptime in the same step as its rows', atOpen === opened && uptime() === opened, { atOpen, opened, after: uptime() });
         check('docker widths: no page errors while folders open and shut', t.p.errors.length === 0, t.p.errors);
+    }
+    {
+        // Every container in a folder. A folder opened in a 2400 px window (measured) and shut, the window narrowed to 1200 px with
+        // every folder shut, the folder opened again: the columns fill the 1200 px window (1198 px), as a fresh measurement does
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german({ mode: 'basic' }) });
+        await t.settle();
+        const win = { W: 2400 };
+        Object.defineProperty(t.p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? win.W : 0; } });
+        const table = () => t.p.$('#docker_containers')[0].style.minWidth;
+        const chevron = () => t.p.run('dropDownButton("two")', 'chevron');
+        chevron();
+        await t.settle();
+        const wide = table();
+        chevron();
+        await t.settle();
+        win.W = 1200;
+        t.p.w.dispatchEvent(new t.p.w.Event('resize'));
+        await t.settle();
+        chevron();
+        const opened = table();
+        await t.settle();
+        t.p.w.fv3ResetWidthSnapshots();
+        t.p.w.fv3InstallDockerTableWidthFix();
+        const fresh = table();
+        check('docker widths: a folder opened after the window narrowed with every folder shut fills the narrower window, as a fresh measurement does',
+            wide === '2398px' && opened === '1198px' && fresh === '1198px', { wide, opened, fresh });
+        check('docker widths: no page errors while the window narrows', t.p.errors.length === 0, t.p.errors);
     }
     done();
 })();
