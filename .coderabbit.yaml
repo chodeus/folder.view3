@@ -233,9 +233,10 @@ reviews:
           tiles, an opened folder, the advanced preview's layout) against
           values written by hand. A failed request or console error passes
           only for a service the fake does not run (ABSENT), for Unraid's
-          own unload handler, or for a request of the page being left that
-          the test's own navigation cuts off (Firefox reports those). Clicks are a user's; only where an element of
-          Unraid's page frame named in FRAME covers the target is the click
+          own unload handler, or for a request already in flight when the
+          test navigates that the navigation cuts off (Firefox reports
+          those). Clicks are a user's; only where an element of Unraid's
+          page frame named in FRAME covers the target is the click
           dispatched instead. In one Chromium view of Docker and of VMs,
           3 list reloads must each draw the list as it was; after the third,
           no row of the first list may be left in memory (Docker from Unraid

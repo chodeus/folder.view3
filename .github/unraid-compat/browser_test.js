@@ -229,8 +229,8 @@ async function reloadList(tab, page, i) {
 
 // FV3 holds a reloaded list's place until a second after it draws the list (fv3HoldPlace): a place is read once it lets go
 async function released(tab, page) {
-    await tab.waitForFunction((list) => !document.documentElement.style.minHeight && !document.querySelector(list).classList.contains('fv3-held-list'), LIST[page], { timeout: 5000 })
-        .catch(() => { throw new Error('FV3 still held the page 5 s after it drew the list Unraid reloaded'); });
+    await tab.waitForFunction((list) => !document.documentElement.style.minHeight && !document.querySelector(list)?.classList.contains('fv3-held-list'), LIST[page], { timeout: 5000 })
+        .catch(() => { throw new Error('FV3 still held the page 5 s after it drew the list'); });
 }
 
 // 3 list reloads: each drawn as the list was, then no row of the first list in memory and no listener added to document,
@@ -442,8 +442,13 @@ async function view(browser, kind, theme, [width, height], page, steps) {
         tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
         tab.on('console', (m) => { if (m.type() === 'error' && !excused(m, page)) errors.push(`console error: ${m.text()} (${m.location()?.url || 'no source'})`); });
         tab.on('response', (r) => { if (r.status() >= 400 && !absent(r.url())) errors.push(`${r.status()} for ${r.url()}`); });
+        // Requests in flight: a navigation (load) excuses only those it cuts off, the left page's
+        tab.inflight = new Set();
+        tab.on('request', (r) => tab.inflight.add(r));
+        tab.on('requestfinished', (r) => tab.inflight.delete(r));
         tab.on('requestfailed', (r) => {
-            const cut = tab.leaving && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
+            tab.inflight.delete(r);
+            const cut = tab.left?.has(r) && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
             if (!absent(r.url()) && !cut) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
         });
         await Promise.race([steps(tab, v), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`the view took over ${VIEW_LIMIT / 1000} s`)), VIEW_LIMIT); })]);
@@ -462,8 +467,8 @@ async function view(browser, kind, theme, [width, height], page, steps) {
 // The page as the theme's stylesheet draws it, or the view fails
 async function load(tab, { where, page, theme }) {
     // Firefox reports the left page's requests the navigation cuts off (Unraid's 6 s Report.php post) as failed; they are not
-    tab.leaving = true;
-    const loaded = await tab.goto(`${base}/${page}`).finally(() => { tab.leaving = false; });
+    tab.left = new Set(tab.inflight);
+    const loaded = await tab.goto(`${base}/${page}`);
     if (loaded?.status() !== 200) throw new Error(`/${page} answered ${loaded?.status()}`);
     check(await tab.evaluate((t) => [...document.querySelectorAll('link[rel=stylesheet]')]
         .some((l) => new RegExp(`/webGui/styles/(?:themes/|default-)${t}\\.css`).test(l.getAttribute('href'))), theme), `${where}: the ${theme} theme's stylesheet is not on the page`);
