@@ -288,7 +288,7 @@ async function reloadsPaintFolders(tab, { where, page }) {
     await tab.route(LIST_URL[page], async (route) => {
         const held = pending.size;
         for (let i = 0; pending.size && i < 200; i++) await new Promise((r) => setTimeout(r, 50));
-        await tab.evaluate(([n, left]) => window.fv3Test.flashLog.push([Date.now(), `list sent after ${n} reads, ${left} still out`]), [held, pending.size]).catch(() => {});
+        await tab.evaluate(([n, left]) => window.fv3Test.flashLog.push([Date.now(), `list held for ${n} reads, sent with ${left} out`]), [held, pending.size]).catch(() => {});
         await route.continue();
     });
     let bare;
