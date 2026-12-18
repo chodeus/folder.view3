@@ -722,6 +722,16 @@ async function widthsHold(tab, v) {
         }
         await open(tab);
         await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
+        // Open, where FV3 sized the open columns to fit the list (shared.js: expanded within targetW): only Uptime (th.five) and Volume
+        // Mappings (6, its volMappingsIdx) differ from the shut widths, Uptime taking what Volume gives. Else the list scrolls
+        const openNow = await settled(tab, headerWidths);
+        const fitsList = await tab.evaluate(() => { const s = window.fv3GetWidthState().snapshots; return s.expanded.reduce((a, w) => a + w, 0) <= s.targetW + 1; });
+        if (fitsList) {
+            const uptime = await tab.evaluate(() => [...document.querySelectorAll('#docker_containers > thead > tr > th')].findIndex((th) => th.classList.contains('five')));
+            const moved = openNow.flatMap((w, i) => (w !== drawn[i] && i !== uptime && i !== 6 ? [i] : []));
+            const total = (ws) => ws.reduce((a, w) => a + w, 0);
+            check(!moved.length && Math.abs(total(openNow) - total(drawn)) <= 1, `${v.where}: in ${mode} view, Docker's columns drawn as ${drawn.join(', ')} px with every folder shut are ${openNow.join(', ')} px with Media open: only Uptime may take Volume Mappings' width`);
+        }
         if (mode === 'advanced') {
             const overrun = await settled(tab, statsOverruns);
             check(!overrun, `${v.where}: with Media open and the widest stats shown, ${overrun}`);
@@ -733,6 +743,8 @@ async function widthsHold(tab, v) {
         await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open again within 20 s (${opened.join(', ')})`); });
         await resizeTo(tab, SIZES[0][0] + 1);
         await resizeTo(tab, SIZES[0][0]);
+        const measuredOpen = await settled(tab, headerWidths);
+        check(same(measuredOpen, openNow), `${v.where}: in ${mode} view, Docker's columns with Media open are ${openNow.join(', ')} px, not the ${measuredOpen.join(', ')} px they measure with it open`);
         await open(tab);
         if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
         await held('the window resized with Media open and Media shut');
