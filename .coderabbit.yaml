@@ -256,7 +256,14 @@ reviews:
           (app-d saved into Media; tool-c stays in Tools, measured shut),
           Media opened after the window narrowed from 1600 to 1000 px with
           every folder shut must be as wide as Docker's columns measure with
-          it open. With each shown VM's details opened by its name link (each
+          it open. With every container in a folder at 1440 px, the columns
+          drawn with every folder shut must hold through the widest stats
+          (Advanced view), Media opened and shut, a resize with Media open
+          and a list reload, with no CPU & Memory text wrapped or past its
+          column. In Advanced view, in the narrowest window too narrow for
+          CPU & Memory's widest text, the list must fit without scrolling
+          sideways, and the widest stats must leave each line inside its
+          column after at most one more measurement. With each shown VM's details opened by its name link (each
           must open, or the check fails), and again with the first shut: each
           shown list row but a details row must differ in colour from the row
           above it and keep the colour it had before any opened, the gap under

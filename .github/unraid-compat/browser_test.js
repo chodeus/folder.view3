@@ -596,13 +596,14 @@ async function everyContainerInAFolder(v, body) {
     const order = ordered.ok() ? Object.values(await ordered.json()) : [];
     if (!check(order.length, `${v.where}: no saved Docker order to put back after the check: status ${ordered.status()}`)) return;
     const save = (folder, what) => post(admin, '/plugins/folder.view3/server/update.php', { type: 'docker', id: MEDIA, csrf_token: fakeToken, content: JSON.stringify(folder) }, what);
-    await save({ ...media, containers: [...media.containers, 'app-d'] }, 'app-d saved into Media');
     try {
+        await save({ ...media, containers: [...media.containers, 'app-d'] }, 'app-d saved into Media');
         await body();
     } finally {
-        await save(media, 'Media saved back');
-        await post(admin, '/plugins/dynamix.docker.manager/include/UserPrefs.php', { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken },
-            "Unraid's saved Docker order put back");
+        // Each put back on its own, a failure a failed check: the check's own error stays the one thrown
+        const restores = [() => save(media, 'Media saved back'), () => post(admin, '/plugins/dynamix.docker.manager/include/UserPrefs.php',
+            { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, "Unraid's saved Docker order put back")];
+        for (const restore of restores) await restore().catch((e) => check(false, `${v.where}: ${e.message}`));
     }
 }
 
@@ -642,10 +643,6 @@ async function widthsAfterNarrowing(tab, v) {
     });
 }
 
-// Every container in a folder, as on a box where Media's first opening measured Docker's columns again (app-b's long image tag in
-// Media is the widest Version): the columns drawn with every folder shut hold through the first stats in Advanced view, Media
-// opened and shut, Media measured again while open (a resize) and shut, and a list reload. The stats are the widest text a folder
-// can show, sent as Unraid's dockerload channel does
 // Each folder's first container takes the most memory a unit shows (1023.99 MiB) and more CPU than all threads, shown as 100%;
 // false when Media and Tools are not the two folders sent
 async function widestStats(tab, v) {
@@ -662,7 +659,7 @@ async function widestStats(tab, v) {
 }
 
 // Every container in a folder, every folder shut, in the narrowest window under SIZES[0] too narrow for CPU & Memory's widest text: the
-// list still fits it, and the first stats too wide for that column move the columns once, to where each line fits
+// list still fits it, and the first stats too wide for that column move the columns at most once, to where each line fits
 async function statsTight(tab, v) {
     await everyContainerInAFolder(v, async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
@@ -684,8 +681,11 @@ async function statsTight(tab, v) {
         check(fit.page && fit.table !== false, `${v.where}: in a ${width} px window with every folder shut, Docker's list scrolls sideways (${fit.sizes})`);
         let overrun = await settled(tab, statsOverruns);
         check(!overrun, `${v.where}: in a ${width} px window with every folder shut, ${overrun}`);
+        const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
         if (!await widestStats(tab, v)) return;
         await tab.waitForTimeout(1000);
+        const refits = await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs);
+        check(refits <= 1, `${v.where}: in a ${width} px window, stats too wide for CPU & Memory measured Docker's columns ${refits} times, not at most once`);
         overrun = await settled(tab, statsOverruns);
         check(!overrun, `${v.where}: in a ${width} px window, after stats too wide for CPU & Memory, ${overrun}`);
         const drawn = await settled(tab, headerWidths);
@@ -696,6 +696,8 @@ async function statsTight(tab, v) {
     });
 }
 
+// Every container in a folder (app-b's long image tag in Media is the widest Version): the columns drawn with every folder shut hold
+// through the widest stats (Advanced view), Media opened and shut, a resize with Media open, and a list reload
 async function widthsHold(tab, v) {
     const mode = HEADER_VIEWS[v.theme];
     const [, opened, open] = OPEN.Docker;

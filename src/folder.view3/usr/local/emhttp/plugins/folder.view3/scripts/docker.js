@@ -190,8 +190,7 @@ const createFolders = async () => {
     }}));
 
     // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs: replay the view's snapshot
-    // (re-measuring each rebuild makes Volume snap), measuring only when it has none: the first build, or after an update check,
-    // an autostart change or a resize dropped it
+    // (re-measuring makes Volume snap), measuring only without one for this list width (fv3HasWidthSnapshot)
     try {
         if (fv3RemeasureWidths) {
             fv3RemeasureWidths = false;
@@ -1216,8 +1215,7 @@ fv3Debug('init', 'globals', {
 
 fv3SetupResizeListeners(() => globalFolders, 'docker_listview_mode');
 
-// Every view's snapshot is for the old width: this one is measured again, the other when the view is switched to
-window.addEventListener('resize', () => { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); });
+window.addEventListener('resize', () => fv3ScheduleWidthFix());
 let _fv3LastAdvanced = $.cookie('docker_listview_mode') == 'advanced';
 // Delegated change handler (runs right after Unraid's own, with state set) so we react immediately —
 // no click + 100ms delay, no native-fade wobble before the FLIP.

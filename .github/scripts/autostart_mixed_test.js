@@ -336,6 +336,31 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('docker widths: no page errors while the window narrows and the view switches', t.p.errors.length === 0, t.p.errors);
     }
     {
+        // Every folder shut fits a 1200 px list; a folder opened makes the page scroll, and the browser's scrollbar takes 15 px of the
+        // list with no resize event. Open: the table fills the narrower list (1183 px), as a fresh measurement does; shut: 1198 px again
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: (p) => {
+            german({ mode: 'basic' })(p);
+            const shown = () => [...p.w.document.querySelectorAll('#docker_list > tr:not(.folder)')]
+                .some((r) => r.style.visibility !== 'hidden' && p.w.getComputedStyle(r).display !== 'none');
+            Object.defineProperty(p.w.HTMLElement.prototype, 'clientWidth', { configurable: true,
+                get() { return this.querySelector(':scope > #docker_containers') ? 1200 - (shown() ? 15 : 0) : 0; } });
+        } });
+        await t.settle();
+        const table = () => t.p.$('#docker_containers')[0].style.minWidth;
+        const shut = table();
+        t.p.run('dropDownButton("two")', 'chevron');
+        const opened = table();
+        await t.settle();
+        t.p.w.fv3ResetWidthSnapshots();
+        t.p.w.fv3InstallDockerTableWidthFix();
+        const fresh = table();
+        t.p.run('dropDownButton("two")', 'chevron');
+        const shutAgain = table();
+        check('docker widths: a folder opened that brings in the page scrollbar fills the narrower list, and its shutting the wider one again',
+            shut === '1198px' && opened === '1183px' && fresh === '1183px' && shutAgain === '1198px', { shut, opened, fresh, shutAgain });
+        check('docker widths, the page scrollbar: no page errors', t.p.errors.length === 0, t.p.errors);
+    }
+    {
         // A web font still loading at the draw (the browser's document.fonts, the boundary): once it has loaded, the columns are
         // measured again in it. Application's header reads 200 px in the fallback font, 260 px in the loaded one
         const fonts = { status: 'loading' };
