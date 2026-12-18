@@ -136,12 +136,22 @@ function libvirt_domain_xml_xpath($dom, $xpath, $flags = 0) {
     return $out;
 }
 
+// The guest agent's addresses (source 1) as php-libvirt returns them, from the domain's "interfaces"; a domain without them answers
+// as a guest with no agent running does
+function libvirt_domain_interface_addresses($dom, $source = 0) {
+    $d = fv3l_domain($dom);
+    if (!$d) return false;
+    if ($source !== 1) { fv3l_log('UNKNOWN libvirt_domain_interface_addresses from source ' . var_export($source, true)); return false; }
+    if (empty($d['interfaces'])) { $GLOBALS['fv3l_error'] = 'Guest agent is not responding'; return false; }
+    return array_map(fn($i) => ['name' => $i['name'], 'hwaddr' => $i['hwaddr'], 'naddrs' => count($i['addrs']), 'addrs' => $i['addrs']], $d['interfaces']);
+}
+
 // Every other libvirt_* function in the webGUI's code at 7.0.1-7.4.0: none has an answer here yet
 foreach (['libvirt_connect_get_information', 'libvirt_connect_get_capabilities', 'libvirt_connect_get_machine_types',
     'libvirt_connect_get_domain_capabilities', 'libvirt_has_feature',
     'libvirt_list_nodedevs', 'libvirt_nodedev_get', 'libvirt_nodedev_get_xml_desc', 'libvirt_nodedev_get_information',
     'libvirt_nodedev_capabilities', 'libvirt_list_networks', 'libvirt_network_get', 'libvirt_network_get_xml_desc', 'libvirt_get_net_res',
-    'libvirt_get_net_list', 'libvirt_get_net_xml', 'libvirt_domain_interface_addresses',
+    'libvirt_get_net_list', 'libvirt_get_net_xml',
     'libvirt_domain_interface_stats', 'libvirt_domain_get_interface_devices', 'libvirt_domain_memory_stats',
     'libvirt_domain_get_screen_dimensions', 'libvirt_domain_qemu_agent_command', 'libvirt_domain_define_xml', 'libvirt_domain_create_xml',
     'libvirt_domain_undefine', 'libvirt_domain_update_device', 'libvirt_domain_create', 'libvirt_domain_destroy', 'libvirt_domain_shutdown',

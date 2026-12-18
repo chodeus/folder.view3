@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, statsOverruns, vmStripes, switchLines, hiddenLabelFits } = require('./layout');
+const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -148,7 +148,8 @@ function testHelpers() {
         const panel = [...folder.parentElement.querySelectorAll(':scope > .fv3-fullwidth-panel')].find((p) => p.dataset.folderName === named);
         return [...folder.querySelectorAll('.folder-storage > span.outer, .folder-showcase > span.outer'), ...(panel?.querySelectorAll(':scope > span.outer') || [])];
     };
-    const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr`)].filter(seen).map((row) => row.classList.contains('folder')
+    // A VM's open details (child-id) are not a list entry
+    const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr:not([child-id])`)].filter(seen).map((row) => row.classList.contains('folder')
         ? `${row.querySelector('.folder-appname').innerText.trim()} [${[...row.querySelectorAll('.folder-preview span.outer')].filter(seen).map(name).join(', ')}]`
         : name(row.querySelector(`td.${nameCell} span.outer`)));
     // What scrolls a list: the list itself where it scrolls on its own (7.0-7.1's fixed table header), else the page
@@ -220,6 +221,8 @@ const editorView = (v) => LIST[v.page] && v.theme === THEMES[0];
 // Docker's columns across window widths: Basic view at the second theme's first width, Advanced at the third's
 const HEADER_VIEWS = { [THEMES[1]]: 'basic', [THEMES[2]]: 'advanced' };
 const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[0][0];
+// The VM list's columns: the second theme at its first width
+const vmHeaderView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[0][0];
 // The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
 const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width === SIZES[0][0];
 // FV3's own toggle styles, as the CSS tool saves them: Docker and VMs in one theme and width
@@ -556,6 +559,15 @@ async function fv3Steps(tab, v) {
     if (headerView(v)) await widthsHold(tab, v);
     if (headerView(v) && HEADER_VIEWS[v.theme] === 'advanced') await statsTight(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
+    if (vmHeaderView(v)) {
+        await vmWidthsHold(tab, v);
+        await display({ resize: '1' }, 'the fixed listing height');
+        try {
+            await vmWidthsHold(tab, v, ' (listing height fixed)');
+        } finally {
+            await display({ resize: '0' }, "Unraid's own listing height back");
+        }
+    }
     if (toggleView(v)) await toggleStyles(tab, v);
 }
 
@@ -584,35 +596,55 @@ async function columnsHoldText(tab, v) {
 }
 
 // Containers shown outside a folder on the Docker page
-const shownLoose = () => [...document.querySelectorAll('#docker_list > tr:not(.folder)')].filter((row) => row.getClientRects().length).length;
+// Every entry saved into one folder (everyEntryInAFolder), the folders shut: the list as each page draws it. A folder lists its
+// hand-picked members before its label's (docker.js createFolder)
+const FILLED = { Docker: [`${SPARE} []`, 'Media [app-a, app-d, app-b]', 'Tools [tool-c]'], VMs: ['Lab [Debian 12, Home Assistant, Windows 11]'] };
+async function allInFolder(tab, page, where) {
+    const { folder, loose } = FILL[page];
+    const [list, cell] = page === 'Docker' ? ['docker_list', 'ct-name'] : ['kvm_list', 'vm-name'];
+    const rows = await settled(tab, ([l, c]) => window.fv3Test.tableRows(l, c), [list, cell]);
+    return check(same(rows, FILLED[page]), `${where}: with ${loose.join(' and ')} saved into ${folder}, drawn as ${JSON.stringify(rows)}, not ${JSON.stringify(FILLED[page])}`);
+}
+const shownLoose = (list = '#docker_list') => [...document.querySelectorAll(`${list} > tr:not(.folder)`)].filter((row) => row.getClientRects().length).length;
 
-// Every container in a folder for one check (app-d saved into Media); Media and Unraid's saved Docker order put back after it
-async function everyContainerInAFolder(v, body) {
-    const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=docker`);
-    const media = saved.ok() ? (await saved.json())[MEDIA] : undefined;
-    if (!check(media, `${v.where}: no Media folder to save app-d into: status ${saved.status()}`)) return;
-    // A container that joins a folder moves into its block of Unraid's saved order and stays there when it leaves: saved back too
-    const ordered = await admin.get(`${base}/plugins/folder.view3/server/read_order.php?type=docker`);
+// Every list entry in a folder for one check: app-d saved into Media, or Home Assistant and Windows 11 into Lab. The folder and Unraid's
+// saved order put back after it
+const FILL = {
+    Docker: { type: 'docker', id: MEDIA, folder: 'Media', loose: ['app-d'], prefs: 'dynamix.docker.manager' },
+    VMs: { type: 'vm', id: LAB, folder: 'Lab', loose: ['Home Assistant', 'Windows 11'], prefs: 'dynamix.vm.manager' },
+};
+async function everyEntryInAFolder(v, page, body) {
+    const { type, id, folder, loose, prefs } = FILL[page];
+    const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=${type}`);
+    const kept = saved.ok() ? (await saved.json())[id] : undefined;
+    if (!check(kept, `${v.where}: no ${folder} folder to save ${loose.join(' and ')} into: status ${saved.status()}`)) return;
+    // An entry that joins a folder moves into its block of Unraid's saved order and stays there when it leaves: saved back too
+    const ordered = await admin.get(`${base}/plugins/folder.view3/server/read_order.php?type=${type}`);
     const order = ordered.ok() ? Object.values(await ordered.json()) : [];
-    if (!check(order.length, `${v.where}: no saved Docker order to put back after the check: status ${ordered.status()}`)) return;
-    const save = (folder, what) => post(admin, '/plugins/folder.view3/server/update.php', { type: 'docker', id: MEDIA, csrf_token: fakeToken, content: JSON.stringify(folder) }, what);
+    if (!check(order.length, `${v.where}: no saved ${page} order to put back after the check: status ${ordered.status()}`)) return;
+    const save = (content, what) => post(admin, '/plugins/folder.view3/server/update.php', { type, id, csrf_token: fakeToken, content: JSON.stringify(content) }, what);
     try {
-        await save({ ...media, containers: [...media.containers, 'app-d'] }, 'app-d saved into Media');
+        await save({ ...kept, containers: [...kept.containers, ...loose] }, `${loose.join(' and ')} saved into ${folder}`);
         await body();
     } finally {
         // Each put back on its own, a failure a failed check: the check's own error stays the one thrown
-        const restores = [() => save(media, 'Media saved back'), () => post(admin, '/plugins/dynamix.docker.manager/include/UserPrefs.php',
-            { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, "Unraid's saved Docker order put back")];
+        const restores = [() => save(kept, `${folder} saved back`), () => post(admin, `/plugins/${prefs}/include/UserPrefs.php`,
+            { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, `Unraid's saved ${page} order put back`)];
         for (const restore of restores) await restore().catch((e) => check(false, `${v.where}: ${e.message}`));
     }
 }
 
-// The window made this wide, once FV3 has sized Docker's columns again (fv3ScheduleWidthFix, 150 ms after a resize)
-async function resizeTo(tab, width) {
-    const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
+// A VM name past the Name column's narrowest in Chromium and Firefox (229 px with the fake's fonts), within its 300 px cap
+const LONG = 'Home Assistant OS backup server 01';
+// Where FV3 counts the times it sized a page's columns, and the page's table
+const SIZED = { Docker: ['fv3GetWidthState', "Docker's columns"], VMs: ['fv3GetVmWidthState', "the VM list's columns"] };
+// The window made this wide, once FV3 has sized the page's columns again
+async function resizeTo(tab, width, page = 'Docker') {
+    const [state, what] = SIZED[page];
+    const runs = await tab.evaluate((s) => window[s]().runs, state);
     await tab.setViewportSize({ width, height: SIZES[0][1] });
-    await tab.waitForFunction((n) => window.fv3GetWidthState().runs > n, runs, { timeout: 5000 })
-        .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
+    await tab.waitForFunction(([s, n]) => window[s]().runs > n, [state, runs], { timeout: 5000 })
+        .catch(() => { throw new Error(`FV3 did not size ${what} again within 5 s of the window becoming ${width} px wide`); });
 }
 
 // Every container in a folder: Media opened in a 1600 px window and shut, the window narrowed to 1000 px with every folder shut,
@@ -622,12 +654,12 @@ async function widthsAfterNarrowing(tab, v) {
     const table = () => Math.round(document.querySelector('#docker_containers').getBoundingClientRect().width);
     const [, opened, open] = OPEN.Docker;
     const resize = (width) => resizeTo(tab, width);
-    await everyContainerInAFolder(v, async () => {
+    await everyEntryInAFolder(v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
         await tab.setViewportSize({ width: 1600, height: SIZES[0][1] });
         await load(tab, v);
         await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
-        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
         await open(tab);
         await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
         await settled(tab, table);
@@ -661,12 +693,12 @@ async function widestStats(tab, v) {
 // Every container in a folder, every folder shut, in the narrowest window under SIZES[0] too narrow for CPU & Memory's widest text: the
 // list still fits it, and the first stats too wide for that column move the columns at most once, to where each line fits
 async function statsTight(tab, v) {
-    await everyContainerInAFolder(v, async () => {
+    await everyEntryInAFolder(v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
         await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
         await load(tab, v);
         await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
-        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
         // The narrowest such window, to the pixel: there the column gives way the most
         let width = 0;
         for (let w = SIZES[0][0], step = 10; w > SIZES[0][0] - 400; w -= step) {
@@ -703,12 +735,12 @@ async function statsTight(tab, v) {
 async function widthsHold(tab, v) {
     const mode = HEADER_VIEWS[v.theme];
     const [, opened, open] = OPEN.Docker;
-    await everyContainerInAFolder(v, async () => {
+    await everyEntryInAFolder(v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
         await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
         await load(tab, v);
         await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
-        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
         const drawn = await settled(tab, headerWidths);
         const held = async (after) => {
             const now = await settled(tab, headerWidths);
@@ -755,30 +787,133 @@ async function widthsHold(tab, v) {
     });
 }
 
-// Each shown VM's details opened as a user opens them, by its name, then the first shut again, so the rest move one row: the list
-// keeps its stripes, the gap under each opened details their table's colour, the details' rows Unraid's own
-async function vmDetailStripes(tab, v) {
+// Lab holds Debian 12, the widest IP Address. At the first width and 1000 px, also under "Listing height: fixed" (how): Name is its
+// longest line, no wider than Unraid's, the columns hold as Lab and each VM's details open and shut, and each row sits under them
+async function vmWidthsHold(tab, v, how = '') {
+    const [folder, opened, open] = OPEN.VMs;
+    const table = '#kvm_table';
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+    await load(tab, v);
+    await waitEvents(tab, DRAWN.VMs).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.VMs.join(', ')})`); });
+    const ip = await tab.evaluate(() => {
+        const col = [...document.querySelectorAll('#kvm_table > thead > tr > th')].findIndex((th) => th.textContent.trim() === 'IP Address');
+        const row = [...document.querySelectorAll('#kvm_list tr')].find((tr) => tr.querySelector(':scope > td.vm-name span.inner a')?.textContent.trim() === 'Debian 12');
+        return row?.cells[col]?.textContent ?? null;
+    });
+    check(ip?.includes('192.168.1.52'), `${v.where}${how}: Debian 12's IP Address reads ${JSON.stringify(ip)}, not 192.168.1.52, so the widest IP is not in the list`);
+    let drawn, where;
+    const lined = async (after) => {
+        const off = await settled(tab, rowsOffHeaders, [table, LIST.VMs]);
+        check(!off, `${where}: ${after}, ${off}`);
+    };
+    const held = async (after) => {
+        const now = await settled(tab, headerWidths, table);
+        check(same(now, drawn), `${where}: the VM list's columns drawn as ${drawn.join(', ')} px with ${folder} shut are ${now.join(', ')} px ${after}`);
+        await lined(after);
+    };
+    for (const width of [SIZES[0][0], 1000]) {
+        if (width !== SIZES[0][0]) await resizeTo(tab, width, 'VMs');
+        where = `${v.where}${how}, ${width} px`;
+        drawn = await settled(tab, headerWidths, table);
+        await lined(`with ${folder} shut`);
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
+        const rows = (await settled(tab, READ.VMs)).rows;
+        if (!check(same(rows, WANT.VMs.open.rows), `${where}: with ${folder} open, drawn as ${JSON.stringify(rows)}, not ${JSON.stringify(WANT.VMs.open.rows)}`)) return;
+        await held(`with ${folder} open`);
+        if (!(await openEachDetails(tab, where))) return;
+        await held(`with ${folder} and each shown VM's details open`);
+        const unraid = await tab.evaluate(unraidVmName);
+        check(drawn[0] <= unraid + 1, `${where}: Name is ${drawn[0]} px wide, wider than the ${unraid} px Unraid's own styles give it`);
+        const names = await settled(tab, vmNameLines, LIST.VMs);
+        check(!names.runs.length || drawn[0] >= Math.min(300, unraid) - 1, `${where}: Name is ${drawn[0]} px, short of its caps, and ${names.runs.join(', ')} wraps or runs past it`);
+        const floor = await tab.evaluate(unraidVmName, true);
+        check(names.spare === null || names.spare <= 12 || drawn[0] <= floor + 1,
+            `${where}: Name is ${drawn[0]} px, above its narrowest ${floor} px, and leaves ${names.spare} px after its longest line, not the 10 px it keeps`);
+        const wrong = await settled(tab, switchLines, [LIST.VMs, null]);
+        check(!wrong, `${where}: with ${folder} open, ${wrong}`);
+        await open(tab);
+        await held(`with ${folder} opened and shut`);
+        if (width !== SIZES[0][0]) continue;
+        // The list's box 17 px narrower with no window resize, as when a folder opening shows the page's scrollbar: each frame drawn fits it.
+        // Read in a task queued from requestAnimationFrame: it runs once that frame's layout, resize observers and paint are done
+        const frames = await tab.evaluate(async ([t, read]) => {
+            const overrun = (0, eval)(`(${read})`);
+            document.querySelector(t).parentElement.style.marginRight = '17px';
+            const out = [];
+            for (let i = 0; i < 3; i++) out.push(await new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(overrun(t))))));
+            return out;
+        }, [table, boxOverrun.toString()]);
+        check(frames.every((o) => o <= 0), `${where}: the first 3 frames drawn after the list's box narrows 17 px run the VM list ${frames.join(', ')} px past it`);
+        await tab.evaluate((t) => { document.querySelector(t).parentElement.style.marginRight = ''; }, table);
+        // A VM named past Name's narrowest: Name grows to its line and its 10 px, no further, then back with the name
+        const rename = async (from, to) => {
+            const runs = await tab.evaluate(() => window.fv3GetVmWidthState().runs);
+            await tab.evaluate(([a, b]) => {
+                [...document.querySelectorAll('#kvm_list td.vm-name span.inner > a')].find((x) => x.textContent.trim() === a).textContent = b;
+                fv3ScheduleVmWidths();
+            }, [from, to]);
+            await tab.waitForFunction((n) => window.fv3GetVmWidthState().runs > n, runs, { timeout: 5000 });
+        };
+        await rename('Home Assistant', LONG);
+        const long = await settled(tab, vmNameLines, LIST.VMs);
+        const named = await settled(tab, headerWidths, table);
+        check(!long.runs.length && named[0] > floor + 1 && long.spare <= 12, `${where}: with a VM named ${LONG}, Name is ${named[0]} px, `
+            + `its lines ${long.runs.length ? `${long.runs.join(', ')} wrapping or running past it` : `${long.spare} px short of its edge`}`);
+        await rename(LONG, 'Home Assistant');
+        await held('with the VM named back');
+    }
+    await reloadList(tab, 'VMs', 0);
+    await held('after a list reload');
+    // Unraid reloads the list with the details its vmshow cookie names open: with none, the same columns
+    await tab.context().clearCookies({ name: 'vmshow' });
+    await reloadList(tab, 'VMs', 0);
+    await held("after a list reload with each VM's details shut");
+    // Lab's row alone: its middle cell spans the columns no VM's row sizes
+    await everyEntryInAFolder(v, 'VMs', async () => {
+        await reloadList(tab, 'VMs', 0);
+        if (!(await allInFolder(tab, 'VMs', where))) return;
+        await lined(`with every VM in ${folder} and ${folder} shut`);
+    });
+}
+
+// Each shown VM's details opened by its name link, one link a VM (a folder's preview repeats its members' links), pressed only where shut:
+// Unraid reopens them on each load (its vmshow cookie). Gives each one's row id and link; null, a failed check, where one stays shut
+async function openEachDetails(tab, where) {
     const names = tab.locator('#kvm_list a[onclick*="toggle_id"]');
     const count = await names.count();
-    const listColours = () => [...document.querySelectorAll('#kvm_list > tr:not([child-id])')].filter((r) => r.getClientRects().length).map((r) => getComputedStyle(r).backgroundColor);
-    const before = await settled(tab, listColours);
     const rows = [], links = [];
     for (let i = 0; i < count; i++) {
         if (!(await names.nth(i).isVisible())) continue;
         const row = /toggle_id\("([^"]+)"\)/.exec(await names.nth(i).getAttribute('onclick'))?.[1] ?? `VM name ${i + 1}'s row`;
-        // A folder's preview repeats its members' name links: a second click shuts the details again
         if (rows.includes(row)) continue;
         rows.push(row);
-        links.push(i);
-        await press(names.nth(i), `VM name ${i + 1}'s details link`);
+        links.push(names.nth(i));
+        if (!(await tab.evaluate((id) => !!document.getElementById(id)?.getClientRects().length, row))) await press(names.nth(i), `VM name ${i + 1}'s details link`);
     }
+    // Every shown VM, not only those whose name link was found: its details row (child-id) follows its row
+    const missed = await tab.evaluate((ids) => [...document.querySelectorAll('#kvm_list > tr:not(.folder):not([child-id])')]
+        .filter((tr) => tr.getClientRects().length && tr.querySelector(':scope > td.vm-name'))
+        .filter((tr) => !(tr.nextElementSibling?.hasAttribute('child-id') && ids.includes(tr.nextElementSibling.id)))
+        .map((tr) => tr.querySelector(':scope > td.vm-name span.inner a')?.textContent.trim() || 'a VM'), rows);
+    if (!check(!missed.length, `${where}: ${missed.join(', ')} had no name link that opens its details`)) return null;
     const shut = await settled(tab, (ids) => ids.filter((id) => !document.getElementById(id)?.querySelector('table')?.getClientRects().length), rows);
-    if (!check(!shut.length, `${v.where}: ${shut.join(', ')} of ${rows.length} VM details did not open from their name links`)) return;
+    return check(!shut.length, `${where}: ${shut.join(', ')} of ${rows.length} VM details did not open from their name links`) ? { rows, links } : null;
+}
+
+// Each shown VM's details opened as a user opens them, by its name, then the first shut again, so the rest move one row: the list
+// keeps its stripes, the gap under each opened details their table's colour, the details' rows Unraid's own
+async function vmDetailStripes(tab, v) {
+    const listColours = () => [...document.querySelectorAll('#kvm_list > tr:not([child-id])')].filter((r) => r.getClientRects().length).map((r) => getComputedStyle(r).backgroundColor);
+    const before = await settled(tab, listColours);
+    const opened = await openEachDetails(tab, v.where);
+    if (!opened) return;
+    const { rows, links } = opened;
     let stripes = await settled(tab, vmStripes);
     check(!stripes, `${v.where}: with each shown VM's details open, ${stripes}`);
     let colours = await settled(tab, listColours);
     check(same(colours, before), `${v.where}: opening each shown VM's details restriped the list from ${JSON.stringify(before)} to ${JSON.stringify(colours)}`);
-    await press(names.nth(links[0]), `${rows[0]}'s details link again`);
+    await press(links[0], `${rows[0]}'s details link again`);
     if (!check(await settled(tab, (id) => !document.getElementById(id)?.getClientRects().length, rows[0]), `${v.where}: ${rows[0]}'s details did not shut from its name link`)) return;
     stripes = await settled(tab, vmStripes);
     check(!stripes, `${v.where}: with ${rows[0]}'s details shut again and the rest open, ${stripes}`);

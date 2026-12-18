@@ -919,8 +919,9 @@ window.fv3CollectEnv = () => {
             const tbl = document.getElementById(id);
             if (tbl) out[id] = tableLayoutFor(tbl);
         });
-        // widthFix snapshot is docker-only; include once if present
+        // Each page's own width state, where that page is loaded
         if (typeof window.fv3GetWidthState === 'function') out.widthState = window.fv3GetWidthState();
+        if (typeof window.fv3GetVmWidthState === 'function') out.vmWidthState = window.fv3GetVmWidthState();
         return Object.keys(out).length ? out : null;
     };
     // Computed facts about one .folder-preview container — shared by every page type.
@@ -1945,6 +1946,58 @@ window.fv3CurrentDockerView = () => {
 // Per-view (basic|advanced) width snapshot cache: { collapsed, expanded, genuine flags, ... }.
 let _fv3ViewCache = {};
 
+// An element's style attribute put back as it was read (null: it had none)
+window.fv3PutStyle = (el, style) => { if (style === null) el.removeAttribute('style'); else el.setAttribute('style', style); };
+
+// Columns locked to their measured widths: fixed layout at integer DPR; auto at fractional DPR (fixed breaks the colspan preview cell there)
+window.fv3LockedLayout = () => (Number.isInteger(window.devicePixelRatio) ? 'fixed' : 'auto');
+
+// measure() run with every folder's members in the table at once, hidden, then put back: the same rows whichever folders are open, so
+// at one list width the widths measured with a folder open are the ones measured with all shut. Returns what measure() returns
+window.fv3WithMembersIn = (tbl, measure) => {
+    const stored = Array.from(tbl.querySelectorAll(':scope > tbody > tr.folder .folder-storage')).map(storage => {
+        const children = Array.from(storage.children);
+        return { storage, children, styles: children.map(c => c.getAttribute('style')) };
+    });
+    try {
+        stored.forEach(({ storage, children }) => {
+            // !important: an inline !important outranks every stylesheet, so no theme or custom CSS shows a row while it is measured
+            children.forEach(c => { c.style.cssText += ';visibility:hidden !important;'; });
+            storage.closest('tr.folder').after(...children);
+        });
+        return measure();
+    } finally {
+        stored.forEach(({ storage, children, styles }) => {
+            storage.append(...children);
+            children.forEach((c, i) => fv3PutStyle(c, styles[i]));
+        });
+    }
+};
+
+// The rows' widest autostart switch line, a folder's or a member's: the cell's padding, then the track and its labels with their margins
+// (FV3's toggle styles add some). Its widest label counts, shown or not: a switch flipped later shows another, and nothing re-measures
+window.fv3WidestSwitchLine = (rows) => {
+    const outerW = (el, cs = getComputedStyle(el)) => el.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+    const lines = rows.map(row => row.querySelector(':scope > td > .switch-button-background')).filter(Boolean)
+        .map(track => ({ track, labels: Array.from(track.parentElement.querySelectorAll(':scope > .switch-button-label')) }));
+    lines.forEach(l => { l.shown = l.labels.filter(x => getComputedStyle(x).display !== 'none').reduce((a, x) => a + outerW(x), 0); });
+    const labels = lines.flatMap(l => l.labels);
+    const styles = labels.map(x => x.getAttribute('style'));
+    let widest = 0;
+    try {
+        // Every label shown at once, then read: one layout. !important: switchButton hides a label inline, FV3 a mixed folder's On and Off
+        labels.forEach(x => { x.style.cssText += ';display:inline-block !important;visibility:hidden !important;'; });
+        lines.forEach(({ track, labels: own, shown }) => {
+            const cs = getComputedStyle(track.parentElement);
+            const w = outerW(track) + Math.max(shown, ...own.map(x => outerW(x))) + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+            if (w > widest) widest = w;
+        });
+    } finally {
+        labels.forEach((x, i) => fv3PutStyle(x, styles[i]));
+    }
+    return widest;
+};
+
 // Docker table column-width lock
 window.fv3InstallDockerTableWidthFix = () => {
     _fv3WidthFixRuns++;
@@ -1981,36 +2034,13 @@ window.fv3InstallDockerTableWidthFix = () => {
     const labelW = headers.map(fitW);
     // Middle columns' widest one-line value (Unraid's nowrap cells; Volume Mappings wraps), for when containers show
     const valueW = headers.map(() => 0);
-    // The widest switch line, a folder's or a container's: the cell's padding, then the track and its labels with their margins
-    // (FV3's toggle styles add some). Its widest label counts, shown or not: a switch flipped later shows another, and nothing re-measures
+    // The widest switch line, a folder's or a container's (fv3WidestSwitchLine)
     let autostartW = 0;
-    const outerW = (el, cs = getComputedStyle(el)) => el.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-    const measureAutostart = (rows) => {
-        const lines = rows.map(row => row.querySelector(':scope > td > .switch-button-background')).filter(Boolean)
-            .map(track => ({ track, labels: Array.from(track.parentElement.querySelectorAll(':scope > .switch-button-label')) }));
-        lines.forEach(l => { l.shown = l.labels.filter(x => getComputedStyle(x).display !== 'none').reduce((a, x) => a + outerW(x), 0); });
-        const labels = lines.flatMap(l => l.labels);
-        const styles = labels.map(x => x.getAttribute('style'));
-        // Every label shown at once, then read: one layout. !important: switchButton hides a label inline, FV3 a mixed folder's On and Off
-        labels.forEach(x => { x.style.cssText += ';display:inline-block !important;visibility:hidden !important;'; });
-        lines.forEach(({ track, labels: own, shown }) => {
-            const cs = getComputedStyle(track.parentElement);
-            const w = outerW(track) + Math.max(shown, ...own.map(x => outerW(x))) + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-            if (w > autostartW) autostartW = w;
-        });
-        labels.forEach((x, i) => { if (styles[i] === null) x.removeAttribute('style'); else x.setAttribute('style', styles[i]); });
-    };
     const measureValues = (rows) => rows.forEach(row => {
         for (let i = 2; i <= 6; i++) {
             const td = row.cells[i];
             if (td && getComputedStyle(td).whiteSpace === 'nowrap') valueW[i] = Math.max(valueW[i], fitW(td));
         }
-    });
-    // Every folder's members in the table at once, hidden, for one layout: the same rows whichever folders are open, so at one
-    // list width the widths measured with a folder open are the ones measured with all shut
-    const stored = Array.from(tbl.querySelectorAll(':scope > tbody > tr.folder .folder-storage')).map(storage => {
-        const children = Array.from(storage.children);
-        return { storage, children, styles: children.map(c => c.getAttribute('style')) };
     });
     // CPU & Memory holds its widest text while measured (advanced-preview.js fv3CpuText, fv3MemText): stats arriving later fit,
     // unless a tight window narrows it (distributeSlack, fv3RefitStatsWidths)
@@ -2020,12 +2050,7 @@ window.fv3InstallDockerTableWidthFix = () => {
     let maxCols;
     let statsNow = 0;
     let verContentMax = 0;
-    try {
-        stored.forEach(({ storage, children }) => {
-            // !important: an inline !important outranks every stylesheet, so no theme or custom CSS shows a row while it is measured
-            children.forEach(c => { c.style.cssText += ';visibility:hidden !important;'; });
-            storage.closest('tr.folder').after(...children);
-        });
+    const measure = () => {
         // !important: a theme's or custom CSS's wrap would read the stats text narrower than one line
         stats.forEach(({ span }) => { span.style.cssText += ';white-space:nowrap !important;'; });
         // CPU & Memory's width with the text it shows now: in a tight window its reserve gives way down to this (distributeSlack)
@@ -2036,7 +2061,7 @@ window.fv3InstallDockerTableWidthFix = () => {
         const members = rows.filter(r => !r.classList.contains('folder'));
         maxCols = headers.map(h => h.getBoundingClientRect().width);
         measureValues(members);
-        measureAutostart(rows);
+        autostartW = fv3WidestSwitchLine(rows);
         members.forEach(row => {
             const verTd = row.querySelector('td:nth-child(2)');
             if (!verTd) return;
@@ -2052,13 +2077,12 @@ window.fv3InstallDockerTableWidthFix = () => {
                 if (w > verContentMax) verContentMax = w;
             });
         });
+    };
+    // Every folder's members in at once, for one layout (fv3WithMembersIn)
+    try {
+        fv3WithMembersIn(tbl, measure);
     } finally {
-        const restore = (el, style) => { if (style === null) el.removeAttribute('style'); else el.setAttribute('style', style); };
-        stats.forEach(({ span, text, style }) => { span.textContent = text; restore(span, style); });
-        stored.forEach(({ storage, children, styles }) => {
-            storage.append(...children);
-            children.forEach((c, i) => restore(c, styles[i]));
-        });
+        stats.forEach(({ span, text, style }) => { span.textContent = text; fv3PutStyle(span, style); });
     }
     void tbl.offsetHeight;
 
@@ -2320,10 +2344,9 @@ window.fv3ApplyCachedWidths = () => {
     } else if (zeroStyle) {
         zeroStyle.textContent = '';
     }
-    // Pin min-width to the snapshot total so the table reaches full width and the container can scroll.
-    // Fixed layout at integer DPR; auto at fractional DPR (fixed breaks the colspan preview cell there).
+    // Pin min-width to the snapshot total so the table reaches full width and the container can scroll
     tbl.style.minWidth = widths.reduce((a, b) => a + b, 0) + 'px';
-    tbl.style.tableLayout = Number.isInteger(window.devicePixelRatio) ? 'fixed' : 'auto';
+    tbl.style.tableLayout = fv3LockedLayout();
     if (window.fv3SchedulePillSize) window.fv3SchedulePillSize();
 };
 
@@ -2485,10 +2508,11 @@ function fv3RedrawFolderAutostart(id, $boxes, wasMixed = fv3AutostartDrawnMixed(
         try { $input.switchButton('option', 'checked', all); } finally { fv3AutostartQuiet.delete(id); }
     }
     fv3MarkAutostartMixed(id, mixed);
-    // The Docker autostart column is sized to the widest label: measure again, every view (the VMs page has no such table)
+    // Each list's autostart column is sized to the widest label: measure again, every Docker view, or the VMs page's (vm.js)
     if (mixed !== wasMixed) {
         fv3ResetWidthSnapshots();
         fv3ScheduleWidthFix();
+        if (typeof fv3ScheduleVmWidths === 'function') fv3ScheduleVmWidths();
     }
 }
 

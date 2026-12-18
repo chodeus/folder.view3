@@ -92,9 +92,87 @@ function columnOverruns() {
     }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
 }
 
-// Docker's columns as drawn, each <th>'s width in px
-function headerWidths() {
-    return [...document.querySelectorAll('#docker_containers > thead > tr > th')].map((th) => Math.round(th.getBoundingClientRect().width));
+// A table's columns as drawn, each <th>'s width in px: Docker's unless another table is named
+function headerWidths(table = '#docker_containers') {
+    return [...document.querySelectorAll(`${table} > thead > tr > th`)].map((th) => Math.round(th.getBoundingClientRect().width));
+}
+
+// The VM list's Name column under Unraid's own styles, px (narrowest: at the table's width 0): FV3's widths off for one read, read as
+// one table, as Unraid reads it before "Listing height: fixed" splits off the header
+function unraidVmName(narrowest = false) {
+    const tbl = document.querySelector('#kvm_table');
+    const els = [tbl, ...tbl.querySelectorAll(':scope > thead > tr > th')];
+    const styles = els.map((el) => el.getAttribute('style'));
+    const parts = [tbl.tHead, ...tbl.tBodies];
+    const classes = parts.map((el) => el.className);
+    const unpinned = document.createElement('style');
+    // Unraid's fixed height pins each body cell at its last drawn width: read without those pins, as vm.js measures.
+    // !important: over Unraid's inline pins
+    if (tbl.tHead.classList.contains('fixed')) unpinned.textContent = '#kvm_table > tbody td, #kvm_table > tbody th { width: auto !important; }';
+    try {
+        document.head.appendChild(unpinned);
+        els.forEach((el) => ['width', 'box-sizing', 'table-layout', 'min-width'].forEach((p) => el.style.removeProperty(p)));
+        parts.forEach((el) => el.classList.remove('fixed'));
+        if (narrowest) tbl.style.setProperty('width', '0px', 'important');
+        return Math.round(els[1].getBoundingClientRect().width);
+    } finally {
+        unpinned.remove();
+        els.forEach((el, i) => (styles[i] === null ? el.removeAttribute('style') : el.setAttribute('style', styles[i])));
+        parts.forEach((el, i) => { el.className = classes[i]; });
+    }
+}
+
+// The VM list's name lines against their Name cells. runs: the names that wrap or run past their cell; spare: the least room after a
+// line, px, a VM's to its cell's content edge, a folder's to its chevron (null: none read)
+function vmNameLines(list) {
+    const out = { runs: [], spare: null };
+    const right = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; };
+    for (const row of document.querySelectorAll(`${list} > tr:not([child-id])`)) {
+        const td = row.querySelector(':scope > td.vm-name');
+        const outer = td && td.querySelector('.outer, .folder-outer');
+        if (!outer || !row.getClientRects().length) continue;
+        const cs = getComputedStyle(td);
+        const edge = td.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        const chevron = td.querySelector('.folder-dropdown');
+        const name = td.querySelector('.folder-appname, .inner > a');
+        if ((chevron ? chevron.getBoundingClientRect().right : right(outer)) > edge + 1 || (name && name.getClientRects().length > 1)) {
+            out.runs.push(name ? name.textContent.trim() : 'a row');
+            continue;
+        }
+        const room = chevron ? chevron.getBoundingClientRect().left - parseFloat(getComputedStyle(chevron.parentElement).columnGap || 0) : edge;
+        out.spare = Math.min(out.spare ?? Infinity, Math.round(room - right(outer)));
+    }
+    return out;
+}
+
+// The first shown row, a VM's open details too, whose cells sit more than 1 px off the headers they span, as a sentence; '' when every
+// row lines up
+function rowsOffHeaders([table, list]) {
+    const th = [...document.querySelectorAll(`${table} > thead > tr > th`)];
+    const box = th.map((x) => x.getBoundingClientRect());
+    // A list scrolling in its own box ("Listing height: fixed") ends its rows at its scrollbar, under a header that runs on over it
+    const body = document.querySelector(list);
+    const edge = getComputedStyle(body).overflowY === 'visible' ? Infinity : body.getBoundingClientRect().left + body.clientLeft + body.clientWidth;
+    for (const row of document.querySelectorAll(`${list} > tr`)) {
+        if (!row.getClientRects().length) continue;
+        const name = row.hasAttribute('child-id') ? `${row.id}'s details` : row.querySelector(':scope > td:first-child a')?.textContent.trim() || 'a row';
+        let col = 0;
+        for (const td of row.cells) {
+            const first = box[col], end = box[col + td.colSpan - 1], label = th[col]?.textContent.trim();
+            col += td.colSpan;
+            if (!end) return `${name}'s row has more cells than the ${th.length} headers`;
+            const cell = td.getBoundingClientRect();
+            const off = Math.max(Math.abs(cell.left - first.left), Math.abs(cell.right - Math.min(end.right, edge)));
+            if (off > 1) return `${name}'s ${label || `column ${col}`} cell sits ${Math.round(off)} px off its header`;
+        }
+    }
+    return '';
+}
+
+// How far a table runs past its box's inner width, in px (0 or less: it fits)
+function boxOverrun(table) {
+    const t = document.querySelector(table), box = t.parentElement, cs = getComputedStyle(box);
+    return Math.round(t.getBoundingClientRect().width - (box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
 }
 
 // Shown CPU & Memory text, folders' and containers', that wraps or runs past its column; '' when each line fits in its cell
@@ -192,4 +270,4 @@ function hiddenLabelFits(name) {
     }
 }
 
-module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, statsOverruns, vmStripes, switchLines, hiddenLabelFits };
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits };

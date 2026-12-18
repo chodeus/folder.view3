@@ -24,7 +24,7 @@ const HOOKS = [
     { page: V, dom: '#kvm_list td.vm-name span.hand > img.img', file: 'scripts/vm.js', loses: "folder previews show no VMs' icons" },
     { page: V, dom: '#kvm_list tr[id^="name-"]', file: 'scripts/vm.js', loses: 'VM detail rows escape their folders' },
     { page: V, dom: '#kvm_list a[onclick*="toggle_id"]', file: 'scripts/vm.js', loses: 'VM detail rows escape their folders' },
-    { page: V, dom: '#kvm_table th.th1', file: 'scripts/vm.js', loses: 'the name column is not sized' },
+    { page: V, dom: '#kvm_table > thead > tr > th', file: 'scripts/vm.js', loses: "the VM list's columns move as folders open and shut" },
     { page: V, dom: '#kvm_list input.autostart', file: 'scripts/vm.js', loses: "the folder autostart switch leaves its VMs' switches unchanged" },
     { page: V, any: ['.js-actions', 'input[value="Add VM"]'], file: 'folder.view3.VMs.page', loses: 'no Add Folder button' },
     // The Dashboard's tiles
