@@ -693,6 +693,8 @@ async function statsTight(tab, v) {
         await tab.waitForTimeout(1000);
         const now = await settled(tab, headerWidths);
         check(same(now, drawn), `${v.where}: in a ${width} px window, Docker's columns refitted to the widest stats as ${drawn.join(', ')} px are ${now.join(', ')} px after the same stats again`);
+        const measured = await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs);
+        check(measured <= 1, `${v.where}: in a ${width} px window, the widest stats sent twice measured Docker's columns ${measured} times, not at most once`);
     });
 }
 
