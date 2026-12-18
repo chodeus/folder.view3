@@ -15,6 +15,11 @@
     word-break: break-all;
 }
 
+/* "Listing height: fixed": the list's scrollbar keeps its room, shown or not, and vm.js ends the rows there */
+#kvm_table > tbody.fixed {
+    scrollbar-gutter: stable;
+}
+
 /* An open folder's bottom line, on the last of its end rows shown: Unraid hides a VM's details with an inline display: none */
 #kvm_list > tr.fv3-folder-end:not(:has(+ tr.fv3-folder-end:not([style*="none"]))) {
     border-bottom: 1px solid rgba(128, 128, 128, 0.3);

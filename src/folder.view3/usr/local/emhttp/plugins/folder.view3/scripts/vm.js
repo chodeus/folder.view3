@@ -55,6 +55,14 @@ const fv3PinVmRows = (widths) => {
         `${row} > td[colspan]:only-child, ${row} td td, ${row} td th { width: auto !important; }`,
     ].join('\n');
 };
+// px taken from the middle columns, each in proportion to its room above its narrowest
+const fv3TakeFromMiddle = (cols, least, px) => {
+    const last = cols.length - 1;
+    const room = cols.map((w, j) => (j === 0 || j === last ? 0 : Math.max(w - least[j], 0)));
+    const total = room.reduce((a, b) => a + b, 0);
+    const take = Math.min(px, total);
+    return cols.map((w, j) => (room[j] ? w - take * room[j] / total : w));
+};
 // The VM list's columns, measured with every folder's VMs in on each draw, box resize, font or FV3 style load and folder switch turning
 // mixed or back. Name is at least its longest name up to 300 px and Autostart its widest switch, the room taken from the middle columns
 let fv3VmWidthRuns = 0;
@@ -67,8 +75,13 @@ const fv3LockVmWidths = () => {
     tbl.style.removeProperty('table-layout');
     tbl.style.removeProperty('min-width');
     const last = headers.length - 1;
-    const widths = fv3WithMembersIn(tbl, () => {
+    const { cols, gutter } = fv3WithMembersIn(tbl, () => {
         const style = tbl.getAttribute('style');
+        const body = tbl.tBodies[0];
+        const bodyStyle = body && getComputedStyle(body);
+        // "Listing height: fixed": the rows end at the list's scrollbar room (vm.css), the header runs on over it
+        const gutter = body && body.classList.contains('fixed')
+            ? body.offsetWidth - body.clientWidth - parseFloat(bodyStyle.borderLeftWidth) - parseFloat(bodyStyle.borderRightWidth) : 0;
         // Measured as one table: "Listing height: fixed" (thead/tbody.fixed) lays the header out apart from the rows
         const parts = [tbl.tHead, ...tbl.tBodies].filter(Boolean);
         const classes = parts.map(el => el.className);
@@ -81,30 +94,26 @@ const fv3LockVmWidths = () => {
             parts.forEach(el => el.classList.remove('fixed'));
             const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
             const read = () => headers.map(th => th.getBoundingClientRect().width);
-            const drawn = read();
+            let drawn = read();
             // Each column's narrowest: the table drawn at no width
             tbl.style.setProperty('width', '0px', 'important');
             const least = read();
-            // Raised to its floor, a column takes room from the middle columns, each in proportion to its room above its narrowest
             [[0, Math.min(fv3VmNameFit(rows), 300)], [last, Math.ceil(fv3WidestSwitchLine(rows))]].forEach(([i, floor]) => {
                 if (floor <= drawn[i]) return;
-                const room = drawn.map((w, j) => (j === 0 || j === last ? 0 : Math.max(w - least[j], 0)));
-                const total = room.reduce((a, b) => a + b, 0);
-                const take = Math.min(floor - drawn[i], total);
-                room.forEach((r, j) => { if (r) drawn[j] -= take * r / total; });
+                drawn = fv3TakeFromMiddle(drawn, least, floor - drawn[i]);
                 drawn[i] = floor;
             });
-            return drawn;
+            return { cols: fv3TakeFromMiddle(drawn, least, gutter), gutter };
         } finally {
             unpinned.remove();
             fv3PutStyle(tbl, style);
             parts.forEach((el, i) => { el.className = classes[i]; });
         }
     });
-    headers.forEach((th, i) => { th.style.boxSizing = 'border-box'; th.style.width = widths[i] + 'px'; });
-    tbl.style.minWidth = widths.reduce((a, b) => a + b, 0) + 'px';
+    headers.forEach((th, i) => { th.style.boxSizing = 'border-box'; th.style.width = cols[i] + (i === last ? gutter : 0) + 'px'; });
+    tbl.style.minWidth = cols.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();
-    fv3PinVmRows(widths);
+    fv3PinVmRows(cols);
     fv3WatchVmBox(tbl.parentElement);
     // Widths measured in a fallback font: measured again once the page's fonts load
     if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(fv3ScheduleVmWidths);
