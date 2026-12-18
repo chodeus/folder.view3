@@ -41,7 +41,7 @@ const fakeXhr = (w, route) => {
     };
 };
 
-// opts: page 'dashboard'|'docker'|'vm'; api true|false; graphqlHangs; unraidDivisor (Unraid's Docker page handler); decimal '.'|','; cpuPhp; answers
+// opts: page 'dashboard'|'docker'|'vm'; api true|false; graphql; graphqlHangs; unraidDivisor (Unraid's Docker page handler); decimal '.'|','; cpuPhp; answers
 const makePage = async (opts = {}) => {
     const errors = [];
     const vc = new VirtualConsole();
@@ -123,6 +123,9 @@ const makePage = async (opts = {}) => {
             // A hung /graphql: only an abort ends the request, as with the browser's fetch
             if (opts.graphqlHangs) return new Promise((_, reject) => init && init.signal && init.signal.addEventListener('abort', () => reject(new w.DOMException('aborted', 'AbortError'))));
             if (!opts.api) return { ok: false, status: 404, json: async () => ({}) };
+            // opts.graphql(query): the API's answer to one query, or undefined for the default below
+            const own = opts.graphql && await opts.graphql(JSON.parse(init.body).query);
+            if (own) return { ok: true, json: async () => own };
             return { ok: true, json: async () => ({ data: { info: { os: { release: '7.3.4' }, cpu: { cores: 14, threads: 20 } } } }) };
         }
         return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
@@ -282,9 +285,9 @@ const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${nam
 
 // The Docker page drawn by the real createFolders() from docker.json's folders, Docker's container names and userprefs.cfg's values.
 // autostart: the containers that autostart (default all); compose: those another manager runs, with no autostart switch;
-// raw: container name => more fields of its read_info.php entry (Docker's list fields; info.Config.Image); listDrawn(p): Unraid's own
+// raw: container name => more fields of its read_info.php entry (Docker's list fields; info.Config.Image, info.State); listDrawn(p): Unraid's own
 // work once its rows are in, before its listview() draws the folders (its loadlist builds every member's switch there)
-const drawDocker = async ({ folders, containers, prefs, listed, api = false, autostart, compose = [], switchButton, raw = {}, listDrawn }) => {
+const drawDocker = async ({ folders, containers, prefs, listed, api = false, graphql, autostart, compose = [], switchButton, raw = {}, listDrawn }) => {
     const sid = (i) => String(i).padStart(12, 'a');
     const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
@@ -293,7 +296,7 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false, aut
     // false = 0); how it orders several missing ones among themselves is its own tie-break, so they stay as given
     const shown = missing.concat(saved);
     const info = {};
-    const p = await makePage({ page: 'docker', api, switchButton, answers: {
+    const p = await makePage({ page: 'docker', api, graphql, switchButton, answers: {
         'read.php': () => JSON.stringify(defs),
         'read_order.php': () => JSON.stringify(prefs),
         'read_info.php': () => JSON.stringify(info),
@@ -305,6 +308,7 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false, aut
         const { info: more, ...fields } = raw[n] || {};
         info[n] = { ...p.ct(sid(i), n), ...fields };
         if (more?.Config?.Image) info[n].info.Config = { ...info[n].info.Config, Image: more.Config.Image };
+        if (more?.State) Object.assign(info[n].info.State, more.State);
         if (compose.includes(n)) info[n].info.State.manager = 'composeman';
         else if (autostart) info[n].info.State.Autostart = autostart.includes(n);
     });
