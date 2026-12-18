@@ -528,7 +528,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
     }
     {
         // German, no folder mixed when drawn: Autostart fits Aus (92), then the folder's Gemischt line once a member's switch turns it
-        // mixed, the track 25 and its margins 20, Gemischt 56 and the cell's padding 26 (127), and Aus again once it is all on
+        // mixed, the track 25 and its margins 20, Gemischt 56 and the cell's padding 26 (127), and Ein (92, as Aus) once it is all on
         const { locked, flips, errors } = await vmWidths([150, 300, 60], [120, 100, 60], { autostart: [], i18n: { on: 'Ein', off: 'Aus', mixed: 'Gemischt' } });
         check('vm widths: Autostart fits a folder that is off, then its mixed label, then its on label',
             locked.cols[2] === '92px' && same(flips, [{ mixed: true, autostart: '127px' }, { mixed: false, autostart: '92px' }]), { locked, flips });

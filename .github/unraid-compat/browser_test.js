@@ -596,6 +596,15 @@ async function columnsHoldText(tab, v) {
 }
 
 // Containers shown outside a folder on the Docker page
+// Every entry saved into one folder (everyEntryInAFolder), the folders shut: the list as each page draws it. A folder lists its
+// hand-picked members before its label's (docker.js createFolder)
+const FILLED = { Docker: [`${SPARE} []`, 'Media [app-a, app-d, app-b]', 'Tools [tool-c]'], VMs: ['Lab [Debian 12, Home Assistant, Windows 11]'] };
+async function allInFolder(tab, page, where) {
+    const { folder, loose } = FILL[page];
+    const [list, cell] = page === 'Docker' ? ['docker_list', 'ct-name'] : ['kvm_list', 'vm-name'];
+    const rows = await settled(tab, ([l, c]) => window.fv3Test.tableRows(l, c), [list, cell]);
+    return check(same(rows, FILLED[page]), `${where}: with ${loose.join(' and ')} saved into ${folder}, drawn as ${JSON.stringify(rows)}, not ${JSON.stringify(FILLED[page])}`);
+}
 const shownLoose = (list = '#docker_list') => [...document.querySelectorAll(`${list} > tr:not(.folder)`)].filter((row) => row.getClientRects().length).length;
 
 // Every list entry in a folder for one check: app-d saved into Media, or Home Assistant and Windows 11 into Lab. The folder and Unraid's
@@ -650,7 +659,7 @@ async function widthsAfterNarrowing(tab, v) {
         await tab.setViewportSize({ width: 1600, height: SIZES[0][1] });
         await load(tab, v);
         await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
-        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
         await open(tab);
         await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
         await settled(tab, table);
@@ -689,7 +698,7 @@ async function statsTight(tab, v) {
         await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
         await load(tab, v);
         await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
-        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
         // The narrowest such window, to the pixel: there the column gives way the most
         let width = 0;
         for (let w = SIZES[0][0], step = 10; w > SIZES[0][0] - 400; w -= step) {
@@ -731,7 +740,7 @@ async function widthsHold(tab, v) {
         await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
         await load(tab, v);
         await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
-        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
         const drawn = await settled(tab, headerWidths);
         const held = async (after) => {
             const now = await settled(tab, headerWidths);
@@ -863,8 +872,7 @@ async function vmWidthsHold(tab, v, how = '') {
     // Lab's row alone: its middle cell spans the columns no VM's row sizes
     await everyEntryInAFolder(v, 'VMs', async () => {
         await reloadList(tab, 'VMs', 0);
-        const loose = await settled(tab, shownLoose, LIST.VMs);
-        if (!check(loose === 0, `${where}: with every VM saved into ${folder}, ${loose} still show outside it`)) return;
+        if (!(await allInFolder(tab, 'VMs', where))) return;
         await lined(`with every VM in ${folder} and ${folder} shut`);
     });
 }
