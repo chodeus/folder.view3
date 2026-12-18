@@ -92,9 +92,54 @@ function columnOverruns() {
     }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
 }
 
-// Docker's columns as drawn, each <th>'s width in px
-function headerWidths() {
-    return [...document.querySelectorAll('#docker_containers > thead > tr > th')].map((th) => Math.round(th.getBoundingClientRect().width));
+// A table's columns as drawn, each <th>'s width in px: Docker's unless another table is named
+function headerWidths(table = '#docker_containers') {
+    return [...document.querySelectorAll(`${table} > thead > tr > th`)].map((th) => Math.round(th.getBoundingClientRect().width));
+}
+
+// The VM list's Name column as Unraid's own styles size it for the rows in the table, in px: FV3's widths and layout taken off for one
+// read, then put back. Read as one table, as Unraid reads it before it splits off the header under "Listing height: fixed"
+function unraidVmName() {
+    const tbl = document.querySelector('#kvm_table');
+    const els = [tbl, ...tbl.querySelectorAll(':scope > thead > tr > th')];
+    const styles = els.map((el) => el.getAttribute('style'));
+    const parts = [tbl.tHead, ...tbl.tBodies];
+    const classes = parts.map((el) => el.className);
+    try {
+        els.forEach((el) => ['width', 'box-sizing', 'table-layout', 'min-width'].forEach((p) => el.style.removeProperty(p)));
+        parts.forEach((el) => el.classList.remove('fixed'));
+        return Math.round(els[1].getBoundingClientRect().width);
+    } finally {
+        els.forEach((el, i) => (styles[i] === null ? el.removeAttribute('style') : el.setAttribute('style', styles[i])));
+        parts.forEach((el, i) => { el.className = classes[i]; });
+    }
+}
+
+// The first shown row, a VM's open details too, whose cells sit more than 1 px off the headers they span, as a sentence; '' when every
+// row lines up
+function rowsOffHeaders([table, list]) {
+    const th = [...document.querySelectorAll(`${table} > thead > tr > th`)];
+    const box = th.map((x) => x.getBoundingClientRect());
+    for (const row of document.querySelectorAll(`${list} > tr`)) {
+        if (!row.getClientRects().length) continue;
+        const name = row.hasAttribute('child-id') ? `${row.id}'s details` : row.querySelector(':scope > td:first-child a')?.textContent.trim() || 'a row';
+        let col = 0;
+        for (const td of row.cells) {
+            const first = box[col], end = box[col + td.colSpan - 1], label = th[col]?.textContent.trim();
+            col += td.colSpan;
+            if (!end) return `${name}'s row has more cells than the ${th.length} headers`;
+            const cell = td.getBoundingClientRect();
+            const off = Math.max(Math.abs(cell.left - first.left), Math.abs(cell.right - end.right));
+            if (off > 1) return `${name}'s ${label || `column ${col}`} cell sits ${Math.round(off)} px off its header`;
+        }
+    }
+    return '';
+}
+
+// How far a table runs past its box's inner width, in px (0 or less: it fits)
+function boxOverrun(table) {
+    const t = document.querySelector(table), box = t.parentElement, cs = getComputedStyle(box);
+    return Math.round(t.getBoundingClientRect().width - (box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
 }
 
 // Shown CPU & Memory text, folders' and containers', that wraps or runs past its column; '' when each line fits in its cell
@@ -192,4 +237,4 @@ function hiddenLabelFits(name) {
     }
 }
 
-module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, statsOverruns, vmStripes, switchLines, hiddenLabelFits };
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits };

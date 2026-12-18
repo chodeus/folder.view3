@@ -441,5 +441,118 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             { cols, saved, min });
         check('docker widths, rounding past a value and a hidden column: no page errors', errors.length === 0, errors);
     }
+    // The VM list's three columns, stubbed (no layout in jsdom): drawn under Unraid's styles, least at the table's width 0. fonts: a web
+    // font still loading at the draw (document.fonts, the boundary), which draws a name 9 px a character once loaded, not 7
+    const vmWidths = async (drawn, least, { autostart = ['vm-b'], i18n, name = 'a-very-long-vm-name', fonts } = {}) => {
+        const t = await open('vm', { members: { two: [name, 'vm-b'] }, autostart });
+        const p = t.p;
+        if (i18n) p.$.i18n = (key) => i18n[key] || key;
+        if (fonts) Object.defineProperty(p.w.document, 'fonts', { configurable: true, value: fonts });
+        p.$('<style>').text('.switch-button-label{float:left}.switch-button-background{float:left;margin:1px 10px}#kvm_list td{padding:4px 20px 4px 6px}').appendTo('head');
+        // The VMs page's own sheets: folder-common.css shows a mixed folder's Mix in place of its On and Off
+        ['styles/folder-common.css', 'styles/vm.css'].forEach((f) => p.$('<style>').text(read(f)).appendTo('head'));
+        const tbl = p.$('#kvm_table')[0];
+        const ths = p.$('#kvm_table > thead > tr > th').toArray();
+        p.w.HTMLElement.prototype.getBoundingClientRect = function () {
+            let w = 0;
+            if (p.w.getComputedStyle(this).display === 'none') w = 0;
+            else if (this.matches('th')) w = parseFloat(this.style.width) || (tbl.style.width === '0px' ? least : drawn)[ths.indexOf(this)];
+            else if (this.matches('.switch-button-background')) w = 25;
+            else if (this.matches('.switch-button-label')) w = 7 * this.textContent.length;
+            return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
+        };
+        p.w.Element.prototype.getClientRects = function () {
+            for (let el = this; el; el = el.parentElement) if (p.w.getComputedStyle(el).display === 'none') return [];
+            return [this.getBoundingClientRect()];
+        };
+        const text = (el) => (fonts && fonts.status === 'loaded' ? 9 : 7) * el.querySelector('a').textContent.length;
+        Object.defineProperty(p.w.HTMLElement.prototype, 'scrollWidth', { configurable: true,
+            get() { return this.matches('.inner') ? text(this) : this.matches('.outer') ? text(this.querySelector('.inner')) + 40 : 0; } });
+        p.run('fv3LockVmWidths()', 'the VM width lock');
+        const state = () => ({ cols: ths.map((th) => th.style.width), min: tbl.style.minWidth, layout: tbl.style.tableLayout, runs: p.w.fv3GetVmWidthState().runs });
+        const locked = state();
+        let loaded;
+        if (fonts) {
+            fonts.load();
+            await t.settle();
+            loaded = state();
+        }
+        p.run('dropDownButton("two")', 'chevron');
+        await t.settle();
+        const opened = state();
+        p.run('dropDownButton("two")', 'chevron');
+        await t.settle();
+        const shut = state();
+        // Under "Listing height: fixed", two open: each cell's width as the rows' own table takes it, Unraid's empty-list line too
+        // (VMMachines.php), which Unraid's fixed height pins as it pins every cell
+        p.$('#kvm_table > thead, #kvm_list').addClass('fixed');
+        p.$('#kvm_list').append('<tr><td colspan="3" style="text-align:center;padding-top:12px;width:1420px">No Virtual Machines installed</td></tr>');
+        p.run('dropDownButton("two")', 'chevron');
+        await t.settle();
+        const cells = (sel) => p.$(sel).first().children('td').toArray().map((td) => p.w.getComputedStyle(td).width);
+        const fixed = { vm: cells('#kvm_list > tr.folder-element:not([child-id])'), folder: cells('#kvm_list > tr.folder'), empty: cells('#kvm_list > tr:last') };
+        // vm-b's switch turned on, then a-very-long-vm-name's: the folder turns mixed and back
+        const flips = [];
+        for (const n of ['vm-b', 'a-very-long-vm-name']) {
+            await t.clickMember(n);
+            flips.push({ mixed: t.folder('two').mixed, autostart: ths[2].style.width });
+        }
+        return { locked, loaded, opened, shut, fixed, flips, errors: p.errors };
+    };
+    {
+        const { locked, opened, shut, fixed, errors } = await vmWidths([150, 300, 60], [120, 100, 60]);
+        check('vm widths: Name rises to its longest line (19 × 7, its icon 40, the folder\'s indented padding 40, and 10: 223), Autostart to '
+            + 'its widest switch (track 25, margins 20, Off 21, padding 26: 92), Description gives the room (300 − 73 − 32: 195), in fixed layout',
+            same(locked, { cols: ['223px', '195px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
+        check('vm widths: a folder opened and shut measures nothing and moves no column', same(opened, locked) && same(shut, locked), { opened, shut });
+        check("vm widths, listing height fixed: a VM's cells and a folder's take their headers' widths, the empty list's line its own, not Unraid's pin",
+            same(fixed, { vm: ['223px', '195px', '92px'], folder: ['223px', '195px', '92px'], empty: ['auto'] }), fixed);
+        check('vm widths: no page errors', errors.length === 0, errors);
+    }
+    {
+        // Description has 20 px above its narrowest: it gives those, and the list grows past the window rather than squeeze it
+        const { locked, errors } = await vmWidths([150, 120, 60], [120, 100, 60]);
+        check('vm widths: a column with too little room gives only that, and the table grows',
+            same(locked, { cols: ['223px', '100px', '92px'], min: '415px', layout: 'fixed', runs: locked.runs }), locked);
+        check('vm widths, too little room: no page errors', errors.length === 0, errors);
+    }
+    {
+        // German, no folder mixed when drawn: Autostart fits Aus (92), then the folder's Gemischt line once a member's switch turns it
+        // mixed, the track 25 and its margins 20, Gemischt 56 and the cell's padding 26 (127), and Aus again once it is all on
+        const { locked, flips, errors } = await vmWidths([150, 300, 60], [120, 100, 60], { autostart: [], i18n: { on: 'Ein', off: 'Aus', mixed: 'Gemischt' } });
+        check('vm widths: Autostart fits a folder that is off, then its mixed label, then its on label',
+            locked.cols[2] === '92px' && same(flips, [{ mixed: true, autostart: '127px' }, { mixed: false, autostart: '92px' }]), { locked, flips });
+        check('vm widths, German: no page errors', errors.length === 0, errors);
+    }
+    {
+        const { locked, errors } = await vmWidths([150, 300, 60], [120, 100, 60], { name: 'x'.repeat(60) });
+        check('vm widths: a name whose line is past 300 px (60 × 7 + 40 + 40 + 10: 510) gives Name 300, its cap (Description 300 − 150 − 32: 118)',
+            same(locked, { cols: ['300px', '118px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
+        check('vm widths, a long name: no page errors', errors.length === 0, errors);
+    }
+    {
+        const fonts = { status: 'loading' };
+        fonts.ready = new Promise((resolve) => { fonts.load = () => { fonts.status = 'loaded'; resolve(fonts); }; });
+        const { locked, loaded, errors } = await vmWidths([150, 300, 60], [120, 100, 60], { fonts });
+        check('vm widths: a font that loads after the draw: the list is measured again in it (Name 19 × 9 + 90: 261, Description 300 − 111 − 32: 157)',
+            locked.cols[0] === '223px' && same(loaded, { cols: ['261px', '157px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs + 1 }), { locked, loaded });
+        check('vm widths, a font loaded late: no page errors', errors.length === 0, errors);
+    }
+    {
+        // Unraid draws the list again as a VM starts or stops; FV3 measures it again on each draw
+        const t = await open('vm', { members: { two: ['a-very-long-vm-name', 'vm-b'] }, autostart: ['vm-b'] });
+        const p = t.p;
+        const box = p.$('#kvm_table')[0].parentElement;
+        let made = 0;
+        const Observer = p.w.ResizeObserver;
+        p.w.ResizeObserver = class extends Observer { observe(el) { if (el === box) made++; super.observe(el); } };
+        const runs = p.w.fv3GetVmWidthState().runs;
+        p.g('loadlist()');
+        p.g('fv3DrawList()');
+        await t.settle();
+        const again = p.w.fv3GetVmWidthState().runs - runs;
+        check("vm widths: the list drawn and measured again watches its box with the one observer it has", again >= 1 && made === 0, { again, made });
+        check('vm widths, drawn again: no page errors', p.errors.length === 0, p.errors);
+    }
     done();
 })();

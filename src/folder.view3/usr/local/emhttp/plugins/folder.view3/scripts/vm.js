@@ -14,6 +14,122 @@ const applyVmZebra = () => {
     });
 };
 
+// The longest name's line in the rows, with its icon and the cell's padding, in px: read on one line, however narrow the column
+const fv3VmNameFit = (rows) => {
+    const tds = rows.map(row => row.querySelector(':scope > td.vm-name')).filter(Boolean);
+    const styles = tds.map(td => td.getAttribute('style'));
+    // !important: a theme's or custom CSS's wrap would read a name at its longest word
+    tds.forEach(td => { td.style.cssText += ';white-space:nowrap !important;'; });
+    try {
+        return tds.reduce((fit, td) => {
+            const inner = td.querySelector('.inner, .folder-inner');
+            if (!inner || !inner.scrollWidth) return fit;
+            const outer = td.querySelector('.outer, .folder-outer');
+            const cs = getComputedStyle(td);
+            return Math.max(fit, (outer ? outer.scrollWidth : inner.scrollWidth + 36) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 10);
+        }, 0);
+    } finally {
+        tds.forEach((td, i) => fv3PutStyle(td, styles[i]));
+    }
+};
+
+// Under "Listing height: fixed" the rows are a table of their own: each cell gets its headers' widths, over Unraid's pins and
+// folder-common.css's max-width on a folder's third cell. A cell across the whole row (a VM's details, the empty line) or in a cell: unpinned
+const fv3PinVmRows = (widths) => {
+    let sheet = document.getElementById('fv3-vm-row-widths');
+    if (!sheet) {
+        sheet = document.createElement('style');
+        sheet.id = 'fv3-vm-row-widths';
+        document.head.appendChild(sheet);
+    }
+    const row = '#kvm_table > tbody.fixed > tr';
+    const last = widths.length - 1;
+    // !important: Unraid pins each cell's width inline, and folder-common.css sets a max-width on a folder's third cell
+    const rule = (cell, w) => `${row}${cell} { box-sizing: border-box !important; width: ${w}px !important; max-width: none !important; }`;
+    sheet.textContent = [
+        rule(' > td:first-child:not([colspan])', widths[0]),
+        rule(' > td:last-child:not([colspan])', widths[last]),
+        rule('.folder > td[colspan]', widths.slice(1, last).reduce((a, b) => a + b, 0)),
+        ...widths.slice(1, last).map((w, i) => rule(`:not(.folder) > td:nth-child(${i + 2})`, w)),
+        // !important: over Unraid's inline pins
+        `${row} > td[colspan]:only-child, ${row} td td, ${row} td th { width: auto !important; }`,
+    ].join('\n');
+};
+// The VM list's columns, measured with every folder's VMs in on each draw, box resize, font or FV3 style load and folder switch turning
+// mixed or back. Name is at least its longest name up to 300 px and Autostart its widest switch, the room taken from the middle columns
+let fv3VmWidthRuns = 0;
+const fv3LockVmWidths = () => {
+    fv3VmWidthRuns++;
+    const tbl = document.querySelector('#kvm_table');
+    const headers = tbl ? Array.from(tbl.querySelectorAll(':scope > thead > tr > th')) : [];
+    if (!headers.length) return;
+    headers.forEach(th => { th.style.removeProperty('width'); th.style.removeProperty('box-sizing'); });
+    tbl.style.removeProperty('table-layout');
+    tbl.style.removeProperty('min-width');
+    const last = headers.length - 1;
+    const widths = fv3WithMembersIn(tbl, () => {
+        const style = tbl.getAttribute('style');
+        // Measured as one table: "Listing height: fixed" (thead/tbody.fixed) lays the header out apart from the rows
+        const parts = [tbl.tHead, ...tbl.tBodies].filter(Boolean);
+        const classes = parts.map(el => el.className);
+        const unpinned = document.createElement('style');
+        // Unraid's fixed height pins each cell, a VM's details' too, at its last drawn width (7.0-7.1 before FV3 measures a resize).
+        // !important: measured without those inline pins
+        if (tbl.tHead && tbl.tHead.classList.contains('fixed')) unpinned.textContent = '#kvm_table > tbody td, #kvm_table > tbody th { width: auto !important; }';
+        try {
+            document.head.appendChild(unpinned);
+            parts.forEach(el => el.classList.remove('fixed'));
+            const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
+            const read = () => headers.map(th => th.getBoundingClientRect().width);
+            const drawn = read();
+            // Each column's narrowest: the table drawn at no width
+            tbl.style.setProperty('width', '0px', 'important');
+            const least = read();
+            // Raised to its floor, a column takes room from the middle columns, each in proportion to its room above its narrowest
+            [[0, Math.min(fv3VmNameFit(rows), 300)], [last, Math.ceil(fv3WidestSwitchLine(rows))]].forEach(([i, floor]) => {
+                if (floor <= drawn[i]) return;
+                const room = drawn.map((w, j) => (j === 0 || j === last ? 0 : Math.max(w - least[j], 0)));
+                const total = room.reduce((a, b) => a + b, 0);
+                const take = Math.min(floor - drawn[i], total);
+                room.forEach((r, j) => { if (r) drawn[j] -= take * r / total; });
+                drawn[i] = floor;
+            });
+            return drawn;
+        } finally {
+            unpinned.remove();
+            fv3PutStyle(tbl, style);
+            parts.forEach((el, i) => { el.className = classes[i]; });
+        }
+    });
+    headers.forEach((th, i) => { th.style.boxSizing = 'border-box'; th.style.width = widths[i] + 'px'; });
+    tbl.style.minWidth = widths.reduce((a, b) => a + b, 0) + 'px';
+    tbl.style.tableLayout = fv3LockedLayout();
+    fv3PinVmRows(widths);
+    fv3WatchVmBox(tbl.parentElement);
+    // Widths measured in a fallback font: measured again once the page's fonts load
+    if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(fv3ScheduleVmWidths);
+};
+const fv3TryLockVmWidths = () => {
+    try { fv3LockVmWidths(); } catch (e) { fv3DebugWarn('vmWidths', e.message); }
+};
+// The list's box, measured again when its width changes: a window resize, or the page's scrollbar showing as a folder opens
+let fv3VmBox = null;
+let fv3VmBoxWidth = 0;
+const fv3WatchVmBox = (box) => {
+    fv3VmBoxWidth = box.clientWidth;
+    if (fv3VmBox === box) return;
+    fv3VmBox = box;
+    // Locked in the callback, before the frame paints: a timer would draw the list past its narrower box first
+    new ResizeObserver(() => { if (box.clientWidth !== fv3VmBoxWidth) fv3TryLockVmWidths(); }).observe(box);
+};
+let fv3VmWidthTimer;
+const fv3ScheduleVmWidths = () => {
+    clearTimeout(fv3VmWidthTimer);
+    fv3VmWidthTimer = setTimeout(fv3TryLockVmWidths, 150);
+};
+// Diagnostic accessor: how many times the VM list's columns were measured
+window.fv3GetVmWidthState = () => ({ runs: fv3VmWidthRuns });
+
 // Render all VM folders.
 const createFolders = async () => {
     await fv3LoadFolderDefaults();
@@ -136,21 +252,7 @@ const createFolders = async () => {
 
     applyVmZebra();
 
-    let maxNameWidth = 0;
-    let nameExtra = 80;
-    document.querySelectorAll('td.vm-name').forEach(td => {
-        const inner = td.querySelector('.inner') || td.querySelector('.folder-inner');
-        if (!inner || !inner.scrollWidth) return;
-        if (inner.scrollWidth > maxNameWidth) {
-            maxNameWidth = inner.scrollWidth;
-            const outer = td.querySelector('.outer') || td.querySelector('.folder-outer');
-            const tdStyle = getComputedStyle(td);
-            const tdPad = parseFloat(tdStyle.paddingLeft) + parseFloat(tdStyle.paddingRight);
-            nameExtra = (outer ? outer.scrollWidth - inner.scrollWidth : 36) + tdPad + 10;
-        }
-    });
-    const nameColWidth = Math.min(maxNameWidth + nameExtra, 300);
-    document.querySelectorAll('#kvm_table th.th1').forEach(th => { th.style.width = nameColWidth + 'px'; });
+    fv3TryLockVmWidths();
 
     folderDebugMode  = false;
     restoreScroll();
