@@ -2026,6 +2026,7 @@ window.fv3InstallDockerTableWidthFix = () => {
             children.forEach(c => { c.style.cssText += ';visibility:hidden !important;'; });
             storage.closest('tr.folder').after(...children);
         });
+        // !important: a theme's or custom CSS's wrap would read the stats text narrower than one line
         stats.forEach(({ span }) => { span.style.cssText += ';white-space:nowrap !important;'; });
         // CPU & Memory's width with the text it shows now: in a tight window its reserve gives way down to this (distributeSlack)
         if (loadIdx >= 0) statsNow = Math.ceil(headers[loadIdx].getBoundingClientRect().width);
