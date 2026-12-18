@@ -574,14 +574,14 @@ const dashboard = async ({ hold = false, empty = false } = {}) => {
         check('Docker, VMs, Dashboard drawn before the next paint: no page errors', ![t, v, b].some((x) => x.p.errors.length), [t, v, b].map((x) => x.p.errors));
     }
     {
-        // The API's update check answers before Unraid's list, so the draw does not wait for it
+        // The draw waits for the API's update check, which answers before Unraid's list: the old query answers after it, and fails here
         const at = {};
         const t = await docker({ setup: { ...SETUP, api: true, graphql: apiAnswers({ m: [true, false], x: [false, false] }, at) } });
         at.p = t.p;
         t.reload();
         await t.p.tick(300);
         await t.landNow(0);
-        check("Docker with the API: a reload is drawn before the next paint, not after the API's update check", t.folders() === 'f,g', t.folders());
+        check("Docker with the API: the update check is in when the list lands, so a reload is drawn before the next paint", t.folders() === 'f,g', t.folders());
         await t.p.tick(2000);
         check("Docker with the API: the API's update marks its folder", t.mark('f') === 'update-ready' && t.mark('g') === 'up-to-date', { f: t.mark('f'), g: t.mark('g') });
     }
