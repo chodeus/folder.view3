@@ -592,7 +592,7 @@ const dashboard = async ({ hold = false, empty = false } = {}) => {
         const one = (name) => folder(name.toUpperCase(), [name]);
         const names = ['u', 'r', 'k', 'n', 's'];
         const raw = Object.fromEntries(names.map((n) => [n, { info: { State: { Updated: false } } }]));
-        // Docker lists a container by its image ID once its tag has moved to a newer image: FV3 counts that as an update
+        // Docker lists a container by its image ID once its tag has moved to a newer image: lib.php shows the tag's up to date as an update
         raw.s.Image = 'sha256:' + 'b'.repeat(64);
         const at = {};
         const updates = { u: [true, false], r: [false, true], k: [null, false], n: [false, false], s: [false, false] };

@@ -1519,7 +1519,7 @@ window.fv3CheckUpdates = async (timeoutMs = 4000) => {
     var work = (async () => {
         if (!await fv3DetectApi(ctl && ctl.signal)) return {};
         // Not containerUpdateStatuses: it re-runs Unraid's list script, so it lands about when the list does and the draw waits (a flash).
-        // These look up the image Docker lists: one listed by image ID (its tag moved on) gets null, so lib.php's update for it stands
+        // These look up the image Docker lists: one listed by image ID (its tag moved on) gets null, so lib.php's status for it stands
         var data = await fv3GraphQL('{ docker { containers { names isUpdateAvailable isRebuildReady } } }', undefined, ctl && ctl.signal);
         var containers = data && data.docker && data.docker.containers;
         if (!Array.isArray(containers)) return {};
