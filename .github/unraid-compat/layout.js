@@ -291,52 +291,93 @@ function namesOnHover() {
     return wrong.length ? `hovering a tile's name does not show it whole: ${wrong.join('; ')}` : '';
 }
 
-// Each Dashboard tile's name drawn as `long`, '' when each ends before the next tile on its line and inside the card, a cut one in an
-// ellipsis, no card wider. A container's or VM's ends in its tile, cut only at its edge or warning icon, both seen; so is a collapse button
+// Each Dashboard tile's name drawn as `long`: '' when each keeps to one line, its card's width and its own space, a cut one in an
+// ellipsis. A container's or VM's ends at its tile's edge or warning icon, both in sight, as is a folder's collapse button
 function namesFit(long) {
     const box = (el) => el.getBoundingClientRect();
     const tiles = window.fv3Test.dashboardNames();
     const was = tiles.map(([, text]) => text.nodeValue);
-    const problems = [];
     const cards = [...new Set(tiles.map(([tile]) => tile.closest('tbody')))].map((card) => [card, box(card)]);
+    // Where the name ends: where its nearest ancestor that clips sideways ends, if that comes before its text does
+    const ending = (text) => {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const drawn = range.getBoundingClientRect();
+        let end = drawn.right, cutter = null;
+        for (let a = text.parentElement; a && a !== document.body; a = a.parentElement) {
+            if (/hidden|clip/.test(getComputedStyle(a).overflowX) && box(a).right < end) { end = box(a).right; cutter = a; }
+        }
+        const letter = document.createRange();
+        letter.setStart(text, 0);
+        letter.setEnd(text, 1);
+        return { drawn, end, cutter, cut: drawn.right > end + 1, wraps: drawn.height > letter.getBoundingClientRect().height * 1.5 };
+    };
+    // An ellipsis is drawn only by the box that cuts the text, and only for its own inline text
+    const ellipsis = (text, cutter) => {
+        for (let a = text.parentElement; a !== cutter; a = a.parentElement) if (getComputedStyle(a).display !== 'inline') return false;
+        return getComputedStyle(cutter).textOverflow === 'ellipsis';
+    };
+    // A container's or VM's name: ends at its tile's edge, or at its warning icons, which stay in the tile
+    const inTile = (tile, label, { end, cut }) => {
+        const inside = box(tile).right - parseFloat(getComputedStyle(tile).paddingRight) - parseFloat(getComputedStyle(tile).borderRightWidth);
+        const icons = [...tile.querySelectorAll(':scope > .inner i.fa-warning')];
+        const stop = icons.length ? Math.min(...icons.map((icon) => box(icon).left)) : inside;
+        const at = icons.length ? 'its warning icon' : "its tile's edge";
+        const problems = icons.filter((icon) => !window.fv3Test.seen(icon) || box(icon).right > inside + 1).map(() => `${label}'s warning icon is out of sight`);
+        if (end > stop + 1) problems.push(`${label} runs ${Math.round(end - stop)} px past ${at}`);
+        if (cut && end < stop - 1) problems.push(`${label} is cut ${Math.round(stop - end)} px before ${at}`);
+        return problems;
+    };
+    const named = (tile, text, label) => {
+        const card = cards.find(([c]) => c === tile.closest('tbody'))[1];
+        const name = ending(text);
+        const problems = tile.matches('.folder-docker, .folder-vm') ? [] : inTile(tile, label, name);
+        if (name.wraps) problems.push(`${label} wraps onto more than one line`);
+        if (name.cut && !ellipsis(text, name.cutter)) problems.push(`${label} is cut with no ellipsis`);
+        for (const toggle of tile.querySelectorAll(':scope > .fv3-collapse-toggle')) {
+            if (!window.fv3Test.seen(toggle) || box(toggle).right > card.right + 1) problems.push(`${label}'s collapse button is out of sight`);
+        }
+        if (name.end > card.right + 1) problems.push(`${label} runs ${Math.round(name.end - card.right)} px past its card`);
+        const t = box(tile);
+        const next = tiles.map(([o]) => box(o)).filter((o) => o.left > t.left + 1 && o.top < name.drawn.bottom && o.bottom > name.drawn.top).sort((a, b) => a.left - b.left)[0];
+        if (next && name.end > next.left + 1) problems.push(`${label} runs ${Math.round(name.end - next.left)} px over the next tile`);
+        return problems;
+    };
     try {
         tiles.forEach(([, text]) => { text.nodeValue = long; });
-        for (const [card, before] of cards) if (box(card).width > before.width + 1) problems.push(`the ${card.id} card grows ${Math.round(box(card).width - before.width)} px wider`);
-        for (const [i, [tile, text]] of tiles.entries()) {
-            const folder = tile.matches('.folder-docker, .folder-vm');
-            const label = `${folder ? 'folder ' : ''}${was[i].trim()}`;
-            const range = document.createRange();
-            range.selectNodeContents(text);
-            const drawn = range.getBoundingClientRect();
-            // The name ends where its nearest ancestor that clips sideways ends, if that comes before its text does
-            let end = drawn.right, cutter = null;
-            for (let a = text.parentElement; a && a !== document.body; a = a.parentElement) {
-                if (/hidden|clip/.test(getComputedStyle(a).overflowX) && box(a).right < end) { end = box(a).right; cutter = a; }
-            }
-            const cut = drawn.right > end + 1;
-            // An ellipsis is drawn only by the box that cuts the text, and only for its own inline text
-            let inline = true;
-            for (let a = text.parentElement; cut && a !== cutter; a = a.parentElement) inline = inline && getComputedStyle(a).display === 'inline';
-            if (cut && !(inline && getComputedStyle(cutter).textOverflow === 'ellipsis')) problems.push(`${label} is cut with no ellipsis`);
-            const t = box(tile), card = cards.find(([c]) => c === tile.closest('tbody'))[1];
-            const inside = t.right - parseFloat(getComputedStyle(tile).paddingRight) - parseFloat(getComputedStyle(tile).borderRightWidth);
-            const icons = folder ? [] : [...tile.querySelectorAll(':scope > .inner i.fa-warning')];
-            const stop = icons.length ? Math.min(...icons.map((icon) => box(icon).left)) : inside;
-            const at = icons.length ? 'its warning icon' : "its tile's edge";
-            if (!folder && end > stop + 1) problems.push(`${label} runs ${Math.round(end - stop)} px past ${at}`);
-            if (!folder && cut && end < stop - 1) problems.push(`${label} is cut ${Math.round(stop - end)} px before ${at}`);
-            for (const icon of icons) if (!window.fv3Test.seen(icon) || box(icon).right > inside + 1) problems.push(`${label}'s warning icon is out of sight`);
-            for (const toggle of tile.querySelectorAll(':scope > .fv3-collapse-toggle')) {
-                if (!window.fv3Test.seen(toggle) || box(toggle).right > card.right + 1) problems.push(`${label}'s collapse button is out of sight`);
-            }
-            if (end > card.right + 1) problems.push(`${label} runs ${Math.round(end - card.right)} px past its card`);
-            const next = tiles.map(([o]) => box(o)).filter((o) => o.left > t.left + 1 && o.top < drawn.bottom && o.bottom > drawn.top).sort((a, b) => a.left - b.left)[0];
-            if (next && end > next.left + 1) problems.push(`${label} runs ${Math.round(end - next.left)} px over the next tile`);
+        const problems = cards.filter(([card, before]) => box(card).width > before.width + 1)
+            .map(([card, before]) => `the ${card.id} card grows ${Math.round(box(card).width - before.width)} px wider`);
+        tiles.forEach(([tile, text], i) => problems.push(...named(tile, text, `${tile.matches('.folder-docker, .folder-vm') ? 'folder ' : ''}${was[i].trim()}`)));
+        return problems.join('; ');
+    } finally {
+        tiles.forEach(([, text], i) => { text.nodeValue = was[i]; });
+    }
+}
+
+// Each Dashboard tile's name drawn as `long` and FV3's inset outlines redrawn: '' when each open inset folder's outline ends at its tab
+async function insetOutlinesFit(long) {
+    const tiles = window.fv3Test.dashboardNames();
+    const was = tiles.map(([, text]) => text.nodeValue);
+    const redrawn = () => { fv3UpdateInsetBorders(); return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); };
+    const problems = [];
+    try {
+        tiles.forEach(([, text]) => { text.nodeValue = long; });
+        await redrawn();
+        for (const outer of document.querySelectorAll('.fv3-layout-inset .folder-showcase-outer[expanded="true"]')) {
+            const label = outer.querySelector('.fv3-folder-appname')?.getAttribute('title');
+            const d = outer.querySelector('.fv3-inset-lshape')?.getAttribute('d') || '';
+            // The outline's top edge: M <corner> 0 H <end - corner>, then its corner
+            const top = d.match(/^M ([\d.]+) 0 H ([\d.-]+)/);
+            if (!top) { problems.push(`folder ${label}'s inset outline has no top edge to read: "${d.slice(0, 40)}"`); continue; }
+            const end = Number(top[1]) + Number(top[2]);
+            const tab = outer.querySelector(':scope > span.outer').getBoundingClientRect().right - outer.getBoundingClientRect().left;
+            if (end > tab + 1) problems.push(`folder ${label}'s inset outline runs ${Math.round(end - tab)} px past its tab`);
         }
     } finally {
         tiles.forEach(([, text], i) => { text.nodeValue = was[i]; });
+        await redrawn();
     }
     return problems.join('; ');
 }
 
-module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit };
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit };

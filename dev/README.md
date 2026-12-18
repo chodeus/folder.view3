@@ -191,8 +191,8 @@ FolderView3 adds layout classes to the container `<td>` when a non-classic dashb
 | `.fv3-folder-storage` | `div` inside folder tile | Hidden container for collapsed children |
 | `.fv3-folder-showcase` | `div` inside `.folder-showcase-outer` | Container for expanded children (inset/accordion/embossed) |
 | `.fv3-child-appname` | `span.inner` inside child tiles | The child container/VM name wrapper inside an expanded folder's showcase |
-| `.fv3-child-appname-text` | `span.fv3-name` inside `.fv3-child-appname` | The actual container/VM name text span — use this to style individual child names |
-| `.fv3-name-line` / `.fv3-name` | first in every Dashboard container/VM tile's `span.inner` | The name's line and the name, titled with the whole name; a VM's warning icons follow `.fv3-name` in the line |
+| `.fv3-child-appname-text` | a container's: the `span` inside `.fv3-name`; a VM's: `.fv3-name` | The actual container/VM name text span — use this to style individual child names |
+| `.fv3-name-line` / `.fv3-name` | first in each container's and VM's `span.inner` in the Dashboard's Docker and VM cards | The name's line and the name, titled with the whole name; a VM's warning icons follow `.fv3-name` in the line |
 | `.fv3-label-hidden` | Container `<td>` | Applied when "Show folder name in expanded panel" is set to No |
 | `.fv3-inset-border` | SVG element | The SVG wrapper for the inset layout's L-shape + inner box borders |
 | `.fv3-inset-lshape` | SVG `path` | The L-shaped outer border path (tab + body) — styled via CSS custom properties |
@@ -383,7 +383,7 @@ The `.solid` / `.apps` suffix provides enough specificity to override Unraid's b
           <span class="outer solid">
             <span class="inner fv3-child-appname">
               <span class="fv3-name-line">
-                <span class="fv3-name fv3-child-appname-text" title="Container Name">Container Name</span>
+                <span class="fv3-name" title="Container Name"><span class="fv3-child-appname-text">Container Name</span></span>
                 <!-- A VM's warning icons, if any -->
               </span>
             </span>

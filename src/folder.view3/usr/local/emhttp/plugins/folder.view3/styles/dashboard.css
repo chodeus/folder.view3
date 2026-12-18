@@ -236,13 +236,14 @@ tbody#vm_view span.outer:not(.folder-vm) > span.inner {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .fv3-name-line > i {
     flex: none;
 }
 
-/* An open tab's folder name, and any accordion tab's, ends in an ellipsis at the card's edge; contain keeps it from widening the card */
+/* An open tab's folder name, and any accordion tab's, ends in an ellipsis inside the card; contain keeps it from widening the card */
 .fv3-layout-accordion .folder-showcase-outer,
 .fv3-layout-inset .folder-showcase-outer[expanded="true"],
 .fv3-layout-embossed .folder-showcase-outer[expanded="true"] {
@@ -261,6 +262,7 @@ tbody#vm_view span.outer:not(.folder-vm) > span.inner {
     max-width: calc(100% - 42px);
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* Grows from Unraid's 143px; with a collapse button, dashboard.js fits it to the name instead */

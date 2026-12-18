@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit } = require('./layout');
+const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -605,8 +605,9 @@ async function warnVm(tab, where) {
         await route.fulfill({ response: answer, body: body.replace(`${WARNED}<br>`, `${WARNED}${PCI_WARNING}<br>`) });
     });
 }
-// Longer than any Dashboard tile has room for, and short enough for a one-per-row accordion tile at the widest width
-const LONG_NAME = 'a-name-far-longer-than-any-dashboard-tile-has-room-to-show-in-full';
+// Longer than any Dashboard tile has room for, short enough for a one-per-row accordion tile at the widest width; spaces and
+// hyphens are where a browser would wrap it
+const LONG_NAME = 'a name-far longer-than any dashboard-tile has room-to show in-full';
 
 // FV3's pass: drawn in the saved order, folders opened as a user opens them, the layout rules, the advanced preview, no banners
 async function fv3Steps(tab, v) {
@@ -640,6 +641,8 @@ async function fv3Steps(tab, v) {
         check(!hover, `${where}: ${hover}`);
         const fit = await settled(tab, namesFit, LONG_NAME);
         check(!fit, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${fit}`);
+        const outline = await tab.evaluate(insetOutlinesFit, LONG_NAME);
+        check(!outline, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${outline}`);
     }
     if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
     // Only where Unraid alone fits: where it already scrolls sideways, FV3 may be wider

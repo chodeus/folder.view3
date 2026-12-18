@@ -346,7 +346,7 @@ const createFolderDocker = (folder, id, position, order, containersInfo, folders
                 return innerText === container;
             }).first();
             $containerEl.find('span.inner').addClass('fv3-child-appname');
-            $containerEl.find('.fv3-name').addClass('fv3-child-appname-text');
+            $containerEl.find('.fv3-name > span').first().addClass('fv3-child-appname-text');
             element.append($containerEl.addClass(`folder-${id}-element`).addClass(`folder-element-docker`).addClass(`${!(ct.info.State.Autostart === false) ? 'autostart' : ''}`));
 
 
@@ -1563,8 +1563,12 @@ const fv3UpdateInsetBorders = () => {
             const appname = tab.querySelector('.fv3-folder-appname');
             const state = tab.querySelector('.state');
             const icon = tab.querySelector('[id^="folder-id-"]');
-            const candidates = [icon, appname, state, chevron].filter(Boolean);
-            const tabEndX = Math.max(...candidates.map(el => el.getBoundingClientRect().right - outerRect.left)) + 4;
+            const right = (el) => el.getBoundingClientRect().right;
+            const ends = [icon, state, chevron].filter(Boolean).map(right);
+            // A long name ends where its span.inner cuts it (dashboard.css)
+            const inner = tab.querySelector('span.inner');
+            if (appname) ends.push(inner ? Math.min(right(appname), right(inner)) : right(appname));
+            const tabEndX = Math.max(...ends) - outerRect.left + 4;
             const jointY = showcase.offsetTop;
             const H = jointY + showcase.offsetHeight;
             if (W <= 0 || H <= 0) return;
