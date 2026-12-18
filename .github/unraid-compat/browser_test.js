@@ -627,7 +627,7 @@ async function everyEntryInAFolder(v, page, body) {
 
 // Where FV3 counts the times it sized a page's columns, and the page's table
 const SIZED = { Docker: ['fv3GetWidthState', "Docker's columns"], VMs: ['fv3GetVmWidthState', "the VM list's columns"] };
-// The window made this wide, once FV3 has sized the page's columns again (150 ms after a resize)
+// The window made this wide, once FV3 has sized the page's columns again
 async function resizeTo(tab, width, page = 'Docker') {
     const [state, what] = SIZED[page];
     const runs = await tab.evaluate((s) => window[s]().runs, state);

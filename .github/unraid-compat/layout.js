@@ -105,11 +105,17 @@ function unraidVmName() {
     const styles = els.map((el) => el.getAttribute('style'));
     const parts = [tbl.tHead, ...tbl.tBodies];
     const classes = parts.map((el) => el.className);
+    const unpinned = document.createElement('style');
+    // Unraid's fixed height pins each body cell at its last drawn width: read without those pins, as vm.js measures.
+    // !important: over Unraid's inline pins
+    if (tbl.tHead.classList.contains('fixed')) unpinned.textContent = '#kvm_table > tbody td, #kvm_table > tbody th { width: auto !important; }';
     try {
+        document.head.appendChild(unpinned);
         els.forEach((el) => ['width', 'box-sizing', 'table-layout', 'min-width'].forEach((p) => el.style.removeProperty(p)));
         parts.forEach((el) => el.classList.remove('fixed'));
         return Math.round(els[1].getBoundingClientRect().width);
     } finally {
+        unpinned.remove();
         els.forEach((el, i) => (styles[i] === null ? el.removeAttribute('style') : el.setAttribute('style', styles[i])));
         parts.forEach((el, i) => { el.className = classes[i]; });
     }

@@ -496,7 +496,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         await t.settle();
         const cells = (sel) => p.$(sel).first().children('td').toArray().map((td) => p.w.getComputedStyle(td).width);
         const fixed = { vm: cells('#kvm_list > tr.folder-element:not([child-id])'), folder: cells('#kvm_list > tr.folder'), empty: cells('#kvm_list > tr:last') };
-        // vm-b's switch turned on, then a-very-long-vm-name's: the folder turns mixed and back
+        // vm-b's switch pressed, then a-very-long-vm-name's: with both off at the start (autostart []), the folder turns mixed and back
         const flips = [];
         for (const n of ['vm-b', 'a-very-long-vm-name']) {
             await t.clickMember(n);
