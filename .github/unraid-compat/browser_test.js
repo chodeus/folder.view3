@@ -229,6 +229,16 @@ const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width 
 const TOGGLES = ['flat', 'rounded', 'material', 'pill'];
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
+// List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
+const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
+// Unraid's list request on each page
+const LIST_URL = { Docker: '**/DockerContainers.php*', VMs: '**/VMMachines.php*', Dashboard: '**/DashboardApps.php*' };
+// Each list's rows that Unraid draws, and FV3's folders in that list
+const BARE = {
+    Docker: [['#docker_list > tr', '#docker_list > tr.folder']],
+    VMs: [['#kvm_list > tr', '#kvm_list > tr.folder']],
+    Dashboard: [['tbody#docker_view > tr.updated', 'tbody#docker_view .folder-showcase-outer'], ['tbody#vm_view > tr.updated', 'tbody#vm_view .folder-showcase-outer']],
+};
 
 // One reload of Unraid's list, until FV3 has drawn it
 async function reloadList(tab, page, i) {
@@ -236,6 +246,51 @@ async function reloadList(tab, page, i) {
     await tab.evaluate(() => window.loadlist());
     await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
         .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
+}
+
+// 3 list reloads, each held 50 ms in the task its rows land in, so a frame falls due before any timer FV3 could wait for: no frame
+// shows Unraid's rows without FV3's folders
+async function reloadsPaintFolders(tab, { where, page }) {
+    await tab.evaluate((lists) => {
+        const bare = () => lists.some(([rows, folders]) => document.querySelector(rows) && !document.querySelector(folders));
+        const t = window.fv3Test;
+        t.bareFrames = 0;
+        let held = false;
+        t.flashWatch = new MutationObserver(() => {
+            if (!bare()) { held = false; return; }
+            if (held) return;
+            held = true;
+            const end = performance.now() + 50;
+            while (performance.now() < end);
+        });
+        t.flashWatch.observe(document.body, { childList: true, subtree: true });
+        const frame = () => { if (!t.flashWatch) return; if (bare()) t.bareFrames++; requestAnimationFrame(frame); };
+        requestAnimationFrame(frame);
+    }, BARE[page]);
+    // Unraid's list answers once every read FV3 sent for the reload has (10 s at most): a list that lands first waits for FV3's data, by design
+    const pending = new Set();
+    const ours = (r) => /\/plugins\/folder\.view3\/server\/read|\/graphql$/.test(r.url());
+    const sent = (r) => { if (ours(r)) pending.add(r); };
+    const ended = (r) => pending.delete(r);
+    tab.on('request', sent);
+    tab.on('requestfinished', ended);
+    tab.on('requestfailed', ended);
+    await tab.route(LIST_URL[page], async (route) => {
+        for (let i = 0; pending.size && i < 200; i++) await new Promise((r) => setTimeout(r, 50));
+        await route.continue();
+    });
+    let bare;
+    try {
+        for (let i = 0; i < 3; i++) await reloadList(tab, page, i);
+        await tab.waitForTimeout(200);
+    } finally {
+        await tab.unroute(LIST_URL[page]);
+        tab.off('request', sent);
+        tab.off('requestfinished', ended);
+        tab.off('requestfailed', ended);
+        bare = await tab.evaluate(() => { const t = window.fv3Test; t.flashWatch.disconnect(); t.flashWatch = null; return t.bareFrames; });
+    }
+    check(bare === 0, `${where}: over 3 list reloads, ${bare} frames showed Unraid's rows without FV3's folders`);
 }
 
 // FV3 holds a reloaded list's place until a second after it draws the list (fv3HoldPlace): a place is read once it lets go
@@ -551,6 +606,8 @@ async function fv3Steps(tab, v) {
     }
     const banners = await tab.evaluate(() => window.fv3Test.banners);
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
+    // On the page as drawn: leaving 7.4.1's Dashboard runs Unraid's beforeunload, which throws without the API (DashStats.page)
+    if (flashView(v)) await reloadsPaintFolders(tab, v);
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);
