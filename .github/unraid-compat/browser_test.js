@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours, columnOverruns, vmStripes, switchLines, hiddenLabelFits } = require('./layout');
+const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, statsOverruns, vmStripes, switchLines, hiddenLabelFits } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -553,6 +553,8 @@ async function fv3Steps(tab, v) {
     if (editorView(v)) await regexErrorUnderField(tab, v);
     if (headerView(v)) await columnsHoldText(tab, v);
     if (headerView(v)) await widthsAfterNarrowing(tab, v);
+    if (headerView(v)) await widthsHold(tab, v);
+    if (headerView(v) && HEADER_VIEWS[v.theme] === 'advanced') await statsTight(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
 }
@@ -581,10 +583,11 @@ async function columnsHoldText(tab, v) {
     }
 }
 
-// Every container in a folder (app-d saved into Media for this check): Media opened in a 1600 px window and shut, the window narrowed
-// to 1000 px with every folder shut, Media opened again: the table is as wide as Docker's columns measure with Media open
-async function widthsAfterNarrowing(tab, v) {
-    const mode = HEADER_VIEWS[v.theme];
+// Containers shown outside a folder on the Docker page
+const shownLoose = () => [...document.querySelectorAll('#docker_list > tr:not(.folder)')].filter((row) => row.getClientRects().length).length;
+
+// Every container in a folder for one check (app-d saved into Media); Media and Unraid's saved Docker order put back after it
+async function everyContainerInAFolder(v, body) {
     const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=docker`);
     const media = saved.ok() ? (await saved.json())[MEDIA] : undefined;
     if (!check(media, `${v.where}: no Media folder to save app-d into: status ${saved.status()}`)) return;
@@ -593,27 +596,43 @@ async function widthsAfterNarrowing(tab, v) {
     const order = ordered.ok() ? Object.values(await ordered.json()) : [];
     if (!check(order.length, `${v.where}: no saved Docker order to put back after the check: status ${ordered.status()}`)) return;
     const save = (folder, what) => post(admin, '/plugins/folder.view3/server/update.php', { type: 'docker', id: MEDIA, csrf_token: fakeToken, content: JSON.stringify(folder) }, what);
-    const table = () => Math.round(document.querySelector('#docker_containers').getBoundingClientRect().width);
-    const loose = () => [...document.querySelectorAll('#docker_list > tr:not(.folder)')].filter((row) => row.getClientRects().length).length;
-    const [, opened, open] = OPEN.Docker;
-    const resize = async (width) => {
-        const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
-        await tab.setViewportSize({ width, height: SIZES[0][1] });
-        await tab.waitForFunction((n) => window.fv3GetWidthState().runs > n, runs, { timeout: 5000 })
-            .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
-    };
-    await save({ ...media, containers: [...media.containers, 'app-d'] }, 'app-d saved into Media');
     try {
+        await save({ ...media, containers: [...media.containers, 'app-d'] }, 'app-d saved into Media');
+        await body();
+    } finally {
+        // Each put back on its own, a failure a failed check: the check's own error stays the one thrown
+        const restores = [() => save(media, 'Media saved back'), () => post(admin, '/plugins/dynamix.docker.manager/include/UserPrefs.php',
+            { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, "Unraid's saved Docker order put back")];
+        for (const restore of restores) await restore().catch((e) => check(false, `${v.where}: ${e.message}`));
+    }
+}
+
+// The window made this wide, once FV3 has sized Docker's columns again (fv3ScheduleWidthFix, 150 ms after a resize)
+async function resizeTo(tab, width) {
+    const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
+    await tab.setViewportSize({ width, height: SIZES[0][1] });
+    await tab.waitForFunction((n) => window.fv3GetWidthState().runs > n, runs, { timeout: 5000 })
+        .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
+}
+
+// Every container in a folder: Media opened in a 1600 px window and shut, the window narrowed to 1000 px with every folder shut,
+// Media opened again: the table is as wide as Docker's columns measure with Media open
+async function widthsAfterNarrowing(tab, v) {
+    const mode = HEADER_VIEWS[v.theme];
+    const table = () => Math.round(document.querySelector('#docker_containers').getBoundingClientRect().width);
+    const [, opened, open] = OPEN.Docker;
+    const resize = (width) => resizeTo(tab, width);
+    await everyContainerInAFolder(v, async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
         await tab.setViewportSize({ width: 1600, height: SIZES[0][1] });
         await load(tab, v);
         await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
-        if (!check(await settled(tab, loose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
         await open(tab);
         await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
         await settled(tab, table);
         await open(tab);
-        if (!check(await settled(tab, loose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
         await resize(1000);
         await open(tab);
         const reopened = await settled(tab, table);
@@ -621,11 +640,119 @@ async function widthsAfterNarrowing(tab, v) {
         await resize(1000);
         const measured = await settled(tab, table);
         check(reopened === measured, `${v.where}: in ${mode} view, Media opened after the window narrowed from 1600 to 1000 px with every folder shut is ${reopened} px wide, not the ${measured} px Docker's columns measure with it open`);
-    } finally {
-        await save(media, 'Media saved back');
-        await post(admin, '/plugins/dynamix.docker.manager/include/UserPrefs.php', { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken },
-            "Unraid's saved Docker order put back");
-    }
+    });
+}
+
+// Each folder's first container takes the most memory a unit shows (1023.99 MiB) and more CPU than all threads, shown as 100%;
+// false when Media and Tools are not the two folders sent
+async function widestStats(tab, v) {
+    const sent = await tab.evaluate(() => {
+        const ids = [...document.querySelectorAll('#docker_list td.advanced > span[class^="cpu-"]')].map((span) => span.className.slice(4))
+            .filter((id) => !id.startsWith('folder-'));
+        const first = new Set([...document.querySelectorAll('#docker_list > tr.folder .folder-storage > tr:first-child td.advanced > span[class^="cpu-"]')]
+            .map((span) => span.className.slice(4)));
+        // With the meta nchan sends each message with: the subscriber's own listener reads its id
+        window.dockerload.emit('message', ids.map((id) => `${id};${first.has(id) ? '100000.00%' : '0.00%'};${first.has(id) ? '1023.99MiB' : '0B'} / 1023.99MiB`).join('\n'), {});
+        return first.size;
+    });
+    return check(sent === 2, `${v.where}: stats sent for ${sent} folders' first containers, not Media's and Tools'`);
+}
+
+// Every container in a folder, every folder shut, in the narrowest window under SIZES[0] too narrow for CPU & Memory's widest text: the
+// list still fits it, and the first stats too wide for that column move the columns at most once, to where each line fits
+async function statsTight(tab, v) {
+    await everyContainerInAFolder(v, async () => {
+        await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await load(tab, v);
+        await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        // The narrowest such window, to the pixel: there the column gives way the most
+        let width = 0;
+        for (let w = SIZES[0][0], step = 10; w > SIZES[0][0] - 400; w -= step) {
+            if (w < SIZES[0][0]) await resizeTo(tab, w);
+            if (await tab.evaluate(() => window.fv3GetWidthState().snapshots.statsEased)) width = w;
+            else if (width && step > 1) [w, step] = [width, 1];
+            else if (width) break;
+        }
+        if (!check(width, `${v.where}: no window from ${SIZES[0][0]} to ${SIZES[0][0] - 400} px is too narrow for CPU & Memory's widest text and wide enough for its text now`)) return;
+        if (await tab.evaluate(() => window.innerWidth) !== width) await resizeTo(tab, width);
+        const fit = await settled(tab, widths);
+        check(fit.page && fit.table !== false, `${v.where}: in a ${width} px window with every folder shut, Docker's list scrolls sideways (${fit.sizes})`);
+        let overrun = await settled(tab, statsOverruns);
+        check(!overrun, `${v.where}: in a ${width} px window with every folder shut, ${overrun}`);
+        const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
+        if (!await widestStats(tab, v)) return;
+        await tab.waitForTimeout(1000);
+        const refits = await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs);
+        check(refits <= 1, `${v.where}: in a ${width} px window, stats too wide for CPU & Memory measured Docker's columns ${refits} times, not at most once`);
+        overrun = await settled(tab, statsOverruns);
+        check(!overrun, `${v.where}: in a ${width} px window, after stats too wide for CPU & Memory, ${overrun}`);
+        const drawn = await settled(tab, headerWidths);
+        if (!await widestStats(tab, v)) return;
+        await tab.waitForTimeout(1000);
+        const now = await settled(tab, headerWidths);
+        check(same(now, drawn), `${v.where}: in a ${width} px window, Docker's columns refitted to the widest stats as ${drawn.join(', ')} px are ${now.join(', ')} px after the same stats again`);
+        const measured = await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs);
+        check(measured <= 1, `${v.where}: in a ${width} px window, the widest stats sent twice measured Docker's columns ${measured} times, not at most once`);
+    });
+}
+
+// Every container in a folder (app-b's long image tag in Media is the widest Version): the columns drawn with every folder shut hold
+// through the widest stats (Advanced view), Media opened and shut, a resize with Media open, and a list reload
+async function widthsHold(tab, v) {
+    const mode = HEADER_VIEWS[v.theme];
+    const [, opened, open] = OPEN.Docker;
+    await everyContainerInAFolder(v, async () => {
+        await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await load(tab, v);
+        await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: with app-d saved into Media, a container still shows outside a folder`)) return;
+        const drawn = await settled(tab, headerWidths);
+        const held = async (after) => {
+            const now = await settled(tab, headerWidths);
+            check(same(now, drawn), `${v.where}: in ${mode} view, Docker's columns drawn as ${drawn.join(', ')} px with every folder shut are ${now.join(', ')} px after ${after}`);
+        };
+        if (mode === 'advanced') {
+            if (!await widestStats(tab, v)) return;
+            // Wait 3.5 s: a re-measure timed after the first draw that moves a column shows in the widths read next
+            await tab.waitForTimeout(3500);
+            await held('the first stats');
+            const overrun = await settled(tab, statsOverruns);
+            check(!overrun, `${v.where}: with every folder shut and the widest stats shown, ${overrun}`);
+        }
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
+        // Open, where FV3 sized the open columns to fit the list (shared.js: expanded within targetW): only Uptime (th.five) and Volume
+        // Mappings (6, its volMappingsIdx) differ from the shut widths, Uptime taking what Volume gives. Else the list scrolls
+        const openNow = await settled(tab, headerWidths);
+        const fitsList = await tab.evaluate(() => { const s = window.fv3GetWidthState().snapshots; return s.expanded.reduce((a, w) => a + w, 0) <= s.targetW + 1; });
+        if (fitsList) {
+            const uptime = await tab.evaluate(() => [...document.querySelectorAll('#docker_containers > thead > tr > th')].findIndex((th) => th.classList.contains('five')));
+            const moved = openNow.flatMap((w, i) => (w !== drawn[i] && i !== uptime && i !== 6 ? [i] : []));
+            const total = (ws) => ws.reduce((a, w) => a + w, 0);
+            check(!moved.length && Math.abs(total(openNow) - total(drawn)) <= 1, `${v.where}: in ${mode} view, Docker's columns drawn as ${drawn.join(', ')} px with every folder shut are ${openNow.join(', ')} px with Media open: only Uptime may take Volume Mappings' width`);
+        }
+        if (mode === 'advanced') {
+            const overrun = await settled(tab, statsOverruns);
+            check(!overrun, `${v.where}: with Media open and the widest stats shown, ${overrun}`);
+        }
+        await open(tab);
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        await held('Media opened and shut');
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open again within 20 s (${opened.join(', ')})`); });
+        await resizeTo(tab, SIZES[0][0] + 1);
+        await resizeTo(tab, SIZES[0][0]);
+        const measuredOpen = await settled(tab, headerWidths);
+        check(same(measuredOpen, openNow), `${v.where}: in ${mode} view, Docker's columns with Media open are ${openNow.join(', ')} px, not the ${measuredOpen.join(', ')} px they measure with it open`);
+        await open(tab);
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        await held('the window resized with Media open and Media shut');
+        await reloadList(tab, 'Docker', 0);
+        await held('a list reload');
+    });
 }
 
 // Each shown VM's details opened as a user opens them, by its name, then the first shut again, so the rest move one row: the list

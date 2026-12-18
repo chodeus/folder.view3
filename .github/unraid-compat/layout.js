@@ -92,6 +92,22 @@ function columnOverruns() {
     }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
 }
 
+// Docker's columns as drawn, each <th>'s width in px
+function headerWidths() {
+    return [...document.querySelectorAll('#docker_containers > thead > tr > th')].map((th) => Math.round(th.getBoundingClientRect().width));
+}
+
+// Shown CPU & Memory text, folders' and containers', that wraps or runs past its column; '' when each line fits in its cell
+function statsOverruns() {
+    const spans = [...document.querySelectorAll('#docker_list td.advanced > span[class^="cpu-"], #docker_list td.advanced > span[class^="mem-"]')]
+        .filter((span) => span.getClientRects().length);
+    if (!spans.length) return 'no CPU & Memory text is shown';
+    return spans.map((span) => {
+        const past = span.getBoundingClientRect().right - span.closest('td').getBoundingClientRect().right;
+        return span.getClientRects().length > 1 ? `"${span.textContent}" wraps` : past > 0.5 ? `"${span.textContent}" runs ${Math.round(past)} px past its column` : '';
+    }).filter(Boolean).join(', ');
+}
+
 // The VM list's stripes, '' when they hold: each shown row of the list, a VM's details aside, differs in colour from the one above
 // it; the gap under each VM's opened details shows their table's colour; and the details' rows keep the colour Unraid's styles give them
 function vmStripes() {
@@ -176,4 +192,4 @@ function hiddenLabelFits(name) {
     }
 }
 
-module.exports = { widths, layoutState, dockerRowColours, columnOverruns, vmStripes, switchLines, hiddenLabelFits };
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, statsOverruns, vmStripes, switchLines, hiddenLabelFits };

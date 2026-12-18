@@ -1968,8 +1968,7 @@ window.fv3InstallDockerTableWidthFix = () => {
     const firstFolder = tbl.querySelector('tr.folder');
     if (!firstFolder) return;
 
-    const containerW = (tbl.parentElement && tbl.parentElement.clientWidth) || tbl.clientWidth;
-    const targetW = containerW - 2;
+    const targetW = fv3DockerListWidth(tbl);
 
     // The narrowest column that holds a cell's text, border-box as fv3ApplyCachedWidths sets it: the text may take its own
     // right padding and still end inside its column, but a narrower column runs it into the next one
@@ -2007,28 +2006,38 @@ window.fv3InstallDockerTableWidthFix = () => {
             if (td && getComputedStyle(td).whiteSpace === 'nowrap') valueW[i] = Math.max(valueW[i], fitW(td));
         }
     });
-    const shownRows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
-    measureValues(shownRows.filter(r => !r.classList.contains('folder')));
-    measureAutostart(shownRows);
-    const maxCols = headers.map(h => h.getBoundingClientRect().width);
-    let verContentMax = 0;
-
-    Array.from(tbl.querySelectorAll('tr.folder')).forEach(folder => {
-        const storage = folder.querySelector('.folder-storage');
-        if (!storage || !storage.children.length) return;
+    // Every folder's members in the table at once, hidden, for one layout: the same rows whichever folders are open, so at one
+    // list width the widths measured with a folder open are the ones measured with all shut
+    const stored = Array.from(tbl.querySelectorAll(':scope > tbody > tr.folder .folder-storage')).map(storage => {
         const children = Array.from(storage.children);
-        const origStyles = children.map(c => c.getAttribute('style') || '');
-        // !important: an inline !important outranks every stylesheet, so no theme or custom CSS shows a row while it is measured
-        children.forEach(c => c.style.cssText += ';visibility:hidden !important;');
-        children.forEach(c => folder.parentNode.insertBefore(c, folder.nextSibling));
-        void tbl.offsetHeight;
-        headers.forEach((h, i) => {
-            const w = h.getBoundingClientRect().width;
-            if (w > maxCols[i]) maxCols[i] = w;
+        return { storage, children, styles: children.map(c => c.getAttribute('style')) };
+    });
+    // CPU & Memory holds its widest text while measured (advanced-preview.js fv3CpuText, fv3MemText): stats arriving later fit,
+    // unless a tight window narrows it (distributeSlack, fv3RefitStatsWidths)
+    const stats = Array.from(fv3StatsSpans()).map(span => ({ span, text: span.textContent, style: span.getAttribute('style') }));
+    const widestStats = { cpu: fv3CpuText(100), mem: fv3MemText(1023.99 * 2 ** 20, 1023.99 * 2 ** 20) };
+    const loadIdx = headers.findIndex(h => h.classList.contains('load'));
+    let maxCols;
+    let statsNow = 0;
+    let verContentMax = 0;
+    try {
+        stored.forEach(({ storage, children }) => {
+            // !important: an inline !important outranks every stylesheet, so no theme or custom CSS shows a row while it is measured
+            children.forEach(c => { c.style.cssText += ';visibility:hidden !important;'; });
+            storage.closest('tr.folder').after(...children);
         });
-        measureValues(children);
-        measureAutostart(children);
-        children.forEach(row => {
+        // !important: a theme's or custom CSS's wrap would read the stats text narrower than one line
+        stats.forEach(({ span }) => { span.style.cssText += ';white-space:nowrap !important;'; });
+        // CPU & Memory's width with the text it shows now: in a tight window its reserve gives way down to this (distributeSlack)
+        if (loadIdx >= 0) statsNow = Math.ceil(headers[loadIdx].getBoundingClientRect().width);
+        stats.forEach(({ span }) => { span.textContent = span.className.startsWith('cpu-') ? widestStats.cpu : widestStats.mem; });
+        void tbl.offsetHeight;
+        const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
+        const members = rows.filter(r => !r.classList.contains('folder'));
+        maxCols = headers.map(h => h.getBoundingClientRect().width);
+        measureValues(members);
+        measureAutostart(rows);
+        members.forEach(row => {
             const verTd = row.querySelector('td:nth-child(2)');
             if (!verTd) return;
             Array.from(verTd.children).forEach(el => {
@@ -2043,9 +2052,14 @@ window.fv3InstallDockerTableWidthFix = () => {
                 if (w > verContentMax) verContentMax = w;
             });
         });
-        children.forEach(c => storage.appendChild(c));
-        children.forEach((c, i) => c.setAttribute('style', origStyles[i]));
-    });
+    } finally {
+        const restore = (el, style) => { if (style === null) el.removeAttribute('style'); else el.setAttribute('style', style); };
+        stats.forEach(({ span, text, style }) => { span.textContent = text; restore(span, style); });
+        stored.forEach(({ storage, children, styles }) => {
+            storage.append(...children);
+            children.forEach((c, i) => restore(c, styles[i]));
+        });
+    }
     void tbl.offsetHeight;
 
     let verCap = 0;
@@ -2077,6 +2091,11 @@ window.fv3InstallDockerTableWidthFix = () => {
     // Before distributeSlack: no shown column below its label, so the room it shares already counts Version's and Autostart's
     maxCols.forEach((w, i) => { if (w > 0) maxCols[i] = Math.max(w, labelW[i]); });
 
+    // CPU & Memory's reserve for its widest text gives way, down to the text it shows now, when that lets the row fit
+    const giveWay = (widths, mid, floor) => {
+        const short = mid.reduce((a, i) => a + floor(i), 0) + widths.reduce((a, w, i) => a + (mid.includes(i) ? 0 : w), 0) - targetW;
+        if (mid.length && short > 0 && loadIdx >= 0 && widths[loadIdx] - short >= statsNow) widths[loadIdx] -= short;
+    };
     // Size middle columns (2-6): grow to fill the window if the content fits, else shrink to fit with none below its label
     // (mode 'natural', containers shown: nor below its one-line values), else keep content widths and scroll.
     const distributeSlack = (cols, mode) => {
@@ -2106,6 +2125,7 @@ window.fv3InstallDockerTableWidthFix = () => {
         // One factor for every middle column; a column it would take below its floor stays at the floor, and the rest
         // share what is left. null when none is shown (a hidden table) or the floors alone overflow
         const mid = [2, 3, 4, 5, 6].filter(i => cols[i] > 0);
+        giveWay(widths, mid, floor);
         const room = targetW - widths.reduce((a, w, i) => a + (mid.includes(i) ? 0 : w), 0);
         const shrink = (floor) => {
             if (!mid.length || mid.reduce((a, i) => a + floor(i), 0) > room) return null;
@@ -2135,13 +2155,10 @@ window.fv3InstallDockerTableWidthFix = () => {
     if (uptimeIdx >= 0) collapsedColsFit[uptimeIdx] = 0;
     const widthsCollapsedFit = distributeSlack(collapsedColsFit, 'fit');
 
-    // EXPANDED kept from a genuine (rows shown) measurement at this list width. COLLAPSED is it with Uptime's width given to Volume,
-    // so opening a folder moves only Volume (#31); its own fit only when EXPANDED overflows the list
+    // COLLAPSED is EXPANDED with Uptime's width given to Volume, so opening a folder moves only Volume (#31); its own fit only
+    // when EXPANDED overflows the list
     const view = fv3CurrentDockerView();
-    const measuredExpanded = (typeof fv3AnyNonFolderRowVisible === 'function') && fv3AnyNonFolderRowVisible();
-    const prev = _fv3ViewCache[view] || {};
-    const keepExpanded = !measuredExpanded && !!prev.expandedGenuine && prev.targetW === targetW;
-    const expanded = (keepExpanded ? prev.expanded : widthsExpanded).slice();
+    const expanded = widthsExpanded.slice();
     let collapsed;
     if (expanded.reduce((a, b) => a + b, 0) <= targetW + 1) {
         collapsed = expanded.slice();
@@ -2156,11 +2173,11 @@ window.fv3InstallDockerTableWidthFix = () => {
     const entry = {
         expanded,
         collapsed,
-        expandedGenuine: measuredExpanded || keepExpanded,
-        targetW,
-        collapsedGenuine: true,
         displayHidden,
         verCap,
+        targetW,
+        // CPU & Memory narrower than its widest text in either snapshot: stats that outgrow it measure again (fv3RefitStatsWidths)
+        statsEased: loadIdx >= 0 && Math.min(expanded[loadIdx], collapsed[loadIdx]) < Math.ceil(maxCols[loadIdx]),
         headerCount: headers.length,
     };
     // Pin anchor columns (App, Version) to one width across both snapshots so the preview's left edge
@@ -2189,7 +2206,9 @@ window.fv3InstallDockerTableWidthFix = () => {
         `;
         document.head.appendChild(style);
     }
-    fv3Debug('WidthFix', `containerW=${containerW} targetW=${targetW} verCap=${verCap} expanded=`, widthsExpanded, 'collapsed=', collapsed);
+    fv3Debug('WidthFix', `targetW=${targetW} verCap=${verCap} expanded=`, widthsExpanded, 'collapsed=', collapsed);
+    // Widths measured in a fallback font: once the page's fonts load, every view's are dropped and the view on screen measured again
+    if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(() => { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); });
 };
 
 let _fv3WidthSnapshots = null;
@@ -2224,14 +2243,33 @@ window.fv3AnyNonFolderRowVisible = () => {
     return false;
 };
 
-// True when the current view has a cached snapshot matching the live column count — lets a loadlist
+// The width Docker's columns fill: the list's, less 2 px. A page scrollbar that comes or goes changes it with no resize event
+const fv3DockerListWidth = (tbl) => ((tbl.parentElement && tbl.parentElement.clientWidth) || tbl.clientWidth) - 2;
+
+// Containers' and folders' CPU & Memory text
+const fv3StatsSpans = () => document.querySelectorAll('#docker_list td.advanced > span[class^="cpu-"], #docker_list td.advanced > span[class^="mem-"]');
+
+// True when the current view has a cached snapshot for the live column count and list width — lets a loadlist
 // rebuild REPLAY it instead of re-measuring (re-measuring on every rebuild makes Volume snap around).
 window.fv3HasWidthSnapshot = () => {
     const snap = _fv3ViewCache[fv3CurrentDockerView()];
     if (!snap) return false;
     const tbl = document.querySelector('#docker_containers');
     if (!tbl) return false;
-    return tbl.querySelectorAll('thead > tr > th').length === snap.headerCount;
+    return tbl.querySelectorAll('thead > tr > th').length === snap.headerCount && snap.targetW === fv3DockerListWidth(tbl);
+};
+
+// The view's cached snapshot replayed, else the table measured
+window.fv3ReplayOrMeasureWidths = () => (fv3HasWidthSnapshot() ? fv3ApplyCachedWidths() : fv3InstallDockerTableWidthFix());
+
+// Stats that outgrow a CPU & Memory column narrowed for a tight window measure the table again
+window.fv3RefitStatsWidths = () => {
+    if (!_fv3ViewCache[fv3CurrentDockerView()]?.statsEased) return;
+    const overruns = Array.from(fv3StatsSpans()).some(span => {
+        const lines = span.getClientRects();
+        return lines.length > 1 || (lines.length === 1 && lines[0].right > span.parentElement.getBoundingClientRect().right + 0.5);
+    });
+    if (overruns) fv3ScheduleWidthFix();
 };
 
 // Forget every view's snapshot so the next build re-measures — for content changes a replay can't see.
@@ -2341,17 +2379,10 @@ window.fv3SchedulePillSize = () => {
         folderEvents.addEventListener('vm-post-folders-creation', fv3SchedulePillSize);
         folderEvents.addEventListener('docker-post-folder-expansion', fv3SchedulePillSize);
         folderEvents.addEventListener('vm-post-folder-expansion', fv3SchedulePillSize);
-        // The first expansion per view, and the first after the list's width changed with every folder shut, re-measures; the rest
-        // replay it (re-measuring jitters the preview pills) at once, with the rows: a moment later moves the page a second time
+        // A folder opened or shut replays the view's snapshot, measuring only without one for this width (re-measuring jitters the
+        // preview pills), at once, with the rows: a moment later moves the page a second time
         folderEvents.addEventListener('docker-post-folder-expansion', () => {
-            try {
-                const entry = _fv3ViewCache[fv3CurrentDockerView()];
-                if (fv3AnyNonFolderRowVisible() && (!entry || !entry.expandedGenuine)) {
-                    fv3InstallDockerTableWidthFix();
-                } else {
-                    fv3ApplyCachedWidths();
-                }
-            } catch (e) { fv3DebugWarn('WidthFix', e.message); }
+            try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('WidthFix', e.message); }
         });
     }
     window.addEventListener('resize', fv3SchedulePillSize);
