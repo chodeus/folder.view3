@@ -2207,8 +2207,8 @@ window.fv3InstallDockerTableWidthFix = () => {
         document.head.appendChild(style);
     }
     fv3Debug('WidthFix', `targetW=${targetW} verCap=${verCap} expanded=`, widthsExpanded, 'collapsed=', collapsed);
-    // The view on screen, measured in a fallback font, is measured again once the page's fonts have loaded
-    if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(() => fv3ScheduleWidthFix());
+    // Widths measured in a fallback font: once the page's fonts load, every view's are dropped and the view on screen measured again
+    if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(() => { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); });
 };
 
 let _fv3WidthSnapshots = null;

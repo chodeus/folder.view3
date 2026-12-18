@@ -64,6 +64,14 @@ const OFF = { on: false, mixed: false, label: [] };
 
 // Docker in German with Unraid's header classes, FV3's folder-common.css and view.toggle as the saved toggle style. Stubbed widths (no
 // layout in jsdom): a track 25 px, a shown label or header label 7 px a character, a header its set width, else 200 px
+// Unraid's basic/advanced toggle: it sets the cookie, then the checkbox's change runs. docker.js puts the old widths back and
+// sets the new ones on the next animation frame, which jsdom runs on the real clock
+const switchView = async (t, view, mode) => {
+    view.mode = mode;
+    t.p.$('.advancedview').prop('checked', mode === 'advanced').trigger('change');
+    await new Promise((resolve) => t.p.w.requestAnimationFrame(() => resolve()));
+    await t.settle();
+};
 const german = (view) => (p) => {
     const th = p.$('#docker_containers > thead > tr > th');
     th.eq(7).addClass('load advanced');
@@ -184,14 +192,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         const view = { mode: 'basic' };
         const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german(view) });
         const col = () => t.p.$('#docker_containers th.nine')[0].style.width;
-        // Unraid's basic/advanced toggle: it sets the cookie, then the checkbox's change runs. docker.js puts the old widths back and
-        // sets the new ones on the next animation frame, which jsdom runs on the real clock
-        const toggle = async (mode) => {
-            view.mode = mode;
-            t.p.$('.advancedview').prop('checked', mode === 'advanced').trigger('change');
-            await new Promise((resolve) => t.p.w.requestAnimationFrame(() => resolve()));
-            await t.settle();
-        };
+        const toggle = (mode) => switchView(t, view, mode);
         await t.settle();
         check('docker widths: no folder mixed: the autostart column fits "Ein"', col() === FITS_EIN, col());
         await toggle('advanced');
@@ -311,12 +312,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         const win = { W: 2400 };
         Object.defineProperty(t.p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? win.W : 0; } });
         const table = () => t.p.$('#docker_containers')[0].style.minWidth;
-        const toggle = async (mode) => {
-            view.mode = mode;
-            t.p.$('.advancedview').prop('checked', mode === 'advanced').trigger('change');
-            await new Promise((resolve) => t.p.w.requestAnimationFrame(() => resolve()));
-            await t.settle();
-        };
+        const toggle = (mode) => switchView(t, view, mode);
         t.p.w.dispatchEvent(new t.p.w.Event('resize'));
         await t.settle();
         await toggle('advanced');
@@ -360,12 +356,13 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('docker widths, the page scrollbar: no page errors', t.p.errors.length === 0, t.p.errors);
     }
     {
-        // A web font still loading at the draw (the browser's document.fonts, the boundary): once it has loaded, the columns are
+        // A web font still loading at the draw (the browser's document.fonts, the boundary): once it has loaded, each view is
         // measured again in it. Application's header reads 200 px in the fallback font, 260 px in the loaded one
         const fonts = { status: 'loading' };
+        const view = { mode: 'basic' };
         fonts.ready = new Promise((resolve) => { fonts.load = () => { fonts.status = 'loaded'; resolve(fonts); }; });
         const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: (p) => {
-            german({ mode: 'basic' })(p);
+            german(view)(p);
             Object.defineProperty(p.w.document, 'fonts', { configurable: true, value: fonts });
             const box = p.w.HTMLElement.prototype.getBoundingClientRect;
             p.w.HTMLElement.prototype.getBoundingClientRect = function () {
@@ -377,11 +374,17 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         await t.settle();
         const app = () => t.p.$('#docker_containers > thead > tr > th')[0].style.width;
         const drawn = app();
+        // Basic measured in the fallback font, and Advanced too: switched to while the font loads
+        await switchView(t, view, 'advanced');
         fonts.load();
         // fv3ScheduleWidthFix waits 150 ms
         await new Promise((resolve) => setTimeout(resolve, 300));
         await t.settle();
-        check('docker widths: a font that loads after the draw: the columns are measured again in it', drawn === '200px' && app() === '260px', { drawn, loaded: app() });
+        const loaded = app();
+        await switchView(t, view, 'basic');
+        const back = app();
+        check('docker widths: a font that loads after the draw: the view on screen is measured again in it, and the other once switched to',
+            drawn === '200px' && loaded === '260px' && back === '260px', { drawn, loaded, back });
         check('docker widths, a font loaded late: no page errors', t.p.errors.length === 0, t.p.errors);
     }
     // Headers (nat) almost fill the 1224 px list: rounding up the columns outside the middle overshoots it by 1 px. label: its text and
