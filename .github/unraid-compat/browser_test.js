@@ -240,11 +240,12 @@ const BARE = {
     Dashboard: [['tbody#docker_view > tr.updated', 'tbody#docker_view .folder-showcase-outer'], ['tbody#vm_view > tr.updated', 'tbody#vm_view .folder-showcase-outer']],
 };
 
-// One reload of Unraid's list, until FV3 has drawn it
+// One reload of Unraid's list, until FV3 has drawn each list on the page (the Dashboard's two tiles draw apart)
 async function reloadList(tab, page, i) {
-    const before = await tab.evaluate((name) => window.fv3Test.events.filter((e) => e === name).length, DRAWN[page][0]);
+    const count = (names) => names.map((name) => window.fv3Test.events.filter((e) => e === name).length);
+    const before = await tab.evaluate(count, DRAWN[page]);
     await tab.evaluate(() => window.loadlist());
-    await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
+    await tab.waitForFunction(([names, was]) => names.every((name, k) => window.fv3Test.events.filter((e) => e === name).length > was[k]), [DRAWN[page], before], { timeout: 20000 })
         .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
 }
 
