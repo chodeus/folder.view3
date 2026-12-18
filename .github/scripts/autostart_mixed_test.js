@@ -442,8 +442,9 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('docker widths, rounding past a value and a hidden column: no page errors', errors.length === 0, errors);
     }
     // The VM list's three columns, stubbed (no layout in jsdom): drawn under Unraid's styles, least at the table's width 0. fonts: a web
-    // font still loading at the draw (document.fonts, the boundary), which draws a name 9 px a character once loaded, not 7
-    const vmWidths = async (drawn, least, { autostart = ['vm-b'], i18n, name = 'a-very-long-vm-name', fonts } = {}) => {
+    // font still loading at the draw (document.fonts, the boundary), which draws a name 9 px a character once loaded, not 7. folderLine:
+    // the folder's line (icon, name, chevron) read at its content's width
+    const vmWidths = async (drawn, least, { autostart = ['vm-b'], i18n, name = 'a-very-long-vm-name', fonts, folderLine = 0 } = {}) => {
         const t = await open('vm', { members: { two: [name, 'vm-b'] }, autostart });
         const p = t.p;
         if (i18n) p.$.i18n = (key) => i18n[key] || key;
@@ -456,7 +457,14 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         p.w.HTMLElement.prototype.getBoundingClientRect = function () {
             let w = 0;
             if (p.w.getComputedStyle(this).display === 'none') w = 0;
-            else if (this.matches('th')) w = parseFloat(this.style.width) || (tbl.style.width === '0px' ? least : drawn)[ths.indexOf(this)];
+            else if (this.matches('th')) {
+                // Name pinned below Unraid's width: Description, the one middle column, takes the rest
+                const base = tbl.style.width === '0px' ? least : drawn;
+                const i = ths.indexOf(this);
+                const pinned = parseFloat(ths[0].style.width);
+                w = parseFloat(this.style.width) || (i === 1 && pinned ? base[1] + base[0] - pinned : base[i]);
+            } else if (this.matches('.folder-name-sub')) w = this.style.width === 'max-content' ? folderLine : 0;
+            else if (this.matches('.outer')) w = text(this.querySelector('.inner')) + 40;
             else if (this.matches('.switch-button-background')) w = 25;
             else if (this.matches('.switch-button-label')) w = 7 * this.textContent.length;
             return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
@@ -471,8 +479,6 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             const line = p.w.getComputedStyle(el.closest('td')).whiteSpace === 'nowrap' ? name : name.split(' ').reduce((a, b) => (b.length > a.length ? b : a));
             return (fonts && fonts.status === 'loaded' ? 9 : 7) * line.length;
         };
-        Object.defineProperty(p.w.HTMLElement.prototype, 'scrollWidth', { configurable: true,
-            get() { return this.matches('.inner') ? text(this) : this.matches('.outer') ? text(this.querySelector('.inner')) + 40 : 0; } });
         p.run('fv3LockVmWidths()', 'the VM width lock');
         const state = () => ({ cols: ths.map((th) => th.style.width), min: tbl.style.minWidth, layout: tbl.style.tableLayout, runs: p.w.fv3GetVmWidthState().runs });
         const locked = state();
@@ -505,9 +511,9 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         return { locked, loaded, opened, shut, fixed, flips, errors: p.errors };
     };
     {
-        const { locked, opened, shut, fixed, errors } = await vmWidths([150, 300, 60], [120, 100, 60]);
-        check('vm widths: Name rises to its longest line (19 × 7, its icon 40, the folder\'s indented padding 40, and 10: 223), Autostart to '
-            + 'its widest switch (track 25, margins 20, Off 21, padding 26: 92), Description gives the room (300 − 73 − 32: 195), in fixed layout',
+        const { locked, opened, shut, fixed, errors } = await vmWidths([300, 150, 60], [120, 100, 60]);
+        check('vm widths: Name is its longest line (19 × 7, its icon 40, the folder\'s indented padding 40, and 10: 223), under Unraid\'s 300; '
+            + 'Autostart its widest switch (track 25, margins 20, Off 21, padding 26: 92); Description takes the rest (150 + 77 − 32: 195), in fixed layout',
             same(locked, { cols: ['223px', '195px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
         check('vm widths: a folder opened and shut measures nothing and moves no column', same(opened, locked) && same(shut, locked), { opened, shut });
         check("vm widths, listing height fixed: a VM's cells and a folder's take their headers' widths, the empty list's line its own, not Unraid's pin",
@@ -515,10 +521,10 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('vm widths: no page errors', errors.length === 0, errors);
     }
     {
-        // Description has 20 px above its narrowest: it gives those, and the list grows past the window rather than squeeze it
-        const { locked, errors } = await vmWidths([150, 120, 60], [120, 100, 60]);
-        check('vm widths: a column with too little room gives only that, and the table grows',
-            same(locked, { cols: ['223px', '100px', '92px'], min: '415px', layout: 'fixed', runs: locked.runs }), locked);
+        // Description has 10 px above its narrowest: it gives those, and the list grows past the window rather than squeeze it
+        const { locked, errors } = await vmWidths([223, 80, 60], [120, 70, 60]);
+        check('vm widths: a column with too little room gives only that, and the table grows (223 + 70 + 92: 385)',
+            same(locked, { cols: ['223px', '70px', '92px'], min: '385px', layout: 'fixed', runs: locked.runs }), locked);
         check('vm widths, too little room: no page errors', errors.length === 0, errors);
     }
     {
@@ -530,22 +536,34 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('vm widths, German: no page errors', errors.length === 0, errors);
     }
     {
-        const { locked, errors } = await vmWidths([150, 300, 60], [120, 100, 60], { name: 'x'.repeat(60) });
-        check('vm widths: a name whose line is past 300 px (60 × 7 + 40 + 40 + 10: 510) gives Name 300, its cap (Description 300 − 150 − 32: 118)',
-            same(locked, { cols: ['300px', '118px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
+        const { locked, errors } = await vmWidths([400, 150, 60], [120, 100, 60], { name: 'x'.repeat(60) });
+        check('vm widths: a name whose line is past 300 px (60 × 7 + 40 + 40 + 10: 510) gives Name 300, its cap, under Unraid\'s 400 '
+            + '(Description 150 + 100 − 32: 218)', same(locked, { cols: ['300px', '218px', '92px'], min: '610px', layout: 'fixed', runs: locked.runs }), locked);
         check('vm widths, a long name: no page errors', errors.length === 0, errors);
     }
     {
-        const { locked, errors } = await vmWidths([150, 300, 60], [120, 100, 60], { name: 'my windows eleven vm' });
-        check('vm widths: a name with spaces is fitted on one line (20 × 7 + 90: 230), not at its longest word (Description 300 − 80 − 32: 188)',
+        const { locked, errors } = await vmWidths([150, 300, 60], [120, 100, 60]);
+        check("vm widths: a name wider than Unraid's Name (223, Unraid's 150) leaves Name at Unraid's 150 (Description 300 − 32: 268)",
+            same(locked, { cols: ['150px', '268px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
+        check("vm widths, a name past Unraid's Name: no page errors", errors.length === 0, errors);
+    }
+    {
+        const { locked, errors } = await vmWidths([300, 150, 60], [120, 100, 60], { name: 'vm', folderLine: 200 });
+        check("vm widths: a folder's line with its chevron (200, the cell's padding 26, and 10: 236), past its VMs' names (2 × 7 + 90: 104), "
+            + 'sizes Name (Description 150 + 64 − 32: 182)', same(locked, { cols: ['236px', '182px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
+        check("vm widths, a folder's line: no page errors", errors.length === 0, errors);
+    }
+    {
+        const { locked, errors } = await vmWidths([300, 150, 60], [120, 100, 60], { name: 'my windows eleven vm' });
+        check('vm widths: a name with spaces is fitted on one line (20 × 7 + 90: 230), not at its longest word (Description 150 + 70 − 32: 188)',
             same(locked, { cols: ['230px', '188px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
         check('vm widths, a name with spaces: no page errors', errors.length === 0, errors);
     }
     {
         const fonts = { status: 'loading' };
         fonts.ready = new Promise((resolve) => { fonts.load = () => { fonts.status = 'loaded'; resolve(fonts); }; });
-        const { locked, loaded, errors } = await vmWidths([150, 300, 60], [120, 100, 60], { fonts });
-        check('vm widths: a font that loads after the draw: the list is measured again in it (Name 19 × 9 + 90: 261, Description 300 − 111 − 32: 157)',
+        const { locked, loaded, errors } = await vmWidths([300, 150, 60], [120, 100, 60], { fonts });
+        check('vm widths: a font that loads after the draw: the list is measured again in it (Name 19 × 9 + 90: 261, Description 150 + 39 − 32: 157)',
             locked.cols[0] === '223px' && same(loaded, { cols: ['261px', '157px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs + 1 }), { locked, loaded });
         check('vm widths, a font loaded late: no page errors', errors.length === 0, errors);
     }

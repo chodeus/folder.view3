@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits } = require('./layout');
+const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -625,6 +625,8 @@ async function everyEntryInAFolder(v, page, body) {
     }
 }
 
+// A VM name past the Name column's narrowest in Chromium and Firefox (229 px with the fake's fonts), within its 300 px cap
+const LONG = 'Home Assistant OS backup server 01';
 // Where FV3 counts the times it sized a page's columns, and the page's table
 const SIZED = { Docker: ['fv3GetWidthState', "Docker's columns"], VMs: ['fv3GetVmWidthState', "the VM list's columns"] };
 // The window made this wide, once FV3 has sized the page's columns again
@@ -776,8 +778,8 @@ async function widthsHold(tab, v) {
     });
 }
 
-// Lab holds Debian 12, the widest IP Address. At the first width and 1000 px, also under "Listing height: fixed" (how): Name is no
-// narrower than Unraid's, the columns hold as Lab and each VM's details open and shut, and each row sits under them
+// Lab holds Debian 12, the widest IP Address. At the first width and 1000 px, also under "Listing height: fixed" (how): Name is its
+// longest line, no wider than Unraid's, the columns hold as Lab and each VM's details open and shut, and each row sits under them
 async function vmWidthsHold(tab, v, how = '') {
     const [folder, opened, open] = OPEN.VMs;
     const table = '#kvm_table';
@@ -813,7 +815,12 @@ async function vmWidthsHold(tab, v, how = '') {
         if (!(await openEachDetails(tab, where))) return;
         await held(`with ${folder} and each shown VM's details open`);
         const unraid = await tab.evaluate(unraidVmName);
-        check(drawn[0] >= unraid, `${where}: Name is ${drawn[0]} px wide, narrower than the ${unraid} px Unraid's own styles give it`);
+        check(drawn[0] <= unraid + 1, `${where}: Name is ${drawn[0]} px wide, wider than the ${unraid} px Unraid's own styles give it`);
+        const names = await settled(tab, vmNameLines, LIST.VMs);
+        check(!names.runs.length || drawn[0] >= Math.min(300, unraid) - 1, `${where}: Name is ${drawn[0]} px, short of its caps, and ${names.runs.join(', ')} wraps or runs past it`);
+        const floor = await tab.evaluate(unraidVmName, true);
+        check(names.spare === null || names.spare <= 12 || drawn[0] <= floor + 1,
+            `${where}: Name is ${drawn[0]} px, above its narrowest ${floor} px, and leaves ${names.spare} px after its longest line, not the 10 px it keeps`);
         const wrong = await settled(tab, switchLines, [LIST.VMs, null]);
         check(!wrong, `${where}: with ${folder} open, ${wrong}`);
         await open(tab);
@@ -830,6 +837,22 @@ async function vmWidthsHold(tab, v, how = '') {
         }, [table, boxOverrun.toString()]);
         check(frames.every((o) => o <= 0), `${where}: the first 3 frames drawn after the list's box narrows 17 px run the VM list ${frames.join(', ')} px past it`);
         await tab.evaluate((t) => { document.querySelector(t).parentElement.style.marginRight = ''; }, table);
+        // A VM named past Name's narrowest: Name grows to its line and its 10 px, no further, then back with the name
+        const rename = async (from, to) => {
+            const runs = await tab.evaluate(() => window.fv3GetVmWidthState().runs);
+            await tab.evaluate(([a, b]) => {
+                [...document.querySelectorAll('#kvm_list td.vm-name span.inner > a')].find((x) => x.textContent.trim() === a).textContent = b;
+                fv3ScheduleVmWidths();
+            }, [from, to]);
+            await tab.waitForFunction((n) => window.fv3GetVmWidthState().runs > n, runs, { timeout: 5000 });
+        };
+        await rename('Home Assistant', LONG);
+        const long = await settled(tab, vmNameLines, LIST.VMs);
+        const named = await settled(tab, headerWidths, table);
+        check(!long.runs.length && named[0] > floor + 1 && long.spare <= 12, `${where}: with a VM named ${LONG}, Name is ${named[0]} px, `
+            + `its lines ${long.runs.length ? `${long.runs.join(', ')} wrapping or running past it` : `${long.spare} px short of its edge`}`);
+        await rename(LONG, 'Home Assistant');
+        await held('with the VM named back');
     }
     await reloadList(tab, 'VMs', 0);
     await held('after a list reload');
