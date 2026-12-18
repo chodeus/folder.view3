@@ -120,6 +120,9 @@ function unraidVmName() {
 function rowsOffHeaders([table, list]) {
     const th = [...document.querySelectorAll(`${table} > thead > tr > th`)];
     const box = th.map((x) => x.getBoundingClientRect());
+    // A list scrolling in its own box ("Listing height: fixed") ends its rows at its scrollbar, under a header that runs on over it
+    const body = document.querySelector(list);
+    const edge = getComputedStyle(body).overflowY === 'visible' ? Infinity : body.getBoundingClientRect().left + body.clientLeft + body.clientWidth;
     for (const row of document.querySelectorAll(`${list} > tr`)) {
         if (!row.getClientRects().length) continue;
         const name = row.hasAttribute('child-id') ? `${row.id}'s details` : row.querySelector(':scope > td:first-child a')?.textContent.trim() || 'a row';
@@ -129,7 +132,7 @@ function rowsOffHeaders([table, list]) {
             col += td.colSpan;
             if (!end) return `${name}'s row has more cells than the ${th.length} headers`;
             const cell = td.getBoundingClientRect();
-            const off = Math.max(Math.abs(cell.left - first.left), Math.abs(cell.right - end.right));
+            const off = Math.max(Math.abs(cell.left - first.left), Math.abs(cell.right - Math.min(end.right, edge)));
             if (off > 1) return `${name}'s ${label || `column ${col}`} cell sits ${Math.round(off)} px off its header`;
         }
     }
