@@ -465,7 +465,12 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             for (let el = this; el; el = el.parentElement) if (p.w.getComputedStyle(el).display === 'none') return [];
             return [this.getBoundingClientRect()];
         };
-        const text = (el) => (fonts && fonts.status === 'loaded' ? 9 : 7) * el.querySelector('a').textContent.length;
+        // A name wraps at its spaces, as in a narrow column, unless its cell keeps it on one line
+        const text = (el) => {
+            const name = el.querySelector('a').textContent;
+            const line = p.w.getComputedStyle(el.closest('td')).whiteSpace === 'nowrap' ? name : name.split(' ').reduce((a, b) => (b.length > a.length ? b : a));
+            return (fonts && fonts.status === 'loaded' ? 9 : 7) * line.length;
+        };
         Object.defineProperty(p.w.HTMLElement.prototype, 'scrollWidth', { configurable: true,
             get() { return this.matches('.inner') ? text(this) : this.matches('.outer') ? text(this.querySelector('.inner')) + 40 : 0; } });
         p.run('fv3LockVmWidths()', 'the VM width lock');
@@ -529,6 +534,12 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('vm widths: a name whose line is past 300 px (60 × 7 + 40 + 40 + 10: 510) gives Name 300, its cap (Description 300 − 150 − 32: 118)',
             same(locked, { cols: ['300px', '118px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
         check('vm widths, a long name: no page errors', errors.length === 0, errors);
+    }
+    {
+        const { locked, errors } = await vmWidths([150, 300, 60], [120, 100, 60], { name: 'my windows eleven vm' });
+        check('vm widths: a name with spaces is fitted on one line (20 × 7 + 90: 230), not at its longest word (Description 300 − 80 − 32: 188)',
+            same(locked, { cols: ['230px', '188px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
+        check('vm widths, a name with spaces: no page errors', errors.length === 0, errors);
     }
     {
         const fonts = { status: 'loading' };
