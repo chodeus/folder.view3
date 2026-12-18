@@ -72,7 +72,6 @@ const fv3TakeFromMiddle = (cols, least, px) => {
 // mixed or back. Name fits its longest name within 300 px and Unraid's 25%, no narrower than its cells allow; Autostart fits its widest switch
 let fv3VmWidthRuns = 0;
 const fv3LockVmWidths = () => {
-    fv3VmWidthRuns++;
     const tbl = document.querySelector('#kvm_table');
     const headers = tbl ? Array.from(tbl.querySelectorAll(':scope > thead > tr > th')) : [];
     if (!headers.length) return;
@@ -126,6 +125,7 @@ const fv3LockVmWidths = () => {
     tbl.style.tableLayout = fv3LockedLayout();
     fv3PinVmRows(cols);
     fv3WatchVmBox(tbl.parentElement);
+    fv3VmWidthRuns++;
     // Widths measured in a fallback font: measured again once the page's fonts load
     if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(fv3ScheduleVmWidths);
 };
