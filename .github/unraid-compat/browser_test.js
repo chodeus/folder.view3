@@ -714,7 +714,7 @@ async function widthsHold(tab, v) {
         };
         if (mode === 'advanced') {
             if (!await widestStats(tab, v)) return;
-            // Beta re-measured 1.2 and 3 s after the first draw: read past both
+            // Wait 3.5 s so a re-measure timed after the first draw would show in the widths read next
             await tab.waitForTimeout(3500);
             await held('the first stats');
             const overrun = await settled(tab, statsOverruns);

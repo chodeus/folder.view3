@@ -1229,7 +1229,7 @@ $(document).on('change', '.advancedview', function () {
     // old→new so the table re-flows smoothly in one motion instead of the native slide-then-snap.
     const firstW = ths.map(th => th.getBoundingClientRect().width);
     try { if (typeof $ !== 'undefined') $('#docker_containers .advanced').finish(); } catch (e) {}
-    // Replay the cached snapshot (byte-identical a→b→a, no round-trip drift); measure only if unmeasured.
+    // Replay this view's snapshot (a→b→a lands byte-identical); measure without one for the current list width (fv3HasWidthSnapshot)
     try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('viewToggle', e.message); }
     if (tbl && ths.length) {
         const lastW = ths.map(th => th.getBoundingClientRect().width);
