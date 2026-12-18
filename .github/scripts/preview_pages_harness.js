@@ -282,8 +282,9 @@ const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${nam
 
 // The Docker page drawn by the real createFolders() from docker.json's folders, Docker's container names and userprefs.cfg's values.
 // autostart: the containers that autostart (default all); compose: those another manager runs, with no autostart switch;
-// raw: container name => more fields of its read_info.php entry (Docker's list fields; info.Config.Image)
-const drawDocker = async ({ folders, containers, prefs, listed, api = false, autostart, compose = [], switchButton, raw = {} }) => {
+// raw: container name => more fields of its read_info.php entry (Docker's list fields; info.Config.Image); listDrawn(p): Unraid's own
+// work once its rows are in, before its listview() draws the folders (its loadlist builds every member's switch there)
+const drawDocker = async ({ folders, containers, prefs, listed, api = false, autostart, compose = [], switchButton, raw = {}, listDrawn }) => {
     const sid = (i) => String(i).padStart(12, 'a');
     const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
@@ -324,6 +325,7 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false, aut
     const render = () => {
         p.$('#docker_list').empty();
         shown.forEach((n, i) => p.$(dockerRow(n, sid(i), auto(n))).appendTo('#docker_list'));
+        if (listDrawn) listDrawn(p);
     };
     const draw = async () => {
         render();

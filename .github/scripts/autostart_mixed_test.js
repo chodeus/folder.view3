@@ -14,28 +14,33 @@ const open = async (kind, { members, autostart, before, labels = { on: 'On', off
     const names = Object.values(members).flat();
     const prefs = [...Object.keys(members).map((id) => `folder-${id}`), ...names];
     let p;
+    const box = (n) => p.$(docker ? `input.autostart[container="${n}"]` : `input.autostart[uuid="u${names.indexOf(n)}"]`);
+    // Unraid's side, the boundary: once the list is in it draws every member's switch, then binds the change handler that saves
+    // it with a POST, whose ajaxComplete folderAutostart waits for on the Docker page. Each save is counted. Docker's loadlist does
+    // it before its listview() draws the folders
+    const posted = [];
+    const drawSwitches = (page) => {
+        p = page;
+        const switches = p.$(names.filter((n) => box(n).length).map((n) => box(n)[0]));
+        switches.switchButton({ labels_placement: 'right', on_label: labels.on, off_label: labels.off });
+        switches.on('change', function () {
+            const n = names.find((m) => box(m)[0] === this);
+            posted.push(n);
+            p.realAjax({ url: docker ? '/plugins/dynamix.docker.manager/include/UpdateConfig.php' : '/plugins/dynamix.vm.manager/include/VMajax.php', type: 'POST', data: { name: n } });
+        });
+    };
     if (docker) {
         const folders = Object.fromEntries(Object.entries(members).map(([id, containers]) => [id, { name: id, regex: '', containers }]));
-        const d = await drawDocker({ folders, containers: names, prefs, autostart, compose: names.includes('app-g') ? ['app-g'] : [], switchButton: fakeSwitchButton });
+        const d = await drawDocker({ folders, containers: names, prefs, autostart, compose: names.includes('app-g') ? ['app-g'] : [], switchButton: fakeSwitchButton,
+            listDrawn: drawSwitches });
         if (before) before(d.p);
         if (!await d.draw()) throw new Error(`Docker page not drawn: ${d.p.errors.join('; ')}`);
         p = d.p;
     } else {
         const folders = Object.fromEntries(Object.entries(members).map(([id, containers]) => [id,
             { name: id, icon: '', regex: '', containers, settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
-        p = await drawVms({ folders, names, prefs, autostart, switchButton: fakeSwitchButton });
+        drawSwitches(await drawVms({ folders, names, prefs, autostart, switchButton: fakeSwitchButton }));
     }
-    const box = (n) => p.$(docker ? `input.autostart[container="${n}"]` : `input.autostart[uuid="u${names.indexOf(n)}"]`);
-    // Unraid's side, the boundary: once the list is in it draws every member's switch, then binds the change handler that saves
-    // it with a POST, whose ajaxComplete folderAutostart waits for on the Docker page. Each save is counted
-    const posted = [];
-    const switches = p.$(names.filter((n) => box(n).length).map((n) => box(n)[0]));
-    switches.switchButton({ labels_placement: 'right', on_label: labels.on, off_label: labels.off });
-    switches.on('change', function () {
-        const n = names.find((m) => box(m)[0] === this);
-        posted.push(n);
-        p.realAjax({ url: docker ? '/plugins/dynamix.docker.manager/include/UpdateConfig.php' : '/plugins/dynamix.vm.manager/include/VMajax.php', type: 'POST', data: { name: n } });
-    });
     const settle = async () => { for (let i = 0; i < 40; i++) await p.tick(100); };
     const td = (id) => p.$(`#folder-${id}-auto`).closest('td');
     return {
@@ -270,14 +275,16 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('docker widths: no page errors while folders open and shut', t.p.errors.length === 0, t.p.errors);
     }
     {
-        // Every container in a folder. A folder opened in a 2400 px window (measured) and shut, the window narrowed to 1200 px with
-        // every folder shut, the folder opened again: the columns fill the 1200 px window (1198 px), as a fresh measurement does
+        // Every container in a folder. The window made 2400 px wide (measured), a folder opened and shut, the window narrowed to 1200 px
+        // with every folder shut, the folder opened again: the columns fill the 1200 px window (1198 px), as a fresh measurement does
         const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german({ mode: 'basic' }) });
         await t.settle();
         const win = { W: 2400 };
         Object.defineProperty(t.p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? win.W : 0; } });
         const table = () => t.p.$('#docker_containers')[0].style.minWidth;
         const chevron = () => t.p.run('dropDownButton("two")', 'chevron');
+        t.p.w.dispatchEvent(new t.p.w.Event('resize'));
+        await t.settle();
         chevron();
         await t.settle();
         const wide = table();
@@ -295,6 +302,63 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('docker widths: a folder opened after the window narrowed with every folder shut fills the narrower window, as a fresh measurement does',
             wide === '2398px' && opened === '1198px' && fresh === '1198px', { wide, opened, fresh });
         check('docker widths: no page errors while the window narrows', t.p.errors.length === 0, t.p.errors);
+    }
+    {
+        // Both views measured in a 2400 px window, the window narrowed to 1200 px in basic, then advanced switched to: it fills the
+        // 1200 px window (1198 px), as a fresh measurement does, not the 2400 px one it was measured in
+        const view = { mode: 'basic' };
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: german(view) });
+        await t.settle();
+        const win = { W: 2400 };
+        Object.defineProperty(t.p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? win.W : 0; } });
+        const table = () => t.p.$('#docker_containers')[0].style.minWidth;
+        const toggle = async (mode) => {
+            view.mode = mode;
+            t.p.$('.advancedview').prop('checked', mode === 'advanced').trigger('change');
+            await new Promise((resolve) => t.p.w.requestAnimationFrame(() => resolve()));
+            await t.settle();
+        };
+        t.p.w.dispatchEvent(new t.p.w.Event('resize'));
+        await t.settle();
+        await toggle('advanced');
+        const wide = table();
+        await toggle('basic');
+        win.W = 1200;
+        t.p.w.dispatchEvent(new t.p.w.Event('resize'));
+        await t.settle();
+        await toggle('advanced');
+        const switched = table();
+        t.p.w.fv3ResetWidthSnapshots();
+        t.p.w.fv3InstallDockerTableWidthFix();
+        const fresh = table();
+        check('docker widths: a view switched to after the window narrowed fills the narrower window, as a fresh measurement does',
+            wide === '2398px' && switched === '1198px' && fresh === '1198px', { wide, switched, fresh });
+        check('docker widths: no page errors while the window narrows and the view switches', t.p.errors.length === 0, t.p.errors);
+    }
+    {
+        // A web font still loading at the draw (the browser's document.fonts, the boundary): once it has loaded, the columns are
+        // measured again in it. Application's header reads 200 px in the fallback font, 260 px in the loaded one
+        const fonts = { status: 'loading' };
+        fonts.ready = new Promise((resolve) => { fonts.load = () => { fonts.status = 'loaded'; resolve(fonts); }; });
+        const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: (p) => {
+            german({ mode: 'basic' })(p);
+            Object.defineProperty(p.w.document, 'fonts', { configurable: true, value: fonts });
+            const box = p.w.HTMLElement.prototype.getBoundingClientRect;
+            p.w.HTMLElement.prototype.getBoundingClientRect = function () {
+                const w = fonts.status === 'loaded' ? 260 : 200;
+                return this.matches('#docker_containers > thead > tr > th:first-child') && !this.style.width
+                    ? { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 } : box.call(this);
+            };
+        } });
+        await t.settle();
+        const app = () => t.p.$('#docker_containers > thead > tr > th')[0].style.width;
+        const drawn = app();
+        fonts.load();
+        // fv3ScheduleWidthFix waits 150 ms
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await t.settle();
+        check('docker widths: a font that loads after the draw: the columns are measured again in it', drawn === '200px' && app() === '260px', { drawn, loaded: app() });
+        check('docker widths, a font loaded late: no page errors', t.p.errors.length === 0, t.p.errors);
     }
     // Headers (nat) almost fill the 1224 px list: rounding up the columns outside the middle overshoots it by 1 px. label: its text and
     // the header's 1 px left padding; value: app-a's nowrap cells. A hidden column has no width drawn, only saved

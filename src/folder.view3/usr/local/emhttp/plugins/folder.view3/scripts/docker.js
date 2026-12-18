@@ -189,29 +189,15 @@ const createFolders = async () => {
         containersInfo: containersInfo
     }}));
 
-    // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs: replay the cached snapshot
-    // (re-measuring each rebuild makes Volume snap); measure on the first build, and when a toggle, resize or first expansion asks
+    // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs: replay the view's snapshot
+    // (re-measuring each rebuild makes Volume snap), measuring only when it has none: the first build, or after an update check,
+    // an autostart change or a resize dropped it
     try {
         if (fv3RemeasureWidths) {
             fv3RemeasureWidths = false;
             fv3ResetWidthSnapshots();
         }
-        if (fv3HasWidthSnapshot()) {
-            fv3ApplyCachedWidths();
-        } else {
-            fv3InstallDockerTableWidthFix();
-            // First measurement can run before icons/stats load; re-measure once content settles (only
-            // while all folders are collapsed, to keep a stable reference).
-            [1200, 3000].forEach(delay => setTimeout(() => {
-                try {
-                    const tbl = document.querySelector('#docker_containers');
-                    if (!tbl) return;
-                    const anyOpen = Array.from(tbl.querySelectorAll('tr.folder .folder-dropdown'))
-                        .some(d => d.getAttribute('active') === 'true');
-                    if (!anyOpen) fv3ScheduleWidthFix();
-                } catch (e) { fv3DebugWarn('createFolders', 'settle re-measure failed:', e.message); }
-            }, delay));
-        }
+        fv3ReplayOrMeasureWidths();
     } catch(e) { fv3DebugWarn('createFolders', 'WidthFix failed:', e.message); }
     if (window.fv3Mark) window.fv3Mark('createFolders-end');
 
@@ -1173,10 +1159,11 @@ const fv3UpdateFolderStats = (load) => {
         const allLimited = hostMemB > 0 && limits.length > 0 && limits.every(l => l > 0 && l < hostMemB);
         const totalMemB = allLimited ? limits.reduce((a, b) => a + b, 0) : Math.max(0, ...limits);
 
-        $(`span.mem-folder-${id}`).text(`${bToMem(loadMemB)} / ${bToMem(totalMemB)}`);
-        $(`span.cpu-folder-${id}`).text(fv3Decimal(`${loadCpu.toFixed(2)}%`));
+        $(`span.mem-folder-${id}`).text(fv3MemText(loadMemB, totalMemB));
+        $(`span.cpu-folder-${id}`).text(fv3CpuText(loadCpu));
         $(`span#cpu-folder-${id}`).css('width', `${Math.min(100, loadCpu).toFixed(2)}%`);
     }
+    fv3RefitStatsWidths();
 };
 
 // WebSocket stats state (fv3UsingWebSocket lives in advanced-preview.js as window global)
@@ -1229,7 +1216,8 @@ fv3Debug('init', 'globals', {
 
 fv3SetupResizeListeners(() => globalFolders, 'docker_listview_mode');
 
-window.addEventListener('resize', () => fv3ScheduleWidthFix());
+// Every view's snapshot is for the old width: this one is measured again, the other when the view is switched to
+window.addEventListener('resize', () => { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); });
 let _fv3LastAdvanced = $.cookie('docker_listview_mode') == 'advanced';
 // Delegated change handler (runs right after Unraid's own, with state set) so we react immediately —
 // no click + 100ms delay, no native-fade wobble before the FLIP.
@@ -1244,10 +1232,7 @@ $(document).on('change', '.advancedview', function () {
     const firstW = ths.map(th => th.getBoundingClientRect().width);
     try { if (typeof $ !== 'undefined') $('#docker_containers .advanced').finish(); } catch (e) {}
     // Replay the cached snapshot (byte-identical a→b→a, no round-trip drift); measure only if unmeasured.
-    try {
-        if (fv3HasWidthSnapshot()) fv3ApplyCachedWidths();
-        else fv3InstallDockerTableWidthFix();
-    } catch (e) { fv3DebugWarn('viewToggle', e.message); }
+    try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('viewToggle', e.message); }
     if (tbl && ths.length) {
         const lastW = ths.map(th => th.getBoundingClientRect().width);
         ths.forEach((th, i) => { th.style.transition = 'none'; th.style.width = firstW[i] + 'px'; });
