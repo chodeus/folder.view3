@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits } = require('./layout');
+const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -142,6 +142,15 @@ function testHelpers() {
         for (const node of outer.querySelector('.inner').childNodes) { if (node.nodeName === 'BR') break; before.push(node.textContent); }
         return before.join('').trim();
     };
+    // A Dashboard tile's name as a text node: a folder tile's in its name element, a container's or VM's first in .inner
+    const nameText = (outer) => {
+        const walker = document.createTreeWalker(outer.querySelector(':scope > .inner .fv3-folder-appname') || outer.querySelector(':scope > .inner'), NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.nodeValue.trim()) return node;
+        return null;
+    };
+    // The Dashboard's container, VM and folder tiles in sight, each as [tile, its name's text node]
+    const dashboardNames = () => [...document.querySelectorAll('tbody#docker_view span.outer, tbody#vm_view span.outer')]
+        .filter((tile) => tile.querySelector(':scope > .inner') && seen(tile)).map((tile) => [tile, nameText(tile)]).filter(([, text]) => text);
     // A Dashboard folder's member tiles wherever its layout puts them: in the folder, or the fullwidth layout's panel in its row
     const members = (folder) => {
         const named = folder.querySelector('.folder-showcase')?.dataset.folderName;
@@ -157,7 +166,7 @@ function testHelpers() {
         const el = document.querySelector(list);
         return /auto|scroll/.test(getComputedStyle(el).overflowY) ? el : document.scrollingElement;
     };
-    window.fv3Test = { events, seen, name, members, tableRows, banners, scroller };
+    window.fv3Test = { events, seen, name, dashboardNames, members, tableRows, banners, scroller };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw
@@ -584,9 +593,26 @@ async function aloneSteps(tab, v) {
     for (const i of await settled(tab, missingHooks, hooks)) lacking.set(hooks[i], [...(lacking.get(hooks[i]) || []), v.where]);
 }
 
+// Unraid 7.2+ puts a warning icon after a VM's name on its Dashboard tile when the VM's PCI devices changed: Windows 11 gets one,
+// as DashboardApps.php prints it
+const WARNED = "<span class='inner'>Windows 11";
+const PCI_WARNING = '<i class="fa fa-warning fa-fw orange-text" title="PCI Changed\nStart disabled"></i>';
+async function warnVm(tab, where) {
+    await tab.route(LIST_URL.Dashboard, async (route) => {
+        const answer = await route.fetch();
+        const body = await answer.text();
+        check(body.includes(`${WARNED}<br>`), `${where}: Unraid's Dashboard list has no ${WARNED}<br> to put a PCI warning in`);
+        await route.fulfill({ response: answer, body: body.replace(`${WARNED}<br>`, `${WARNED}${PCI_WARNING}<br>`) });
+    });
+}
+// Longer than any Dashboard tile has room for, and short enough for a one-per-row accordion tile at the widest width
+const LONG_NAME = 'a-name-far-longer-than-any-dashboard-tile-has-room-to-show-in-full';
+
 // FV3's pass: drawn in the saved order, folders opened as a user opens them, the layout rules, the advanced preview, no banners
 async function fv3Steps(tab, v) {
     const { where, file, page } = v;
+    const warned = page === 'Dashboard' && !older(version, '7.2');
+    if (warned) await warnVm(tab, where);
     await load(tab, v);
     await waitEvents(tab, DRAWN[page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[page].join(', ')})`); });
     v.drew = true;
@@ -608,6 +634,13 @@ async function fv3Steps(tab, v) {
     const layout = await settled(tab, layoutState, page);
     if (layout.error) throw new Error(layout.error);
     for (const problem of Object.values(layout.rules)) check(!problem, `${where}: ${problem}`);
+    if (page === 'Dashboard') {
+        if (warned) check(await tab.locator('tbody#vm_view i.fa-warning').count() === 1, `${where}: Windows 11's PCI warning is not on the page`);
+        const hover = await settled(tab, namesOnHover);
+        check(!hover, `${where}: ${hover}`);
+        const fit = await settled(tab, namesFit, LONG_NAME);
+        check(!fit, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${fit}`);
+    }
     if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
     // Only where Unraid alone fits: where it already scrolls sideways, FV3 may be wider
     const now = await tab.evaluate(widths), was = measured[where];
@@ -1056,7 +1089,7 @@ async function post(request, route, form, what) {
     if (r.status() !== 200 || (route.includes('folder.view3') && !r.headers()['x-fv3-answer'])) throw new Error(`${what}: status ${r.status()}, ${(await r.text()).slice(0, 200)}`);
 }
 
-// FV3's pass starts from: Media and the Dashboard with the advanced preview on, and an empty folder
+// FV3's pass starts from: Media and the Dashboard with the advanced preview on, an empty folder, and the Docker card's collapse buttons
 async function fv3Setup(request, token) {
     // Media as fake_unraid.sh saved it
     const saved = await request.get(`${base}/plugins/folder.view3/server/read.php?type=docker`);
@@ -1065,6 +1098,7 @@ async function fv3Setup(request, token) {
     await post(request, '/plugins/folder.view3/server/update.php', { type: 'docker', id: MEDIA, csrf_token: token,
         content: JSON.stringify({ ...media, settings: { ...media.settings, context: 2 } }) }, "Media's advanced preview");
     await post(request, '/plugins/folder.view3/server/update_settings.php', { key: 'dashboard_context', value: '2', csrf_token: token }, "the Dashboard's advanced preview");
+    await post(request, '/plugins/folder.view3/server/update_settings.php', { key: 'dashboard_docker_expand_toggle', value: 'yes', csrf_token: token }, "the Docker card's collapse buttons");
     // Named in characters a page must escape
     await post(request, '/plugins/folder.view3/server/create.php', { type: 'docker', csrf_token: token,
         content: JSON.stringify({ name: SPARE, icon: '', regex: '', containers: [], settings: { preview: 1 }, actions: [] }) }, 'the empty folder');
