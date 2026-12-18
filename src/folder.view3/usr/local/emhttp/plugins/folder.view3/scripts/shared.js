@@ -217,6 +217,9 @@ window.fv3ListDrawer = (rows, draw, onFail, data) => {
 // jQuery's then would wait for a timer, and the bare list could paint in between
 window.fv3OnListLanded = (jqXHR, draw) => jqXHR.done(() => queueMicrotask(draw));
 
+// A jQuery request as a native promise, settled from done/fail: jQuery's then waits for a timer, and the browser can paint in between
+window.fv3Native = (jq) => new Promise((resolve, reject) => { jq.done(resolve).fail(reject); });
+
 // Folder data for a page's draws. ask() takes each reload's requests; answers() waits for the batch asked last when it
 // starts, or a newer one that answers first, and gives a copy of the newest that is in: a draw empties what it works from
 window.fv3FolderData = () => {
@@ -232,8 +235,7 @@ window.fv3FolderData = () => {
         ask: (build) => {
             const seq = ++asked;
             const requests = build((report) => (...args) => { if (seq === asked) report(...args); });
-            // done/fail, not then: jQuery's then waits for a timer, and the browser can paint Unraid's bare list in between
-            last = Promise.all(requests.map((r) => (r && typeof r.done === 'function' ? new Promise((resolve, reject) => { r.done(resolve).fail(reject); }) : r)));
+            last = Promise.all(requests.map((r) => (r && typeof r.done === 'function' ? fv3Native(r) : r)));
             last.then((answers) => { if (!newest || seq > newest.seq) newest = { seq, answers }; }, (e) => { if (seq === asked) failure = { seq, e }; }).then(settled);
             return requests;
         },

@@ -297,6 +297,8 @@ async function reloadsPaintFolders(tab, { where, page }) {
         for (let i = 0; i < 3; i++) {
             await tab.evaluate((n) => window.fv3Test.flashLog.push([Date.now(), `reload ${n}`]), i + 1);
             await reloadList(tab, page, i);
+            const got = await settled(tab, READ[page]);
+            check(same(got, WANT[page].open), `${where}: after list reload ${i + 1} of 3 (held for FV3's reads), drawn as ${JSON.stringify(got)}, not ${JSON.stringify(WANT[page].open)}`);
         }
         await tab.waitForTimeout(200);
     } finally {

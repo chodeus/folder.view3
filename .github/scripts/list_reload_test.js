@@ -123,11 +123,11 @@ const DASH_FOLDERS = { apps: { name: 'Apps', icon: '', regex: '', containers: ['
 // Unraid's Docker tile row (DashboardApps.php), cut to what dashboard.js reads
 const dashRow = (n) => `<tr class="updated" data-list="${n}"><td><span class="outer solid apps started"><span id="aaaaaaaaaaaa" class="hand"><img class="img" src=""></span>` +
     '<span class="inner"><span>web</span><br><i class="fa fa-play started green-text"></i><span class="state">started</span></span></span></td></tr>';
-const dashboard = async ({ hold = false, empty = false } = {}) => {
+const dashboard = async ({ hold = false, empty = false, holdSettings = false } = {}) => {
     const info = {};
     const p = await makePage({ page: 'dashboard', api: false, answers: {
         'read.php': () => JSON.stringify(DASH_FOLDERS), 'read_order.php': () => '[]', 'read_unraid_order.php': () => JSON.stringify(['web']),
-        'read_info.php': () => JSON.stringify(info), 'docker_load.php': () => '',
+        'read_info.php': () => JSON.stringify(info), 'docker_load.php': () => '', ...(holdSettings ? { 'read_settings.php': 'manual' } : {}),
     } });
     info.web = p.ct('aaaaaaaaaaaa', 'web');
     const sent = [];
@@ -160,6 +160,8 @@ const dashboard = async ({ hold = false, empty = false } = {}) => {
     return {
         p, draws, folders, sent,
         reload: () => p.g('loadlist()'),
+        // Answers the Dashboard settings read the page sent as it loaded (holdSettings)
+        settings: (json) => p.gets.find((r) => r.url.includes('read_settings.php'))?.d.resolve(json),
         land: (i) => { if (sent[i]) { Object.assign(sent[i], { status: 200, statusText: 'OK', responseText: 'rows', readyState: 4 }); sent[i].onload(); } },
         answer: async (i, set) => {
             if (!reads[i]) return;
@@ -571,7 +573,25 @@ const dashboard = async ({ hold = false, empty = false } = {}) => {
         b.land(0);
         await flush();
         check('Dashboard, a reload whose folder data is in: the tile is drawn before the next paint', b.folders() === 'apps:web', b.folders());
-        check('Docker, VMs, Dashboard drawn before the next paint: no page errors', ![t, v, b].some((x) => x.p.errors.length), [t, v, b].map((x) => x.p.errors));
+        const f = await dashboard({ holdSettings: true });
+        f.reload();
+        await f.p.tick(300);
+        f.settings('{}');
+        f.land(0);
+        await flush();
+        check('Dashboard, its settings answered just before the first list: the tile is drawn before the next paint', f.folders() === 'apps:web', f.folders());
+        check('Docker, VMs, Dashboard drawn before the next paint: no page errors', ![t, v, b, f].some((x) => x.p.errors.length), [t, v, b, f].map((x) => x.p.errors));
+    }
+    {
+        // The Dashboard settings read fails: the tile is still drawn, and the banner says so
+        const f = await dashboard({ holdSettings: true });
+        f.p.gets.find((r) => r.url.includes('read_settings.php')).d.reject({ status: 500 });
+        f.reload();
+        await f.p.tick(300);
+        f.land(0);
+        await f.p.tick(300);
+        const banner = f.p.errors.filter((e) => /Banner: Could not load Dashboard settings/.test(e)).length;
+        check('Dashboard, its settings read fails: the tile is drawn, with the banner', f.folders() === 'apps:web' && banner === 1, { folders: f.folders(), errors: f.p.errors });
     }
     {
         // The draw waits for the API's update check, which answers before Unraid's list: the old query answers after it, and fails here
