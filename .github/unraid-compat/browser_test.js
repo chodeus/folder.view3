@@ -252,19 +252,29 @@ async function reloadList(tab, page, i) {
 // shows Unraid's rows without FV3's folders
 async function reloadsPaintFolders(tab, { where, page }) {
     await tab.evaluate((lists) => {
-        const bare = () => lists.some(([rows, folders]) => document.querySelector(rows) && !document.querySelector(folders));
+        const bare = () => lists.filter(([rows, folders]) => document.querySelector(rows) && !document.querySelector(folders)).map(([rows]) => rows.split(' ')[0]);
         const t = window.fv3Test;
         t.bareFrames = 0;
+        // A failure's timeline: when each list landed bare, each bare frame, and (from fv3DrawLog) each draw outcome
+        t.flashLog = [];
+        t.flashFrom = Date.now();
         let held = false;
         t.flashWatch = new MutationObserver(() => {
-            if (!bare()) { held = false; return; }
+            const at = bare();
+            if (!at.length) { held = false; return; }
             if (held) return;
             held = true;
+            t.flashLog.push([Date.now(), `landed bare ${at}`]);
             const end = performance.now() + 50;
             while (performance.now() < end);
         });
         t.flashWatch.observe(document.body, { childList: true, subtree: true });
-        const frame = () => { if (!t.flashWatch) return; if (bare()) t.bareFrames++; requestAnimationFrame(frame); };
+        const frame = () => {
+            if (!t.flashWatch) return;
+            const at = bare();
+            if (at.length) { t.bareFrames++; t.flashLog.push([Date.now(), `frame bare ${at}`]); }
+            requestAnimationFrame(frame);
+        };
         requestAnimationFrame(frame);
     }, BARE[page]);
     // Unraid's list answers once every read FV3 sent for the reload has (10 s at most): a list that lands first waits for FV3's data, by design
@@ -276,21 +286,34 @@ async function reloadsPaintFolders(tab, { where, page }) {
     tab.on('requestfinished', ended);
     tab.on('requestfailed', ended);
     await tab.route(LIST_URL[page], async (route) => {
+        const held = pending.size;
         for (let i = 0; pending.size && i < 200; i++) await new Promise((r) => setTimeout(r, 50));
+        await tab.evaluate(([n, left]) => window.fv3Test.flashLog.push([Date.now(), `list sent after ${n} reads, ${left} still out`]), [held, pending.size]).catch(() => {});
         await route.continue();
     });
     let bare;
+    let timeline;
     try {
-        for (let i = 0; i < 3; i++) await reloadList(tab, page, i);
+        for (let i = 0; i < 3; i++) {
+            await tab.evaluate((n) => window.fv3Test.flashLog.push([Date.now(), `reload ${n}`]), i + 1);
+            await reloadList(tab, page, i);
+        }
         await tab.waitForTimeout(200);
     } finally {
         await tab.unroute(LIST_URL[page]);
         tab.off('request', sent);
         tab.off('requestfinished', ended);
         tab.off('requestfailed', ended);
-        bare = await tab.evaluate(() => { const t = window.fv3Test; t.flashWatch.disconnect(); t.flashWatch = null; return t.bareFrames; });
+        [bare, timeline] = await tab.evaluate(() => {
+            const t = window.fv3Test;
+            t.flashWatch.disconnect();
+            t.flashWatch = null;
+            const draws = (window.fv3DrawLog || []).filter((d) => d.t >= t.flashFrom).map((d) => [d.t, `${d.list.split(' ')[0]} ${d.outcome} ${d.rows}/${d.folders}`]);
+            const lines = t.flashLog.concat(draws).sort((a, b) => a[0] - b[0]).map(([at, what]) => `+${at - t.flashFrom} ${what}`);
+            return [t.bareFrames, lines.join('; ')];
+        });
     }
-    check(bare === 0, `${where}: over 3 list reloads, ${bare} frames showed Unraid's rows without FV3's folders`);
+    check(bare === 0, `${where}: over 3 list reloads, ${bare} frames showed Unraid's rows without FV3's folders (${timeline})`);
 }
 
 // FV3 holds a reloaded list's place until a second after it draws the list (fv3HoldPlace): a place is read once it lets go
