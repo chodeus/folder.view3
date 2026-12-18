@@ -15,9 +15,8 @@ const open = async (kind, { members, autostart, before, labels = { on: 'On', off
     const prefs = [...Object.keys(members).map((id) => `folder-${id}`), ...names];
     let p;
     const box = (n) => p.$(docker ? `input.autostart[container="${n}"]` : `input.autostart[uuid="u${names.indexOf(n)}"]`);
-    // Unraid's side, the boundary: once the list is in it draws every member's switch, then binds the change handler that saves
-    // it with a POST, whose ajaxComplete folderAutostart waits for on the Docker page. Each save is counted. Docker's loadlist does
-    // it before its listview() draws the folders
+    // Unraid's side, the boundary: each member's switch drawn (on Docker before listview() draws the folders, as loadlist does),
+    // then its change handler that POSTs the save folderAutostart waits for; each save counted
     const posted = [];
     const drawSwitches = (page) => {
         p = page;
