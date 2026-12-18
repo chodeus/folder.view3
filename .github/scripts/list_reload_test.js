@@ -50,10 +50,8 @@ const docker = async ({ hold = false, setup = SETUP } = {}) => {
     };
 };
 
-// Unraid's API, timed as measured on a live server: containerUpdateStatuses re-runs Unraid's list script and answers after the
-// list lands, the containers' own update fields answer before it. `updates`: name => [isUpdateAvailable, isRebuildReady] of each
-// container's tag; `at.p` is the page, set once it is made; `raw` as drawDocker's. The containers' fields look up the image Docker
-// lists, which is the image ID once the tag has moved on: no status for it. One more entry has no name: it marks no folder
+// Unraid's API as timed live: containerUpdateStatuses lands after the list, the containers' fields before it, looking up the image
+// Docker lists (no status for an image ID). updates: name => [isUpdateAvailable, isRebuildReady] of its tag; at.p: the page
 const apiAnswers = (updates, at, raw = {}) => (query) => {
     const rows = Object.entries(updates);
     if (query.includes('containerUpdateStatuses')) {
