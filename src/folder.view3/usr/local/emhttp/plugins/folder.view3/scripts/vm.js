@@ -14,22 +14,27 @@ const applyVmZebra = () => {
     });
 };
 
-// The longest name's line in the rows, with its icon and the cell's padding, in px: read on one line, however narrow the column
+// The longest name's line in the rows, with its icon (a folder's with its chevron) and the cell's padding, in px: read on one line,
+// however narrow the column
 const fv3VmNameFit = (rows) => {
     const tds = rows.map(row => row.querySelector(':scope > td.vm-name')).filter(Boolean);
-    const styles = tds.map(td => td.getAttribute('style'));
+    const subs = tds.map(td => td.querySelector(':scope > .folder-name-sub')).filter(Boolean);
+    const els = [...tds, ...subs];
+    const styles = els.map(el => el.getAttribute('style'));
     // !important: a theme's or custom CSS's wrap would read a name at its longest word
     tds.forEach(td => { td.style.cssText += ';white-space:nowrap !important;'; });
+    // !important: folder-common.css draws a folder's line as wide as its cell
+    subs.forEach(sub => { sub.style.cssText += ';width:max-content !important;'; });
     try {
         return tds.reduce((fit, td) => {
-            const inner = td.querySelector('.inner, .folder-inner');
-            if (!inner || !inner.scrollWidth) return fit;
-            const outer = td.querySelector('.outer, .folder-outer');
+            // A VM's line is its outer span's box: Unraid draws it inline, and an inline's scrollWidth is 0 in Chromium
+            const line = (td.querySelector(':scope > .folder-name-sub') || td.querySelector('.outer'))?.getBoundingClientRect().width;
+            if (!line) return fit;
             const cs = getComputedStyle(td);
-            return Math.max(fit, (outer ? outer.scrollWidth : inner.scrollWidth + 36) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 10);
+            return Math.max(fit, line + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 10);
         }, 0);
     } finally {
-        tds.forEach((td, i) => fv3PutStyle(td, styles[i]));
+        els.forEach((el, i) => fv3PutStyle(el, styles[i]));
     }
 };
 
@@ -64,7 +69,7 @@ const fv3TakeFromMiddle = (cols, least, px) => {
     return cols.map((w, j) => (room[j] ? w - take * room[j] / total : w));
 };
 // The VM list's columns, measured with every folder's VMs in on each draw, box resize, font or FV3 style load and folder switch turning
-// mixed or back. Name is at least its longest name up to 300 px and Autostart its widest switch, the room taken from the middle columns
+// mixed or back. Name fits its longest name within 300 px and Unraid's 25%, no narrower than its cells allow; Autostart fits its widest switch
 let fv3VmWidthRuns = 0;
 const fv3LockVmWidths = () => {
     fv3VmWidthRuns++;
@@ -94,11 +99,17 @@ const fv3LockVmWidths = () => {
             parts.forEach(el => el.classList.remove('fixed'));
             const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
             const read = () => headers.map(th => th.getBoundingClientRect().width);
-            let drawn = read();
+            const unraidName = read()[0];
             // Each column's narrowest: the table drawn at no width
             tbl.style.setProperty('width', '0px', 'important');
             const least = read();
-            [[0, Math.min(fv3VmNameFit(rows), 300)], [last, Math.ceil(fv3WidestSwitchLine(rows))]].forEach(([i, floor]) => {
+            fv3PutStyle(tbl, style);
+            // Name pinned, the other columns share the rest as Unraid's styles lay them out
+            const name = Math.max(least[0], Math.min(fv3VmNameFit(rows), 300, unraidName));
+            headers[0].style.boxSizing = 'border-box';
+            headers[0].style.width = name + 'px';
+            let drawn = read();
+            [[0, name], [last, Math.ceil(fv3WidestSwitchLine(rows))]].forEach(([i, floor]) => {
                 if (floor <= drawn[i]) return;
                 drawn = fv3TakeFromMiddle(drawn, least, floor - drawn[i]);
                 drawn[i] = floor;
