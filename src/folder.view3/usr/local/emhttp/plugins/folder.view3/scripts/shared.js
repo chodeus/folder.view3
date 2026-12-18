@@ -213,6 +213,10 @@ window.fv3ListDrawer = (rows, draw, onFail, data) => {
     return run;
 };
 
+// Calls draw once Unraid's request has landed and its own handler has put the list in, before the browser paints that list:
+// jQuery's then would wait for a timer, and the bare list could paint in between
+window.fv3OnListLanded = (jqXHR, draw) => jqXHR.done(() => queueMicrotask(draw));
+
 // Folder data for a page's draws. ask() takes each reload's requests; answers() waits for the batch asked last when it
 // starts, or a newer one that answers first, and gives a copy of the newest that is in: a draw empties what it works from
 window.fv3FolderData = () => {
@@ -228,7 +232,8 @@ window.fv3FolderData = () => {
         ask: (build) => {
             const seq = ++asked;
             const requests = build((report) => (...args) => { if (seq === asked) report(...args); });
-            last = Promise.all(requests);
+            // done/fail, not then: jQuery's then waits for a timer, and the browser can paint Unraid's bare list in between
+            last = Promise.all(requests.map((r) => (r && typeof r.done === 'function' ? new Promise((resolve, reject) => { r.done(resolve).fail(reject); }) : r)));
             last.then((answers) => { if (!newest || seq > newest.seq) newest = { seq, answers }; }, (e) => { if (seq === asked) failure = { seq, e }; }).then(settled);
             return requests;
         },
@@ -1513,13 +1518,17 @@ window.fv3CheckUpdates = async (timeoutMs = 4000) => {
     var bail = new Promise(resolve => { timer = setTimeout(() => { if (ctl) ctl.abort(); resolve('__fv3_timeout'); }, timeoutMs); });
     var work = (async () => {
         if (!await fv3DetectApi(ctl && ctl.signal)) return {};
-        var data = await fv3GraphQL('{ docker { containerUpdateStatuses { name updateStatus } } }', undefined, ctl && ctl.signal);
-        var statuses = data && data.docker && data.docker.containerUpdateStatuses;
-        if (!statuses) return {};
+        // Not containerUpdateStatuses: it re-runs Unraid's list script, so it lands about when the list does and the draw waits (a flash).
+        // These look up the image Docker lists: one listed by image ID (its tag moved on) gets null, so lib.php's update for it stands
+        var data = await fv3GraphQL('{ docker { containers { names isUpdateAvailable isRebuildReady } } }', undefined, ctl && ctl.signal);
+        var containers = data && data.docker && data.docker.containers;
+        if (!Array.isArray(containers)) return {};
         var result = {};
-        for (var i = 0; i < statuses.length; i++) {
+        for (var i = 0; i < containers.length; i++) {
+            var ct = containers[i] || {};
             // API returns docker-style names ('/plex') — strip the slash to match FV3 names
-            result[(statuses[i].name || '').replace(/^\//, '')] = statuses[i].updateStatus;
+            var name = String((Array.isArray(ct.names) && ct.names[0]) || '').replace(/^\//, '');
+            result[name] = ct.isRebuildReady ? 'REBUILD_READY' : ct.isUpdateAvailable === true ? 'UPDATE_AVAILABLE' : ct.isUpdateAvailable === false ? 'UP_TO_DATE' : 'UNKNOWN';
         }
         fv3Debug('API', 'Update check complete:', Object.keys(result).length, 'containers');
         return result;

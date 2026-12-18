@@ -1403,7 +1403,8 @@ const actionFolderVM = async (id, action) => {
     $('div.spinner.fixed').hide('slow');
 }
 
-const fv3SettingsReq = $.get('/plugins/folder.view3/server/read_settings.php').promise().then(r => {
+// Native: each tile draw awaits it, and awaiting a jQuery promise waits for a timer, so the bare tile could paint
+const fv3SettingsReq = Promise.resolve($.get('/plugins/folder.view3/server/read_settings.php').promise().then(r => {
     try {
         const s = fv3SafeParse(r, {});
         if (s.dashboard_docker_layout) dockerDashboardLayout = s.dashboard_docker_layout;
@@ -1425,7 +1426,7 @@ const fv3SettingsReq = $.get('/plugins/folder.view3/server/read_settings.php').p
 }).catch((e) => {
     console.warn('[FV3] Dashboard settings unavailable, using default layouts:', e);
     fv3ShowBanner(fv3I18nOr('dashboard-settings-load-failed', 'Could not load Dashboard settings, so the default layouts are shown. Try refreshing the page.'));
-});
+}));
 
 // Without the API stream there is no dockerload feed here (only the Docker page runs it), so poll docker_load.php while a preview is open
 let fv3DashboardPolls = false;
@@ -1860,5 +1861,5 @@ window.loadlist = (x) => {
 };
 
 $.ajaxPrefilter((options, originalOptions, jqXHR) => {
-    if (options.url === "/webGui/include/DashboardApps.php") jqXHR.promise().then(() => { fv3DrawLists.docker(); fv3DrawLists.vm(); });
+    if (options.url === "/webGui/include/DashboardApps.php") fv3OnListLanded(jqXHR, () => { fv3DrawLists.docker(); fv3DrawLists.vm(); });
 });

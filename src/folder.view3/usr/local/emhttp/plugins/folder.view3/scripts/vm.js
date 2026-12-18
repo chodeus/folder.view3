@@ -941,6 +941,6 @@ $.ajaxPrefilter((options, originalOptions, jqXHR) => {
         });
         $('.unhide').show();
     } else if (options.url === "/plugins/dynamix.vm.manager/include/VMMachines.php") {
-        jqXHR.promise().then(fv3DrawList);
+        fv3OnListLanded(jqXHR, fv3DrawList);
     }
 });
