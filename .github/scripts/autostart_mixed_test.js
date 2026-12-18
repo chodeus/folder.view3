@@ -441,9 +441,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             { cols, saved, min });
         check('docker widths, rounding past a value and a hidden column: no page errors', errors.length === 0, errors);
     }
-    // The VM list's three columns, stubbed (no layout in jsdom): drawn under Unraid's styles, least at the table's width 0. fonts: a web
-    // font still loading at the draw (document.fonts, the boundary), which draws a name 9 px a character once loaded, not 7. folderLine:
-    // the folder's line (icon, name, chevron) read at its content's width
+    // The VM list's three columns stubbed (no layout in jsdom): drawn under Unraid's styles, least at width 0. fonts: a web font loading
+    // at the draw, 9 px a character once loaded, not 7. folderLine: the folder's line (icon, name, chevron) read at its content's width
     const vmWidths = async (drawn, least, { autostart = ['vm-b'], i18n, name = 'a-very-long-vm-name', fonts, folderLine = 0 } = {}) => {
         const t = await open('vm', { members: { two: [name, 'vm-b'] }, autostart });
         const p = t.p;
@@ -549,7 +548,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
     }
     {
         const { locked, errors } = await vmWidths([300, 150, 60], [120, 100, 60], { name: 'vm', folderLine: 200 });
-        check("vm widths: a folder's line with its chevron (200, the cell's padding 26, and 10: 236), past its VMs' names (2 × 7 + 90: 104), "
+        check("vm widths: a folder's line with its chevron (200, the cell's padding 26, and 10: 236), past its VMs' names (vm-b, 4 × 7 + 90: 118), "
             + 'sizes Name (Description 150 + 64 − 32: 182)', same(locked, { cols: ['236px', '182px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
         check("vm widths, a folder's line: no page errors", errors.length === 0, errors);
     }

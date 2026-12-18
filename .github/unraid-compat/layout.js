@@ -97,9 +97,8 @@ function headerWidths(table = '#docker_containers') {
     return [...document.querySelectorAll(`${table} > thead > tr > th`)].map((th) => Math.round(th.getBoundingClientRect().width));
 }
 
-// The VM list's Name column as Unraid's own styles size it for the rows in the table, in px (narrowest: at the table's width 0): FV3's
-// widths and layout taken off for one read, then put back. Read as one table, as Unraid reads it before it splits off the header under
-// "Listing height: fixed"
+// The VM list's Name column under Unraid's own styles, px (narrowest: at the table's width 0): FV3's widths off for one read, read as
+// one table, as Unraid reads it before "Listing height: fixed" splits off the header
 function unraidVmName(narrowest = false) {
     const tbl = document.querySelector('#kvm_table');
     const els = [tbl, ...tbl.querySelectorAll(':scope > thead > tr > th')];

@@ -883,6 +883,12 @@ async function openEachDetails(tab, where) {
         links.push(names.nth(i));
         if (!(await tab.evaluate((id) => !!document.getElementById(id)?.getClientRects().length, row))) await press(names.nth(i), `VM name ${i + 1}'s details link`);
     }
+    // Every shown VM, not only those whose name link was found: its details row (child-id) follows its row
+    const missed = await tab.evaluate((ids) => [...document.querySelectorAll('#kvm_list > tr:not(.folder):not([child-id])')]
+        .filter((tr) => tr.getClientRects().length && tr.querySelector(':scope > td.vm-name'))
+        .filter((tr) => !(tr.nextElementSibling?.hasAttribute('child-id') && ids.includes(tr.nextElementSibling.id)))
+        .map((tr) => tr.querySelector(':scope > td.vm-name span.inner a')?.textContent.trim() || 'a VM'), rows);
+    if (!check(!missed.length, `${where}: ${missed.join(', ')} had no name link that opens its details`)) return null;
     const shut = await settled(tab, (ids) => ids.filter((id) => !document.getElementById(id)?.querySelector('table')?.getClientRects().length), rows);
     return check(!shut.length, `${where}: ${shut.join(', ')} of ${rows.length} VM details did not open from their name links`) ? { rows, links } : null;
 }

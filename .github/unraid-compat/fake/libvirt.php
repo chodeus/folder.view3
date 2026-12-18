@@ -141,7 +141,8 @@ function libvirt_domain_xml_xpath($dom, $xpath, $flags = 0) {
 function libvirt_domain_interface_addresses($dom, $source = 0) {
     $d = fv3l_domain($dom);
     if (!$d) return false;
-    if ($source !== 1 || empty($d['interfaces'])) { $GLOBALS['fv3l_error'] = 'Guest agent is not responding'; return false; }
+    if ($source !== 1) { fv3l_log('UNKNOWN libvirt_domain_interface_addresses from source ' . var_export($source, true)); return false; }
+    if (empty($d['interfaces'])) { $GLOBALS['fv3l_error'] = 'Guest agent is not responding'; return false; }
     return array_map(fn($i) => ['name' => $i['name'], 'hwaddr' => $i['hwaddr'], 'naddrs' => count($i['addrs']), 'addrs' => $i['addrs']], $d['interfaces']);
 }
 
