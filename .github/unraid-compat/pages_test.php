@@ -61,7 +61,7 @@ $mediaFolder = $folder('Media', ['app-a']);
 $toolsFolder = $folder('Tools', [], '^tool-');
 $labFolder = $folder('Lab', ['Debian 12']);
 // read.php adds the fields every reader dereferences (fv3_normalize_folders), without writing them
-$read = fn(array $f) => $f + ['hidden_preview' => []];
+$read = fn(array $f) => $f + ['regexMatch' => 'name', 'regexIgnoreCase' => false, 'hidden_preview' => []];
 
 // FV3's saved folders and settings and Unraid's orders, as fake_unraid.sh wrote them: FV3's reads, its pages and each write below
 // leave them exactly so, bar what the write is meant to change; $leaves checks all six after the reads, the pages and each write

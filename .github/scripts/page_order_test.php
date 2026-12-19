@@ -12,14 +12,15 @@ class DockerClient {
     function getDockerContainers() {
         // fv3tWriteDuringRead = [file, text]: written while Docker is read, as a save landing mid-request would be
         if (isset($GLOBALS['fv3tWriteDuringRead'])) { file_put_contents(...$GLOBALS['fv3tWriteDuringRead']); unset($GLOBALS['fv3tWriteDuringRead']); }
-        return ($GLOBALS['fv3tDown'] ?? false) ? null : array_map(fn($n) => ['Name' => $n], $this->getDockerJSON(''));
+        // fv3tCreated = container name => the image it was created from, which Unraid's list gives as Image (inspect's Config.Image)
+        return ($GLOBALS['fv3tDown'] ?? false) ? null : array_map(fn($n) => ['Name' => $n] + (isset($GLOBALS['fv3tCreated'][$n]) ? ['Image' => $GLOBALS['fv3tCreated'][$n]] : []), $this->getDockerJSON(''));
     }
-    // fv3tLabels = container name => its folder.view3 label
+    // fv3tLabels = container name => its folder.view3 label; fv3tRaw = container name => more fields of its raw entry (Image, Labels, networks)
     function getDockerJSON($url) {
         if ($GLOBALS['fv3tOff'] ?? false) { echo "Couldn't create socket: [2] No such file or directory"; return []; }
         if ($url === '') return $GLOBALS['fv3tNames'] ?? [];
         if (($GLOBALS['fv3tLabelsDown'] ?? false) || ($GLOBALS['fv3tDown'] ?? false)) return null;
-        return array_map(fn($n) => ['Names' => ["/$n"], 'Labels' => array_filter(['folder.view3' => $GLOBALS['fv3tLabels'][$n] ?? null])], $GLOBALS['fv3tNames'] ?? []);
+        return array_map(fn($n) => array_replace_recursive(['Names' => ["/$n"], 'Labels' => array_filter(['folder.view3' => $GLOBALS['fv3tLabels'][$n] ?? null])], $GLOBALS['fv3tRaw'][$n] ?? []), $GLOBALS['fv3tNames'] ?? []);
     }
 }
 class DockerUpdate {}
@@ -160,6 +161,26 @@ $membership = function (?string $cfg) use ($setPrefs, $configDir, $endpoint, $fi
     return [$r['swapped'], $r['status'], $map];
 };
 $wait = fn(array $names): array => array_map(fn($n) => $n === 'z1' ? 'z1 30' : $n, $names);
+// read_membership.php with folders whose Match reads each container's raw entry (networks, Compose project) or the image Unraid lists
+$matched = function () use ($setPrefs, $configDir, $endpoint, $folder): array {
+    $setPrefs(null);
+    file_put_contents("$configDir/docker.json", json_encode(['n' => $folder('Net', [], '^br0$') + ['regexMatch' => 'network'], 'c' => $folder('Stack', [], '^immich$') + ['regexMatch' => 'compose'],
+        'i' => $folder('Radarr', [], 'linuxserver\\/radarr') + ['regexMatch' => 'image'], 'p' => $folder('Media', [], 'PLEX') + ['regexIgnoreCase' => true], 'b' => $folder('Bad', [], '[') + ['regexMatch' => 'image']]));
+    $net = fn(string $n) => ['HostConfig' => ['NetworkMode' => $n], 'NetworkSettings' => ['Networks' => [$n => []]]];
+    $r = $endpoint('read_membership.php', 'GET', ['type' => 'docker'], ['fv3tNames' => ['vpn', 'vlan', 'immich_server', 'tv', 'Plex', 'movies', 'sonarr'],
+        'fv3tRaw' => ['vpn' => $net('br0'), 'vlan' => $net('br0.10'), 'immich_server' => ['Labels' => ['com.docker.compose.project' => 'immich']], 'movies' => ['Image' => 'sha256:' . str_repeat('b', 64)]],
+        'fv3tCreated' => ['tv' => 'linuxserver/radarr:latest', 'movies' => 'lscr.io/linuxserver/radarr:latest', 'sonarr' => 'lscr.io/linuxserver/sonarr:latest']]);
+    $map = $r['body']['membership'] ?? $r['body'];
+    if (is_array($map)) ksort($map);
+    return [$r['status'], $map];
+};
+// read.php's folders: Match and Ignore case as the editor and the pages may trust them
+$readBack = function () use ($configDir, $endpoint, $folder): array {
+    file_put_contents("$configDir/docker.json", json_encode(['a' => $folder('A'), 'b' => $folder('B') + ['regexMatch' => 'image', 'regexIgnoreCase' => true],
+        'c' => $folder('C') + ['regexMatch' => 'constructor', 'regexIgnoreCase' => 'yes'], 'd' => $folder('D') + ['regexMatch' => ['image'], 'regexIgnoreCase' => 1]]));
+    $body = $endpoint('read.php', 'GET', ['type' => 'docker'], [])['body'];
+    return array_map(fn($f) => [$f['regexMatch'] ?? null, $f['regexIgnoreCase'] ?? null], is_array($body) ? $body : []);
+};
 
 $cases = [
     ['fixture: new folders stack as the page meets them, new containers below them, then the saved order',
@@ -220,6 +241,10 @@ $cases = [
         $order(['z' => $folder('Zulu', [], '^web'), 'a' => $folder('Alpha', [], '^web')], ['web1'], []), ['web1', 'folder-a', 'folder-z']],
     ['read_membership.php: an explicit entry beats a label (s1), a label places a loose container (mid); with nothing saved the folder first A-Z whose regex matches wins (Dup: r1, y1)',
         $membership(null), [1, '200', ['alpha' => 'Dup', 'mid' => 'Zulu', 'n1' => 'Numbers', 'o1' => 'Old', 'r1' => 'Dup', 'r2' => 'Dup', 's1' => 'Seven', 'y1' => 'Dup', 'y2' => 'Dup', 'z1' => 'Zulu', 'z2' => 'Zulu']]],
+    ['read_membership.php: Match Network takes the container on br0 but not one on br0.10; Compose project and the image a container was created from read its entry (an escaped / compiles); Ignore case; a regex that does not compile takes nothing',
+        $matched(), ['200', ['Plex' => 'Media', 'immich_server' => 'Stack', 'movies' => 'Radarr', 'tv' => 'Radarr', 'vpn' => 'Net']]],
+    ['read.php: a folder without Match reads Name; an unknown or non-string Match reads Name; Ignore case is true only when saved as true',
+        $readBack(), ['a' => ['name', false], 'b' => ['image', true], 'c' => ['name', false], 'd' => ['name', false]]],
     ['with a saved order, the folders it names win first, then the rest (Rex, Yankee before Dup); a file cut off mid-save reads as nothing saved, as on the page',
         [$membership($userprefs($fixture['prefs'])), $membership($userprefs(array_reverse($fixture['containers']))), $membership($cutOff)],
         [...array_fill(0, 2, [1, '200', ['alpha' => 'Dup', 'mid' => 'Zulu', 'n1' => 'Numbers', 'o1' => 'Old', 'r1' => 'Rex', 'r2' => 'Rex', 's1' => 'Seven', 'y1' => 'Yankee', 'y2' => 'Yankee', 'z1' => 'Zulu', 'z2' => 'Zulu']]), $membership(null)]],

@@ -114,6 +114,7 @@ Markdown="false"
                     <dd>
                         <img class="img" style="visibility: hidden;">
                         <input type="text" name="regex" oninput="updateRegex(this)" value="" placeholder="e.g. plex.* or ^my-stack-" data-i18n="[placeholder]regex-placeholder">
+                        <div id="fv3-regex-warning" style="color: #e22828; font-size: 12px; display: none;"></div>
                     </dd>
                 </dl>
                 <blockquote class="inline_help">
@@ -123,6 +124,41 @@ Markdown="false"
                         <a href="https://regex101.com/">Site for testing your regex</a>.
                         <br>
                         When you edit the regex anything selected manually will be deselected.
+                    </p>
+                </blockquote>
+            </div>
+
+            <div class="basic" constraint="docker">
+                <dl>
+                    <dt data-i18n="regex-match">Match:</dt>
+                    <dd>
+                        <img class="img" style="visibility: hidden;">
+                        <select name="regex_match" onchange="updateRegex(this.form.regex)">
+                            <option value="name" data-i18n="regex-match-name" selected>Name</option>
+                            <option value="image" data-i18n="regex-match-image">Image</option>
+                            <option value="network" data-i18n="regex-match-network">Network</option>
+                            <option value="compose" data-i18n="regex-match-compose">Compose project</option>
+                        </select>
+                    </dd>
+                </dl>
+                <blockquote class="inline_help">
+                    <p data-i18n="[html]regex-match-tooltip">
+                        What the regex is tested against: the container's <b>Name</b>; the <b>Image</b> it was created from, with its tag (lscr.io/linuxserver/radarr:latest); each <b>Network</b> it is on, any one matching; or its Docker <b>Compose project</b>, which a container started outside Compose does not have.
+                    </p>
+                </blockquote>
+            </div>
+
+            <div class="basic">
+                <dl>
+                    <dt data-i18n="regex-ignore-case">Ignore case:</dt>
+                    <dd>
+                        <img class="img" style="visibility: hidden;">
+                        <input class="fv3-checkbox" name="regex_ignore_case" type="checkbox" onchange="updateRegex(this.form.regex)" />
+                    </dd>
+                </dl>
+                <blockquote class="inline_help">
+                    <p data-i18n="[html]regex-ignore-case-tooltip">
+                        Upper- and lower-case letters match each other: <b>plex</b> also matches Plex.
                     </p>
                 </blockquote>
             </div>

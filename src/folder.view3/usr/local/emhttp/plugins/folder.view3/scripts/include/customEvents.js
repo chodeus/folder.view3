@@ -210,6 +210,7 @@ window.fv3LoadToggleStyle = window.fv3LoadToggleStyle || (() => {
                 document.body.removeAttribute('data-fv3-preset');
             }
             if (typeof window.fv3ScheduleWidthFix === 'function') window.fv3ScheduleWidthFix();
+            if (typeof fv3ScheduleVmWidths === 'function') fv3ScheduleVmWidths();
         })
         .catch(() => {});
 });

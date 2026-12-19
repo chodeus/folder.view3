@@ -17,7 +17,7 @@ function layoutState(page) {
     const tall = (node) => { const r = document.createRange(); r.selectNodeContents(node); return Math.round(r.getBoundingClientRect().height); };
     const shown = (label, nameEl, icon, other, loose) => [
         !nameEl || !seen(nameEl) ? `${label}'s name cannot be seen` : tall(nameEl) > 1.5 * tall(other) ? `${label}'s name is ${tall(nameEl)} px tall, ${loose}'s ${tall(other)} px` : '',
-        !icon || !seen(icon) ? `${label}'s icon cannot be seen` : !icon.complete || !icon.naturalWidth ? `${label}'s icon did not load` : '',
+        !icon || !seen(icon) ? `${label}'s icon cannot be seen` : !icon.complete ? `${label}'s icon was still loading after a 10 s wait` : !icon.naturalWidth ? `${label}'s icon did not load` : '',
     ].filter(Boolean);
     // A folder by its name's text, even where that text cannot be seen
     const nameOf = (el) => el?.textContent.trim() || 'a folder';
@@ -52,4 +52,332 @@ function layoutState(page) {
     return { rules: Object.fromEntries(Object.entries(rules).map(([rule, problems]) => [rule, problems.join('; ')])) };
 }
 
-module.exports = { widths, layoutState };
+// The Docker rows' colours, '' when they hold: Unraid's stripes (a probe table beside the list) until the CSS Tool's two are set.
+// stripeVariable: Unraid's even-row stripe must read its variable (7.1+); 7.0 hardcodes it, so even rows keep Unraid's colour there
+function dockerRowColours(stripeVariable) {
+    const bg = (el) => getComputedStyle(el).backgroundColor;
+    const list = document.getElementById('docker_containers');
+    const probe = document.createElement('table');
+    probe.className = list.className;
+    probe.innerHTML = '<tbody><tr><td></td></tr><tr><td></td></tr></tbody>';
+    list.after(probe);
+    const unraid = [...probe.rows].map(bg);
+    probe.style.setProperty('--dynamix-tablesorter-tbody-row-alt-bg-color', 'rgb(4, 5, 6)');
+    const readsVariable = bg(probe.rows[1]) === 'rgb(4, 5, 6)';
+    probe.remove();
+    const wrong = (state, want) => [...document.querySelectorAll('#docker_list > tr')].map((row, i) => [row, i])
+        .filter(([row, i]) => row.getClientRects().length && bg(row) !== want[i % 2])
+        .map(([row, i]) => `${state}, row ${i + 1} is ${bg(row)}, not ${want[i % 2]}`);
+    const problems = wrong('with no CSS Tool colours', unraid);
+    if (stripeVariable && !readsVariable) problems.push("Unraid's even-row stripe no longer reads --dynamix-tablesorter-tbody-row-alt-bg-color, so the CSS Tool's even-row colour cannot reach the Docker rows");
+    const html = document.documentElement.style;
+    const names = ['--fv3-row-bg', '--fv3-row-alt-bg'];
+    const was = names.map((n) => html.getPropertyValue(n));
+    html.setProperty(names[0], 'rgb(1, 2, 3)');
+    html.setProperty(names[1], 'rgb(7, 8, 9)');
+    problems.push(...wrong("with the CSS Tool's row colours", ['rgb(1, 2, 3)', stripeVariable ? 'rgb(7, 8, 9)' : unraid[1]]));
+    names.forEach((n, i) => (was[i] ? html.setProperty(n, was[i]) : html.removeProperty(n)));
+    return problems.slice(0, 3).join('; ');
+}
+
+// Docker's header labels, and shown containers' values in the columns FV3 shares the window between (Network to Volume
+// Mappings), that run past their own column; '' when none does
+function columnOverruns() {
+    const rows = [...document.querySelectorAll('#docker_list > tr:not(.folder)')].filter((row) => row.getClientRects().length);
+    const cells = [...document.querySelectorAll('#docker_containers > thead > tr > th'), ...rows.flatMap((row) => [...row.cells].slice(2, 7))];
+    return cells.filter((cell) => cell.offsetWidth).map((cell) => {
+        const text = document.createRange();
+        text.selectNodeContents(cell);
+        return [cell.innerText.trim().replace(/\s+/g, ' '), text.getBoundingClientRect().right - cell.getBoundingClientRect().right];
+    }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
+}
+
+// A table's columns as drawn, each <th>'s width in px: Docker's unless another table is named
+function headerWidths(table = '#docker_containers') {
+    return [...document.querySelectorAll(`${table} > thead > tr > th`)].map((th) => Math.round(th.getBoundingClientRect().width));
+}
+
+// The VM list's Name column under Unraid's own styles, px (narrowest: at the table's width 0): FV3's widths off for one read, read as
+// one table, as Unraid reads it before "Listing height: fixed" splits off the header
+function unraidVmName(narrowest = false) {
+    const tbl = document.querySelector('#kvm_table');
+    const els = [tbl, ...tbl.querySelectorAll(':scope > thead > tr > th')];
+    const styles = els.map((el) => el.getAttribute('style'));
+    const parts = [tbl.tHead, ...tbl.tBodies];
+    const classes = parts.map((el) => el.className);
+    const unpinned = document.createElement('style');
+    // Unraid's fixed height pins each body cell at its last drawn width: read without those pins, as vm.js measures.
+    // !important: over Unraid's inline pins
+    if (tbl.tHead.classList.contains('fixed')) unpinned.textContent = '#kvm_table > tbody td, #kvm_table > tbody th { width: auto !important; }';
+    try {
+        document.head.appendChild(unpinned);
+        els.forEach((el) => ['width', 'box-sizing', 'table-layout', 'min-width'].forEach((p) => el.style.removeProperty(p)));
+        parts.forEach((el) => el.classList.remove('fixed'));
+        if (narrowest) tbl.style.setProperty('width', '0px', 'important');
+        return Math.round(els[1].getBoundingClientRect().width);
+    } finally {
+        unpinned.remove();
+        els.forEach((el, i) => (styles[i] === null ? el.removeAttribute('style') : el.setAttribute('style', styles[i])));
+        parts.forEach((el, i) => { el.className = classes[i]; });
+    }
+}
+
+// The VM list's name lines against their Name cells. runs: the names that wrap or run past their cell; spare: the least room after a
+// line, px, a VM's to its cell's content edge, a folder's to its chevron (null: none read)
+function vmNameLines(list) {
+    const out = { runs: [], spare: null };
+    const right = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; };
+    for (const row of document.querySelectorAll(`${list} > tr:not([child-id])`)) {
+        const td = row.querySelector(':scope > td.vm-name');
+        const outer = td && td.querySelector('.outer, .folder-outer');
+        if (!outer || !row.getClientRects().length) continue;
+        const cs = getComputedStyle(td);
+        const edge = td.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        const chevron = td.querySelector('.folder-dropdown');
+        const name = td.querySelector('.folder-appname, .inner > a');
+        if ((chevron ? chevron.getBoundingClientRect().right : right(outer)) > edge + 1 || (name && name.getClientRects().length > 1)) {
+            out.runs.push(name ? name.textContent.trim() : 'a row');
+            continue;
+        }
+        const room = chevron ? chevron.getBoundingClientRect().left - parseFloat(getComputedStyle(chevron.parentElement).columnGap || 0) : edge;
+        out.spare = Math.min(out.spare ?? Infinity, Math.round(room - right(outer)));
+    }
+    return out;
+}
+
+// The first shown row, a VM's open details too, whose cells sit more than 1 px off the headers they span, as a sentence; '' when every
+// row lines up
+function rowsOffHeaders([table, list]) {
+    const th = [...document.querySelectorAll(`${table} > thead > tr > th`)];
+    const box = th.map((x) => x.getBoundingClientRect());
+    // A list scrolling in its own box ("Listing height: fixed") ends its rows at its scrollbar, under a header that runs on over it
+    const body = document.querySelector(list);
+    const edge = getComputedStyle(body).overflowY === 'visible' ? Infinity : body.getBoundingClientRect().left + body.clientLeft + body.clientWidth;
+    for (const row of document.querySelectorAll(`${list} > tr`)) {
+        if (!row.getClientRects().length) continue;
+        const name = row.hasAttribute('child-id') ? `${row.id}'s details` : row.querySelector(':scope > td:first-child a')?.textContent.trim() || 'a row';
+        let col = 0;
+        for (const td of row.cells) {
+            const first = box[col], end = box[col + td.colSpan - 1], label = th[col]?.textContent.trim();
+            col += td.colSpan;
+            if (!end) return `${name}'s row has more cells than the ${th.length} headers`;
+            const cell = td.getBoundingClientRect();
+            const off = Math.max(Math.abs(cell.left - first.left), Math.abs(cell.right - Math.min(end.right, edge)));
+            if (off > 1) return `${name}'s ${label || `column ${col}`} cell sits ${Math.round(off)} px off its header`;
+        }
+    }
+    return '';
+}
+
+// How far a table runs past its box's inner width, in px (0 or less: it fits)
+function boxOverrun(table) {
+    const t = document.querySelector(table), box = t.parentElement, cs = getComputedStyle(box);
+    return Math.round(t.getBoundingClientRect().width - (box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+}
+
+// Shown CPU & Memory text, folders' and containers', that wraps or runs past its column; '' when each line fits in its cell
+function statsOverruns() {
+    const spans = [...document.querySelectorAll('#docker_list td.advanced > span[class^="cpu-"], #docker_list td.advanced > span[class^="mem-"]')]
+        .filter((span) => span.getClientRects().length);
+    if (!spans.length) return 'no CPU & Memory text is shown';
+    return spans.map((span) => {
+        const past = span.getBoundingClientRect().right - span.closest('td').getBoundingClientRect().right;
+        return span.getClientRects().length > 1 ? `"${span.textContent}" wraps` : past > 0.5 ? `"${span.textContent}" runs ${Math.round(past)} px past its column` : '';
+    }).filter(Boolean).join(', ');
+}
+
+// The VM list's stripes, '' when they hold: each shown row of the list, a VM's details aside, differs in colour from the one above
+// it; the gap under each VM's opened details shows their table's colour; and the details' rows keep the colour Unraid's styles give them
+function vmStripes() {
+    const bg = (el) => getComputedStyle(el).backgroundColor;
+    // What is drawn at an element: its own colour, else the nearest ancestor's
+    const drawn = (el) => { for (; el; el = el.parentElement) if (bg(el) !== 'rgba(0, 0, 0, 0)') return bg(el); return 'nothing'; };
+    const shown = (el) => el.getClientRects().length > 0;
+    const rows = [...document.querySelectorAll('#kvm_list > tr:not([child-id])')].filter(shown);
+    const problems = rows.slice(1).flatMap((row, i) => (bg(row) === bg(rows[i]) ? [`shown rows ${i + 1} and ${i + 2} of the list are both ${bg(row)}`] : []));
+    for (const row of [...document.querySelectorAll('#kvm_list > tr[child-id]')].filter(shown)) {
+        const gap = drawn(row.querySelector(':scope > td')), table = drawn(row.querySelector(':scope > td > table'));
+        if (gap !== table) problems.push(`the gap under ${row.id}'s details is ${gap}, not their table's ${table}`);
+    }
+    const details = [...document.querySelectorAll('#kvm_list tr[id^="name-"] table tr')].filter(shown);
+    if (!details.length) problems.push("no VM's details are open, so their rows were not checked");
+    for (const row of details) {
+        const own = bg(row);
+        const inline = [row.style.getPropertyValue('background-color'), row.style.getPropertyPriority('background-color')];
+        row.style.removeProperty('background-color');
+        const unraid = bg(row);
+        if (inline[0]) row.style.setProperty('background-color', ...inline);
+        if (own !== unraid) problems.push(`"${row.innerText.trim().replace(/\s+/g, ' ').slice(0, 40)}" in a VM's details is ${own}, not ${unraid} as Unraid's styles paint it`);
+    }
+    return problems.slice(0, 3).join('; ');
+}
+
+// The list's shown autostart switches, '' when they hold: each shown label beside its track and inside its cell. mixed: a mixed
+// folder's id, drawn in the style's own off track (a member's that is off) with the knob in the colour of its "Mix" label
+function switchLines([list, mixed]) {
+    const { seen, name } = window.fv3Test;
+    const box = (el) => el.getBoundingClientRect();
+    const problems = [];
+    for (const track of [...document.querySelectorAll(`${list} td > .switch-button-background`)].filter(seen)) {
+        const cell = track.parentElement, row = cell.closest('tr');
+        const who = row.classList.contains('folder') ? row.querySelector('.folder-appname')?.textContent.trim() : name(row.querySelector('td.ct-name span.outer, td.vm-name span.outer'));
+        const end = box(cell).right - parseFloat(getComputedStyle(cell).paddingRight);
+        for (const label of [...cell.querySelectorAll(':scope > .switch-button-label')].filter(seen)) {
+            const l = box(label), t = box(track), text = label.textContent.trim();
+            if (l.top >= t.bottom || l.bottom <= t.top) problems.push(`${who}'s "${text}" is below its switch`);
+            else if (l.right > end + 0.5) problems.push(`${who}'s "${text}" runs ${Math.round(l.right - end)} px past its cell`);
+        }
+    }
+    if (mixed) {
+        const cell = document.getElementById(`folder-${mixed}-auto`)?.closest('td.fv3-autostart-mixed');
+        const off = [...document.querySelectorAll(`${list} > tr:not(.folder) td > .switch-button-background:not(.checked)`)].find(seen);
+        const paint = (el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`;
+        if (!cell || !off) problems.push('no folder drawn mixed, or no member switch that is off, to compare its look with');
+        else {
+            const track = cell.querySelector(':scope > .switch-button-background'), knob = track.querySelector('.switch-button-button');
+            const accent = getComputedStyle(cell.querySelector('.fv3-autostart-mixed-label')).color;
+            if (paint(track) !== paint(off)) problems.push(`the mixed folder's track is ${paint(track)}, not the style's off track ${paint(off)}`);
+            if (getComputedStyle(knob).backgroundColor !== accent) problems.push(`the mixed folder's knob is ${getComputedStyle(knob).backgroundColor}, not its "Mix" label's ${accent}`);
+        }
+    }
+    return problems.slice(0, 3).join('; ');
+}
+
+// A container's hidden autostart label made longer than any shown, '' when Autostart measures as wide while it is hidden as once it
+// shows (a switch flipped later shows it, nothing measures again) and, shown, it ends in its cell beside its switch. The page is put back
+function hiddenLabelFits(name) {
+    const td = document.querySelector(`input.autostart[container="${name}"]`)?.closest('td');
+    const labels = td ? [...td.querySelectorAll(':scope > .switch-button-label')] : [];
+    const hidden = labels.find((l) => getComputedStyle(l).display === 'none');
+    if (!hidden) return `${name} has no hidden autostart label`;
+    const measure = () => { window.fv3ResetWidthSnapshots(); window.fv3InstallDockerTableWidthFix(); return document.querySelector('#docker_containers th.nine').style.width; };
+    const styles = labels.map((l) => l.getAttribute('style')), text = hidden.textContent;
+    hidden.textContent = 'AusgeschaltetAusgeschaltet';
+    try {
+        const before = measure();
+        labels.forEach((l) => l.style.setProperty('display', l === hidden ? 'inline-block' : 'none', 'important'));
+        const shown = measure();
+        const cell = td.getBoundingClientRect(), label = hidden.getBoundingClientRect();
+        const track = td.querySelector(':scope > .switch-button-background').getBoundingClientRect();
+        const end = cell.right - parseFloat(getComputedStyle(td).paddingRight);
+        if (label.top >= track.bottom) return `${name}'s long label, shown, drops below its switch in a ${shown} Autostart column`;
+        if (label.right > end + 0.5) return `${name}'s long label, shown, runs ${Math.round(label.right - end)} px past its cell in a ${shown} Autostart column`;
+        return before === shown ? '' : `${name}'s hidden label longer than any shown: Autostart measures ${before} while it is hidden, ${shown} once it shows`;
+    } finally {
+        hidden.textContent = text;
+        labels.forEach((l, i) => (styles[i] === null ? l.removeAttribute('style') : l.setAttribute('style', styles[i])));
+        measure();
+    }
+}
+
+// '' when hovering each Dashboard tile's name shows it whole: a tooltip is the title of the innermost titled element under the pointer.
+// Read over each name's first letter at the view's centre: 7.0/7.1's fixed sidebar covers a sideways-scrolled page's left edge
+function namesOnHover() {
+    const wrong = [];
+    const [x, y] = [window.scrollX, window.scrollY];
+    for (const [tile, text] of window.fv3Test.dashboardNames()) {
+        tile.scrollIntoView({ block: 'center', inline: 'center' });
+        const range = document.createRange();
+        range.setStart(text, text.nodeValue.search(/\S/));
+        range.setEnd(text, text.nodeValue.search(/\S/) + 1);
+        const first = range.getBoundingClientRect();
+        window.scrollBy(first.left + first.width / 2 - innerWidth / 2, first.top + first.height / 2 - innerHeight / 2);
+        const r = range.getBoundingClientRect();
+        const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        const shows = under?.closest('[title]')?.getAttribute('title') ?? '';
+        if (shows !== text.nodeValue.trim()) wrong.push(`${text.nodeValue.trim()} shows ${JSON.stringify(shows)} (under the pointer: ${under ? `${under.tagName.toLowerCase()}.${[...under.classList].join('.')}` : 'nothing'})`);
+    }
+    window.scrollTo(x, y);
+    return wrong.length ? `hovering a tile's name does not show it whole: ${wrong.join('; ')}` : '';
+}
+
+// Each Dashboard tile's name drawn as `long`: '' when each keeps to one line, its card's width and its own space, a cut one in an
+// ellipsis. A container's or VM's ends at its tile's edge or warning icon, both in sight, as is a folder's collapse button
+function namesFit(long) {
+    const box = (el) => el.getBoundingClientRect();
+    const tiles = window.fv3Test.dashboardNames();
+    const was = tiles.map(([, text]) => text.nodeValue);
+    const cards = [...new Set(tiles.map(([tile]) => tile.closest('tbody')))].map((card) => [card, box(card)]);
+    // Where the name ends: where its nearest ancestor that clips sideways ends, if that comes before its text does
+    const ending = (text) => {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const drawn = range.getBoundingClientRect();
+        let end = drawn.right, cutter = null;
+        for (let a = text.parentElement; a && a !== document.body; a = a.parentElement) {
+            if (/hidden|clip/.test(getComputedStyle(a).overflowX) && box(a).right < end) { end = box(a).right; cutter = a; }
+        }
+        const letter = document.createRange();
+        letter.setStart(text, 0);
+        letter.setEnd(text, 1);
+        return { drawn, end, cutter, cut: drawn.right > end + 1, wraps: drawn.height > letter.getBoundingClientRect().height * 1.5 };
+    };
+    // An ellipsis is drawn only by the box that cuts the text, and only for its own inline text
+    const ellipsis = (text, cutter) => {
+        for (let a = text.parentElement; a !== cutter; a = a.parentElement) if (getComputedStyle(a).display !== 'inline') return false;
+        return getComputedStyle(cutter).textOverflow === 'ellipsis';
+    };
+    // A container's or VM's name: ends at its tile's edge, or at its warning icons, which stay in the tile
+    const inTile = (tile, label, { end, cut }) => {
+        const inside = box(tile).right - parseFloat(getComputedStyle(tile).paddingRight) - parseFloat(getComputedStyle(tile).borderRightWidth);
+        const icons = [...tile.querySelectorAll(':scope > .inner i.fa-warning')];
+        const stop = icons.length ? Math.min(...icons.map((icon) => box(icon).left)) : inside;
+        const at = icons.length ? 'its warning icon' : "its tile's edge";
+        const problems = icons.filter((icon) => !window.fv3Test.seen(icon) || box(icon).right > inside + 1).map(() => `${label}'s warning icon is out of sight`);
+        if (end > stop + 1) problems.push(`${label} runs ${Math.round(end - stop)} px past ${at}`);
+        if (cut && end < stop - 1) problems.push(`${label} is cut ${Math.round(stop - end)} px before ${at}`);
+        return problems;
+    };
+    const named = (tile, text, label) => {
+        const card = cards.find(([c]) => c === tile.closest('tbody'))[1];
+        const name = ending(text);
+        const problems = tile.matches('.folder-docker, .folder-vm') ? [] : inTile(tile, label, name);
+        if (name.wraps) problems.push(`${label} wraps onto more than one line`);
+        if (name.cut && !ellipsis(text, name.cutter)) problems.push(`${label} is cut with no ellipsis`);
+        for (const toggle of tile.querySelectorAll(':scope > .fv3-collapse-toggle')) {
+            if (!window.fv3Test.seen(toggle) || box(toggle).right > card.right + 1) problems.push(`${label}'s collapse button is out of sight`);
+        }
+        if (name.end > card.right + 1) problems.push(`${label} runs ${Math.round(name.end - card.right)} px past its card`);
+        const t = box(tile);
+        const next = tiles.map(([o]) => box(o)).filter((o) => o.left > t.left + 1 && o.top < name.drawn.bottom && o.bottom > name.drawn.top).sort((a, b) => a.left - b.left)[0];
+        if (next && name.end > next.left + 1) problems.push(`${label} runs ${Math.round(name.end - next.left)} px over the next tile`);
+        return problems;
+    };
+    try {
+        tiles.forEach(([, text]) => { text.nodeValue = long; });
+        const problems = cards.filter(([card, before]) => box(card).width > before.width + 1)
+            .map(([card, before]) => `the ${card.id} card grows ${Math.round(box(card).width - before.width)} px wider`);
+        tiles.forEach(([tile, text], i) => problems.push(...named(tile, text, `${tile.matches('.folder-docker, .folder-vm') ? 'folder ' : ''}${was[i].trim()}`)));
+        return problems.join('; ');
+    } finally {
+        tiles.forEach(([, text], i) => { text.nodeValue = was[i]; });
+    }
+}
+
+// Each Dashboard tile's name drawn as `long` and FV3's inset outlines redrawn: '' when each open inset folder's outline ends at its tab
+async function insetOutlinesFit(long) {
+    const tiles = window.fv3Test.dashboardNames();
+    const was = tiles.map(([, text]) => text.nodeValue);
+    const redrawn = () => { fv3UpdateInsetBorders(); return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); };
+    const problems = [];
+    try {
+        tiles.forEach(([, text]) => { text.nodeValue = long; });
+        await redrawn();
+        for (const outer of document.querySelectorAll('.fv3-layout-inset .folder-showcase-outer[expanded="true"]')) {
+            const label = outer.querySelector('.fv3-folder-appname')?.getAttribute('title');
+            const d = outer.querySelector('.fv3-inset-lshape')?.getAttribute('d') || '';
+            // The outline's top edge: M <corner> 0 H <end - corner>, then its corner
+            const top = d.match(/^M ([\d.]+) 0 H ([\d.-]+)/);
+            if (!top) { problems.push(`folder ${label}'s inset outline has no top edge to read: "${d.slice(0, 40)}"`); continue; }
+            const end = Number(top[1]) + Number(top[2]);
+            const tab = outer.querySelector(':scope > span.outer').getBoundingClientRect().right - outer.getBoundingClientRect().left;
+            if (end > tab + 1) problems.push(`folder ${label}'s inset outline runs ${Math.round(end - tab)} px past its tab`);
+        }
+    } finally {
+        tiles.forEach(([, text], i) => { text.nodeValue = was[i]; });
+        await redrawn();
+    }
+    return problems.join('; ');
+}
+
+module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit };
