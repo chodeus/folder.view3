@@ -95,6 +95,11 @@ const dashboard = async ({ docker = true, vms = true, debug = false, failingDebu
         laidOut: (type) => p.$(`#${type}_view > tr.updated > td`).hasClass(`fv3-layout-${layout}`),
         hidden: (type) => p.$(`#${type}_view .folder-showcase-outer`).hasClass('fv3-hidden'),
         shownPanels: (type) => p.$(`#${type}_view .fv3-fullwidth-panel`).toArray().filter((el) => el.style.display !== 'none').length,
+        // What hovering each container's or VM's name in a tile shows: the title of the innermost element around it that has one
+        hover: (type) => p.$(`#${type}_view span.outer:not(.folder-docker):not(.folder-vm) > span.inner`).toArray()
+            .map((inner) => p.w.document.createTreeWalker(inner, p.w.NodeFilter.SHOW_TEXT).nextNode()?.parentElement.closest('[title]')?.getAttribute('title') ?? '').join(),
+        // How many name lines each container's or VM's tile in a tile has
+        lines: (type) => p.$(`#${type}_view span.outer:not(.folder-docker):not(.folder-vm) > span.inner`).toArray().map((inner) => inner.querySelectorAll('.fv3-name-line').length).join(),
         // The names shown in a tile's full-width panels
         inPanels: (type) => p.$(`#${type}_view .fv3-fullwidth-panel span.outer`).toArray().filter((el) => el.style.display !== 'none')
             .map((el) => p.$(el).find('span.inner').contents().first().text().trim()).join(),
@@ -119,6 +124,23 @@ const dashboard = async ({ docker = true, vms = true, debug = false, failingDebu
         check('both tiles, one reload: each tile has its folder with its member', t.docker() === 'apps:web' && t.vms() === 'lab:vm1', { docker: t.docker(), vms: t.vms() });
         check('both tiles, one reload: each tile\'s draw record counts its folder tile', t.log('docker') === 'drawn:1' && t.log('vm') === 'drawn:1', t.log());
         check('both tiles, one reload: no page errors or banners', t.p.errors.length === 0, t.p.errors);
+        check('both tiles, one reload: hovering the container\'s and the VM\'s name shows it whole', t.hover('docker') === 'web' && t.hover('vm') === 'vm1',
+            { docker: t.hover('docker'), vm: t.hover('vm') });
+    }
+    {
+        // Unraid's clock posts to the list's URL too (DashStats.page, ntp) and leaves the rows where they are
+        const t = await dashboard();
+        t.reload();
+        await t.land(0);
+        await t.answer('docker', 0, DOCKER_FOLDERS);
+        await t.answer('vm', 0, VM_FOLDERS);
+        t.p.realAjax({ url: DASH_LIST, type: 'POST', data: { ntp: 'ntp' }, success: () => {} });
+        await t.land(1);
+        await t.answer('docker', 1, DOCKER_FOLDERS);
+        await t.answer('vm', 1, VM_FOLDERS);
+        check('a list request that leaves the rows (Unraid\'s clock): each name keeps one line, and hovering it still shows it whole',
+            t.lines('docker') === '1' && t.lines('vm') === '1' && t.hover('docker') === 'web' && t.hover('vm') === 'vm1',
+            { lines: [t.lines('docker'), t.lines('vm')], hover: [t.hover('docker'), t.hover('vm')] });
     }
     for (const [vmFolder, vmWant] of [[{ regex: '^VM' }, 'lab:'], [{ regex: '^VM', regexIgnoreCase: true }, 'lab:vm1'], [{ regex: '^vm1$', regexMatch: 'network' }, 'lab:vm1']]) {
         // A Docker tile folder takes its container by its Compose project; a VM tile folder applies Ignore case and reads the name whatever its Match
@@ -193,6 +215,7 @@ const dashboard = async ({ docker = true, vms = true, debug = false, failingDebu
         check('the last Docker request fails: one banner, which names the folder data', t.banners().length === 1 && /Docker folder data/.test(t.banners()[0]), t.banners());
         check('the last Docker request fails: the Docker tile keeps Unraid\'s own list, the failure is logged, and the VM tile has its folder',
             t.docker() === '' && t.p.errors.some((e) => /Docker folder rendering failed/.test(e)) && t.vms() === 'lab:vm1', { docker: t.docker(), vms: t.vms(), errors: t.p.errors });
+        check('the last Docker request fails: hovering the name on Unraid\'s own Docker tile still shows it whole', t.hover('docker') === 'web', t.hover('docker'));
     }
     {
         // List 2 is drawn from list 1's data. List 2's VM data then arrives and its Docker data hangs: the list is loaded again
