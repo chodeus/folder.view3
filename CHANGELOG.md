@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.19.1 (beta)
 
 - Long names on the Dashboard end in "…" and show in full when you hover over them
 - Docker's columns no longer move when a folder opens or shuts, stats arrive or the list reloads

@@ -6,8 +6,8 @@
 <!ENTITY launch "Settings/FolderView3">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.17.2">
-<!ENTITY md5 "ce80dee662c731232a2002b35d6751ed">
+<!ENTITY version "2026.12.19.1">
+<!ENTITY md5 "ca146f56ce3ef8e62fcdecbd5e0a12f7">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
@@ -15,6 +15,15 @@
     <CHANGES>
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
+
+###2026.12.19.1
+- Long names on the Dashboard end in "…" and show in full when you hover over them
+- Docker's columns no longer move when a folder opens or shuts, stats arrive or the list reloads
+- The VMs page's columns no longer move when a folder or a VM's details open or shut
+- The VMs page's Name column fits the longest name, so a folder's arrow sits beside its names
+- With a fixed listing height, the VMs page's rows stay lined up under their headers
+- The Docker, VMs and Dashboard lists no longer flash without their folders when they reload
+- A container running an older image than its tag no longer shows as up to date
 
 ###2026.12.17.2
 - The Docker and VMs pages no longer jump when their list reloads
