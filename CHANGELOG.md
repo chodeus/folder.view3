@@ -2,6 +2,16 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Long names on the Dashboard end in "…" and show in full when you hover over them
+- Docker's columns no longer move when a folder opens or shuts, stats arrive or the list reloads
+- The VMs page's columns no longer move when a folder or a VM's details open or shut
+- The VMs page's Name column fits the longest name, so a folder's arrow sits beside its names
+- With a fixed listing height, the VMs page's rows stay lined up under their headers
+- The Docker, VMs and Dashboard lists no longer flash without their folders when they reload
+- A container running an older image than its tag no longer shows as up to date
+
 ## 2026.12.17.2 (beta)
 
 - The Docker and VMs pages no longer jump when their list reloads
