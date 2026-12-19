@@ -63,7 +63,7 @@ jobs:
         run: node .github/scripts/regex_held_test.js
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
@@ -72,6 +72,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           node folder_editor_dom_test.js
+          node folder_match_test.js
           node preview_pages_test.js
           node incognito_test.js
           node docker_new_folder_order_test.js
@@ -79,6 +80,10 @@ jobs:
           node docker_saved_places_test.js
           node docker_reset_order_test.js
           node autostart_save_test.js
+          node vm_folder_autostart_test.js
+          node vm_folder_end_line_test.js
+          node docker_row_colours_test.js
+          node autostart_mixed_test.js
           node empty_pages_test.js
           node folder_placement_test.js
           node list_reload_test.js
@@ -91,6 +96,8 @@ jobs:
           node name_order_test.js
           node action_refusal_test.js
           node rename_update_test.js
+          node list_scroll_test.js
+          node add_folder_button_test.js
 
       - name: Validate plugin manifest (XML)
         run: xmllint --noout folder.view3.plg
@@ -105,7 +112,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: chodeus/chodeus-ops
-          ref: 4d8f3ecd9b7803badffe354a689960c8866ce1fb # main
+          ref: 65484add1113c1bbc00827af7237ebe7a1837bbb # main, the commit release.yml runs
           path: .ops
           sparse-checkout: scripts
           persist-credentials: false
@@ -143,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Unraid ships 8.3 up to 7.2.7 and in 7.3.0, 8.4 from 7.2.8, 7.3.1 and 7.4; 8.5 is ahead of every release
+        # Unraid ships 8.3 up to 7.2.7, 8.4 from 7.2.8 and 7.3.0; 8.5 is ahead of every release
         php: ['8.3', '8.4', '8.5']
     steps:
       - name: Checkout
@@ -154,7 +161,8 @@ jobs:
       - name: PHP syntax check and PHP tests
         env:
           PHP_VERSION: ${{ matrix.php }}
-        run: docker run --rm -v "$PWD:/repo" -w /repo "php:${PHP_VERSION}-cli" bash .github/scripts/php_tests.sh
+        # Not Docker Hub: see .github/unraid-compat/Dockerfile
+        run: docker run --rm -v "$PWD:/repo" -w /repo "public.ecr.aws/docker/library/php:${PHP_VERSION}-cli" bash .github/scripts/php_tests.sh
 
   unraid:
     name: Unraid ${{ matrix.unraid }}${{ matrix.row && format(' ({0})', matrix.row) || '' }}
@@ -168,10 +176,10 @@ jobs:
           - {unraid: '7.0.1', php: '8.3'}
           - {unraid: '7.1.4', php: '8.3'}
           - {unraid: '7.2.9', php: '8.4'}
-          - {unraid: '7.3.5', php: '8.4'}
-          - {unraid: '7.4.0', php: '8.4'}
+          - {unraid: '7.3.6', php: '8.4'}
+          - {unraid: '7.4.1', php: '8.4'}
           # Runs only while it names a beta or release candidate; one on a newer PHP needs its php raised by hand
-          - {unraid: '7.4.0', php: '8.4', row: 'newest tag'}
+          - {unraid: '7.4.2-rc.0.6', php: '8.4', row: 'newest tag'}
     env:
       RUNS: ${{ !matrix.row || contains(matrix.unraid, '-') }}
     steps:

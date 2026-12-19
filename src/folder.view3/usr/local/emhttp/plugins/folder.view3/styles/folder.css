@@ -45,6 +45,11 @@
     min-width: 0;
 }
 
+/* The regex error on its own line, under the field */
+#fv3-regex-warning {
+    flex-basis: 100%;
+}
+
 /* Remove bullet points from constraint lists */
 .canvas form ul {
     list-style: none;

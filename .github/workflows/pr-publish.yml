@@ -5,26 +5,29 @@ name: PR publish
 
 on:
   workflow_run:
+    # needs the run-name pr-build.yml sets, on every branch pull requests target
     workflows: ["PR build"]
     types: [completed]
 
 permissions:
   contents: read
 
-concurrency:
-  group: pr-publish-${{ github.event.workflow_run.head_repository.owner.login }}-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: false
-
 jobs:
   publish:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
-    # The called workflow can use at most what this job grants: releases, the comment, the artifact.
+    # every finished build comes in so the Find step can note it, but another label's (skipped) and one not run yet
+    # (action_required); listed, not negated, so a new conclusion stays out until it is added here
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && contains(fromJSON('["success", "failure", "cancelled", "timed_out", "startup_failure", "stale", "neutral"]'),
+        github.event.workflow_run.conclusion)
+    # The called workflow can use at most what this job grants: releases, the comment, the artifact, the label presses.
     permissions:
       contents: write
       pull-requests: write
       actions: read
+      issues: read
     # Pin to a reviewed chodeus-ops commit.
-    uses: chodeus/chodeus-ops/.github/workflows/unraid-plugin-pr-publish.yml@65484add1113c1bbc00827af7237ebe7a1837bbb # main
+    uses: chodeus/chodeus-ops/.github/workflows/unraid-plugin-pr-publish.yml@e4835c3f4745517885687153b442fd2597d2ceec # main
     with:
       run_id: ${{ github.event.workflow_run.id }}
       head_owner: ${{ github.event.workflow_run.head_repository.owner.login }}

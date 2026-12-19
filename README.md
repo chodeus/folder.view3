@@ -119,7 +119,7 @@ After installation, an **Add Folder** button appears at the bottom of the Docker
 ### Assigning containers to folders
 
 1. **Manual selection** — pick containers when creating/editing a folder
-2. **Regex matching** — auto-assign containers whose names match a pattern (e.g. `^media-` or `arr$`). A container explicitly assigned to (or label-claimed by) any folder is never captured by another folder's regex — explicit membership always wins
+2. **Regex matching** — auto-assign containers whose names match a pattern (e.g. `^media-` or `arr$`). On a Docker folder, **Match** tests the pattern against the image instead (e.g. `linuxserver/radarr`), each network (`^proxynet$`) or the Compose project (`^immich$`); **Ignore case** matches letters in either case, on VM folders too. A container explicitly assigned to (or label-claimed by) any folder is never captured by another folder's regex — explicit membership always wins
 3. **Docker label** — add `folder.view3: "FolderName"` to any container:
    ```yaml
    services:
