@@ -4,19 +4,13 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: a web font that loads after the draw drops every view's widths, not only the one on screen
-- fix: two comments say what the width code does now
-- fix: the stats text's nowrap while measured names why it is !important
-- fix: a page scrollbar that comes with an opened folder sizes Docker's columns to the narrower list
-- fix: Docker's columns keep their widths when a folder opens and shuts, when stats arrive, and on a list reload
-- fix: the VM list's measure count counts only measures that finished
-- fix: the VM list's Name column fits its longest name, up to 300 px and Unraid's 25%, so a folder's chevron sits by its names
-- fix: under a fixed listing height the VM list's rows stay under their headers while its own scrollbar shows
-- fix: the VM list's columns hold when a folder or a VM's details open or shut, also under a fixed listing height
-- fix: Dashboard settings settle without a timer, and each flash-check reload is checked for its folders
-- fix: a reloaded list is drawn with its folders before the browser paints it
-- fix: the inset outline ends where a cut folder name ends; theme hooks stay on the name
-- fix: Dashboard names end in an ellipsis and show whole on hover, in every layout
+- Long names on the Dashboard end in "…" and show in full when you hover over them
+- Docker's columns no longer move when a folder opens or shuts, stats arrive or the list reloads
+- The VMs page's columns no longer move when a folder or a VM's details open or shut
+- The VMs page's Name column fits the longest name, so a folder's arrow sits beside its names
+- With a fixed listing height, the VMs page's rows stay lined up under their headers
+- The Docker, VMs and Dashboard lists no longer flash without their folders when they reload
+- A container running an older image than its tag no longer shows as up to date
 
 ## 2026.12.17.2 (beta)
 
