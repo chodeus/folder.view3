@@ -1041,7 +1041,7 @@ async function vmDetailStripes(tab, v) {
 }
 
 // Each toggle style saved, its folder opened: each shown autostart label beside its switch and in its cell, Docker's Media (mixed)
-// in the style's off track with an accent knob, app-b's hidden On in Autostart's width. The CSS tool's config is put back
+// in the style's off track with a knob in its On colour, app-b's hidden On in Autostart's width. The CSS tool's config is put back
 async function toggleStyles(tab, v) {
     const saved = await admin.get(`${base}/plugins/folder.view3/server/read_css_config.php`);
     const config = saved.ok() ? await saved.json() : null;

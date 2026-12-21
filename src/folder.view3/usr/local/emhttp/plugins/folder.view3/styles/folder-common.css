@@ -710,9 +710,9 @@ tr[data-fv3-preview-status="grayscale"] .folder-preview-wrapper > span[data-fv3-
 }
 
 /* Folder autostart switch, mixed: some members autostart and some do not (fv3MarkAutostartMixed in shared.js).
-   The left half in the accent colour over the theme's own off track */
+   The left half in Unraid's own On colour over the theme's own off track */
 td.fv3-autostart-mixed .switch-button-background {
-    background-image: linear-gradient(90deg, var(--fv3-accent-color, var(--color-orange, #f0a30a)) 50%, transparent 50%);
+    background-image: linear-gradient(90deg, #486dba 50%, transparent 50%);
 }
 /* !important: switchButton sets the knob's left inline */
 td.fv3-autostart-mixed .switch-button-button {
@@ -724,13 +724,20 @@ td.fv3-autostart-mixed .switch-button-label.off,
 td.fv3-autostart-mixed .switch-button-label.on {
     display: none !important;
 }
+/* Unraid's own On label colour */
 td.fv3-autostart-mixed .fv3-autostart-mixed-label {
-    color: var(--fv3-accent-color, var(--color-orange, #f0a30a));
+    color: #0088cc;
 }
-/* Under an FV3 toggle style: the style's own off track, the knob in the accent colour */
+/* Under an FV3 toggle style: the style's own off track, the knob in the style's On colour */
 body[data-fv3-toggle] td.fv3-autostart-mixed .switch-button-background {
     background-image: none;
 }
 body[data-fv3-toggle] td.fv3-autostart-mixed .switch-button-button {
-    background: var(--fv3-accent-color, var(--color-orange, #f0a30a));
+    background: #f0a30a;
+}
+body[data-fv3-toggle="flat"] td.fv3-autostart-mixed .switch-button-button {
+    background: #5cb85c;
+}
+body[data-fv3-preset][data-fv3-toggle] td.fv3-autostart-mixed .switch-button-button {
+    background: var(--fv3-accent-color, #f0a30a);
 }
