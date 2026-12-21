@@ -212,9 +212,8 @@ function vmStripes() {
     return problems.slice(0, 3).join('; ');
 }
 
-// The list's shown autostart switches, '' when they hold: each shown label beside its track and inside its cell. mixed: a mixed
-// folder's id, drawn in the style's own off track (a member's that is off), its knob in the colour of onPart (the part of a member's
-// switch that is on which carries the style's On colour) and its "Mix" label in the colour of that member's On label
+// The list's shown autostart switches, '' when they hold: each shown label beside its track and inside its cell. A folder drawn mixed
+// (its id) has a member's off track, its knob in the colour of a member's On knob or track (onPart), and "Mix" in the On label's colour
 function switchLines([list, mixed, onPart]) {
     const { seen, name } = window.fv3Test;
     const box = (el) => el.getBoundingClientRect();
