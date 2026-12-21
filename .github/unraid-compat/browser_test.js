@@ -234,8 +234,9 @@ const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.widt
 const vmHeaderView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[0][0];
 // The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
 const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width === SIZES[0][0];
-// FV3's own toggle styles, as the CSS tool saves them: Docker and VMs in one theme and width
-const TOGGLES = ['flat', 'rounded', 'material', 'pill'];
+// FV3's own toggle styles, and the part of each one's switch that carries its On colour
+const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track' };
+// As the CSS tool saves them: Docker and VMs in one theme and width
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
@@ -1049,7 +1050,7 @@ async function toggleStyles(tab, v) {
     const save = (wanted, what) => post(admin, '/plugins/folder.view3/server/update_css_config.php', { config: JSON.stringify(wanted), csrf_token: fakeToken }, what);
     const [folder, opened, open] = OPEN[v.page];
     try {
-        for (const toggle of TOGGLES) {
+        for (const [toggle, onPart] of Object.entries(TOGGLES)) {
             await save({ ...config, toggle_style: toggle }, `the ${toggle} toggle style`);
             await load(tab, v);
             await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
@@ -1057,7 +1058,7 @@ async function toggleStyles(tab, v) {
             await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
             const drawn = await settled(tab, () => document.body.getAttribute('data-fv3-toggle') || '');
             if (!check(drawn === toggle, `${v.where}: the ${toggle} toggle style is saved, but the page draws ${drawn || "Unraid's own"}`)) continue;
-            const wrong = await settled(tab, switchLines, [LIST[v.page], v.page === 'Docker' ? MEDIA : null]);
+            const wrong = await settled(tab, switchLines, [LIST[v.page], v.page === 'Docker' ? MEDIA : null, onPart]);
             check(!wrong, `${v.where}, the ${toggle} toggle style, ${folder} open: ${wrong}`);
             if (v.page !== 'Docker') continue;
             const unfit = await tab.evaluate(hiddenLabelFits, 'app-b');
