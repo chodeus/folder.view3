@@ -1471,10 +1471,12 @@ window.fv3ActionAnswer = (answer) => {
     return typeof reason === 'string' && reason ? { success: false, text: reason } : answer;
 };
 
+// A request that failed, in words. Status 200 is a page that is no answer (the login page): its status text is "OK"
+const fv3RequestFailure = (err) => (err && err.status !== 200 && (err.statusText || err.message)) || fv3I18nOr('request-failed', 'Request failed');
 // Settles every action, shows the reason of each one that was refused or failed, and reloads the list
 window.fv3FinishActions = async (promises) => {
     const settled = await Promise.allSettled(promises);
-    const results = settled.map(s => s.status === 'fulfilled' ? s.value : { success: false, text: (s.reason && (s.reason.statusText || s.reason.message)) || fv3I18nOr('request-failed', 'Request failed') });
+    const results = settled.map(s => s.status === 'fulfilled' ? s.value : { success: false, text: fv3RequestFailure(s.reason) });
     const errors = results.filter(e => e.success !== true).map(e => escapeHtml(e.text || JSON.stringify(e)));
     fv3Debug('fv3FinishActions', results.length, 'actions, errors:', errors);
     if (errors.length) {

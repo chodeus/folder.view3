@@ -1,7 +1,7 @@
 // node .github/scripts/action_refusal_test.js — a folder action reaches the API or Unraid's own handler, whichever does what Unraid's buttons do, and
 // a refusal shows its reason: the real page scripts, answered as Events.php ({success: true|reason}) and VMajax.php ({success: true}|{error: reason}) answer
 'use strict';
-const { makePage, drawDocker, drawVms, check, done, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
+const { makePage, drawDocker, drawVms, fakeXhr, check, done, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
 
 const folder = (name, containers = [], regex = '') => ({ name, containers, regex });
 // A VM folder as vm.json holds one
@@ -133,6 +133,17 @@ const act = async (p, call) => {
         check('a stop that outlives the request says it may still complete',
             finished && dialogs.length === 1 && dialogs[0].lines.length === 1 && /^Docker has not finished this action after 60 seconds, but it may still complete/.test(dialogs[0].lines[0]), { finished, dialogs });
     }
+    // An expired login answers with the login page, status 200 "OK": through jQuery's own ajax, which fails it as no JSON
+    for (const [label, call] of [['folder Stop', "actionFolder('f', 'stop')"], ['custom action Set: Stop', "folderCustomAction('f', 0)"]]) {
+        const page = await drawDocker({ folders: { f: folder('Apps', ['web']) }, containers: ['web'], prefs: ['folder-f', 'web'] });
+        await page.draw();
+        const { dialogs } = stub(page.p, () => null);
+        page.p.g(`globalFolders['f'].actions = [${JSON.stringify(custom(['web'], 1, 1))}]`);
+        fakeXhr(page.p.w, () => ({ status: 200, statusText: 'OK', type: 'text/html', body: '<!DOCTYPE html><title>Login</title>' }));
+        page.p.$.post = (url, data, success, dataType) => page.p.realAjax({ url, type: 'POST', data, success, dataType });
+        await act(page.p, call);
+        check(`${label}: the login page as an answer says the request failed, not "OK"`, same(dialogs.map((d) => d.lines), [['Request failed']]), { dialogs, errors: page.p.errors });
+    }
     {
         // With the Unraid API (7.2 and later) the action goes to GraphQL first; when that errors, the PHP endpoint's refusal is shown
         const page = await drawDocker({ folders: { f: folder('Apps', ['web']) }, containers: ['web'], prefs: ['folder-f', 'web'], api: true });
@@ -222,6 +233,10 @@ const act = async (p, call) => {
         const refused = stub(p, () => ({ error: 'Domain is locked' }));
         await act(p, `${customAction}('v', 0)`);
         check(`${name}: a custom action Unraid refuses shows Unraid's reason`, refused.dialogs.length === 1 && same(refused.dialogs[0].lines, ['Domain is locked']), { dialogs: refused.dialogs });
+        const failed = stub(p, () => new Error('Internal Server Error'));
+        stubApi(p, 'VM is locked by a backup');
+        await act(p, `${action}('v', 'domain-pause')`);
+        check(`${name}: an action that the API and Unraid's handler both fail shows the API's reason`, same(failed.dialogs.map((d) => d.lines), [['VM is locked by a backup']]), { dialogs: failed.dialogs });
     }
     // A user script's answer is a log page: started, it is no failure; a request that fails is one
     for (const [label, answer, want] of [['that starts shows no dialog', () => '<html>log</html>', []], ['whose request fails says so', () => new Error('error'), [['error']]]]) {

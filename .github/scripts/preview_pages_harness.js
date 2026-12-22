@@ -33,7 +33,7 @@ const fakeXhr = (w, route) => {
             w.setTimeout(() => {
                 // jQuery clears onload once it has aborted or timed the request out
                 if (!this.onload) return;
-                Object.assign(this, { status: this.answer.status, statusText: '', responseText: this.answer.body, readyState: 4 });
+                Object.assign(this, { status: this.answer.status, statusText: this.answer.statusText || '', responseText: this.answer.body, readyState: 4 });
                 this.onload();
             }, 0);
         }
