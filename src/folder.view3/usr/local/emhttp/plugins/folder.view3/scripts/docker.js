@@ -613,7 +613,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     fv3Debug('createFolder', id, 'Attached folderobserver to .folder-storage span.outer elements.');
     $(`tr.folder-id-${id} div.folder-preview > span`).wrap('<div class="folder-preview-wrapper"></div>');
     fv3Debug('createFolder', id, 'Wrapped preview spans with .folder-preview-wrapper.');
-    fv3SetupPreviewMode(folder, id, globalFolders);
+    fv3SetupPreviewMode(folder, id);
     if(folder.settings.preview_vertical_bars) {
         const barsColor = folder.settings.preview_vertical_bars_color || folder.settings.preview_border_color || '';
         let barStyle = '';

@@ -513,7 +513,7 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
 
     $(`tr.folder-id-${id} div.folder-preview > span`).wrap('<div class="folder-preview-wrapper"></div>');
 
-    fv3SetupPreviewMode(folder, id, globalFolders);
+    fv3SetupPreviewMode(folder, id);
     if(folder.settings.preview_vertical_bars) {
         const barsColor = folder.settings.preview_vertical_bars_color || folder.settings.preview_border_color || '';
         let barStyle = '';

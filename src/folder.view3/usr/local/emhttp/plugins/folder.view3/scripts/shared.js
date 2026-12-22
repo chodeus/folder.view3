@@ -1831,11 +1831,13 @@ fv3Cleanups.push(fv3DisconnectStats);
 fv3DetectApi();
 
 // Preview mode setup (overflow: expand / overflow: scroll)
-window.fv3SetupPreviewMode = (folder, id, globalFolders) => {
+window.fv3SetupPreviewMode = (folder, id) => {
     const $preview = $(`tr.folder-id-${id} div.folder-preview`);
     const el = $preview[0];
     if (!el) return;
     if (window.fv3RecordIconLoads) window.fv3RecordIconLoads(el);
+    // Fit in the observer itself, before the frame is painted: a requestAnimationFrame from here would show one frame unfitted
+    const fitOnResize = (fit) => fv3DrawObserver(new ResizeObserver(() => fit())).observe(el);
 
     if (folder.settings.preview_overflow === 1) {
         $preview.addClass('fv3-overflow-expand');
@@ -1862,7 +1864,8 @@ window.fv3SetupPreviewMode = (folder, id, globalFolders) => {
         };
         const onPreviewSettled = () => {
             checkExpand();
-            if (folder.settings.preview_row_separator) fv3UpdateRowSeparators(globalFolders, id);
+            // This draw's folder, not the page's folder map: that is replaced once the draw is done
+            if (folder.settings.preview_row_separator) fv3UpdateRowSeparators({ [id]: folder }, id);
         };
         el._fv3CheckExpand = onPreviewSettled;
         requestAnimationFrame(onPreviewSettled);
@@ -1872,22 +1875,15 @@ window.fv3SetupPreviewMode = (folder, id, globalFolders) => {
                 img.addEventListener('error', () => requestAnimationFrame(onPreviewSettled), { once: true });
             }
         });
-        fv3DrawObserver(new ResizeObserver(() => requestAnimationFrame(onPreviewSettled))).observe(el);
+        fitOnResize(onPreviewSettled);
     } else if (folder.settings.preview_overflow === 2) {
         $preview.addClass('fv3-overflow-scroll');
-        requestAnimationFrame(() => {
-            if (el.scrollWidth <= el.clientWidth) {
-                el.classList.remove('fv3-overflow-scroll');
-            }
-        });
-        fv3DrawObserver(new ResizeObserver(() => {
+        const fitScroll = () => {
             el.classList.add('fv3-overflow-scroll');
-            requestAnimationFrame(() => {
-                if (el.scrollWidth <= el.clientWidth) {
-                    el.classList.remove('fv3-overflow-scroll');
-                }
-            });
-        })).observe(el);
+            if (el.scrollWidth <= el.clientWidth) el.classList.remove('fv3-overflow-scroll');
+        };
+        requestAnimationFrame(fitScroll);
+        fitOnResize(fitScroll);
     } else {
         const clipPreview = () => {
             const children = el.children;
@@ -1924,7 +1920,7 @@ window.fv3SetupPreviewMode = (folder, id, globalFolders) => {
                 img.addEventListener('load', () => requestAnimationFrame(clipPreview), { once: true });
             }
         });
-        fv3DrawObserver(new ResizeObserver(() => requestAnimationFrame(clipPreview))).observe(el);
+        fitOnResize(clipPreview);
     }
 };
 

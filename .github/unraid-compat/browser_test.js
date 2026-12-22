@@ -238,6 +238,8 @@ const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width 
 const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track' };
 // As the CSS tool saves them: Docker and VMs in one theme and width
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
+// Docker's folder previews as a folder opens and shuts: the same theme and width
+const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
@@ -689,6 +691,7 @@ async function fv3Steps(tab, v) {
         }
     }
     if (toggleView(v)) await toggleStyles(tab, v);
+    if (previewView(v)) await previewsFitAtOnce(tab, v);
 }
 
 // Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column
@@ -728,7 +731,7 @@ async function allInFolder(tab, page, where) {
 const shownLoose = (list = '#docker_list') => [...document.querySelectorAll(`${list} > tr:not(.folder)`)].filter((row) => row.getClientRects().length).length;
 
 // Every list entry in a folder for one check: app-d saved into Media, or Home Assistant and Windows 11 into Lab. The folder and Unraid's
-// saved order put back after it
+// saved order put back after it. The check gets a function that saves other settings into that folder
 const FILL = {
     Docker: { type: 'docker', id: MEDIA, folder: 'Media', loose: ['app-d'], prefs: 'dynamix.docker.manager' },
     VMs: { type: 'vm', id: LAB, folder: 'Lab', loose: ['Home Assistant', 'Windows 11'], prefs: 'dynamix.vm.manager' },
@@ -744,8 +747,9 @@ async function everyEntryInAFolder(v, page, body) {
     if (!check(order.length, `${v.where}: no saved ${page} order to put back after the check: status ${ordered.status()}`)) return;
     const save = (content, what) => post(admin, '/plugins/folder.view3/server/update.php', { type, id, csrf_token: fakeToken, content: JSON.stringify(content) }, what);
     try {
-        await save({ ...kept, containers: [...kept.containers, ...loose] }, `${loose.join(' and ')} saved into ${folder}`);
-        await body();
+        const filled = { ...kept, containers: [...kept.containers, ...loose] };
+        await save(filled, `${loose.join(' and ')} saved into ${folder}`);
+        await body((settings, what) => save({ ...filled, settings: { ...filled.settings, ...settings } }, what));
     } finally {
         // Each put back on its own, a failure a failed check: the check's own error stays the one thrown
         const restores = [() => save(kept, `${folder} saved back`), () => post(admin, `/plugins/${prefs}/include/UserPrefs.php`,
@@ -904,6 +908,74 @@ async function widthsHold(tab, v) {
         await held('the window resized with Media open and Media shut');
         await reloadList(tab, 'Docker', 0);
         await held('a list reload');
+    });
+}
+
+// Each preview overflow mode's settings, and Media's preview when its three containers fit only the wider of its shut and open widths:
+// the containers on each line, the lines drawn between them, and whether it scrolls
+const PREVIEW_MODES = {
+    'cut to one line': { settings: {}, wide: '3 on a line, 0 separators', narrow: '2 on a line, 0 separators' },
+    'growing, with row separators': { settings: { preview_overflow: 1, preview_row_separator: true }, wide: '3 on a line, 0 separators', narrow: '2+1 on a line, 1 separators' },
+    scrolling: { settings: { preview_overflow: 2 }, wide: '3 on a line, 0 separators', narrow: '3 on a line, 0 separators, scrolls sideways' },
+};
+
+// The folder's chevron pressed, then each frame painted for 0.7 s, past FV3's own 50 and 300 ms timers: its row and preview as drawn
+function pressedFrames(id) {
+    const row = document.querySelector(`#docker_list > tr.folder-id-${id}`), preview = row.querySelector('.folder-preview');
+    const read = () => {
+        const top = row.getBoundingClientRect().top, lines = {};
+        for (const w of preview.querySelectorAll('.folder-preview-wrapper')) {
+            if (!w.getClientRects().length) continue;
+            const at = Math.round(w.getBoundingClientRect().top - top);
+            lines[at] = (lines[at] || 0) + 1;
+        }
+        return { holds: `${Object.values(lines).join('+')} on a line, ${preview.querySelectorAll('.fv3-row-separator').length} separators${getComputedStyle(preview).overflowX === 'auto' ? ', scrolls sideways' : ''}`,
+            place: `a ${Math.round(row.getBoundingClientRect().height)} px row, its lines ${Object.keys(lines).join(' and ')} px down` };
+    };
+    return new Promise((done) => {
+        const frames = [], from = performance.now();
+        // Pressed inside a frame and read in a task queued from it: that frame's layout, resize observers and paint come between
+        const frame = (press) => requestAnimationFrame(() => {
+            if (press) document.querySelector(`.dropDown-${id}`).click();
+            setTimeout(() => {
+                frames.push(read());
+                if (performance.now() - from < 700) frame(); else done(frames);
+            });
+        });
+        frame(true);
+    });
+}
+
+// With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does
+async function previewsFitAtOnce(tab, v) {
+    await everyEntryInAFolder(v, 'Docker', async (saveSettings) => {
+        await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
+        for (const [mode, { settings, ...want }] of Object.entries(PREVIEW_MODES)) {
+            const where = `${v.where}: Media's preview ${mode}`;
+            await saveSettings(settings, `Media's preview ${mode}`);
+            await load(tab, v);
+            await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+            if (!(await allInFolder(tab, 'Docker', v.where))) return;
+            const width = () => settled(tab, (id) => document.querySelector(`tr.folder-id-${id} .folder-preview`).clientWidth, MEDIA);
+            const shut = await width();
+            await tab.evaluate(pressedFrames, MEDIA);
+            const open = await width();
+            await tab.evaluate(pressedFrames, MEDIA);
+            if (!check(Math.abs(open - shut) > 60, `${where} is ${shut} px wide shut and ${open} px open: too close for a container to fit only one of them`)) return;
+            const [opened, closed] = open < shut ? [want.narrow, want.wide] : [want.wide, want.narrow];
+            // FV3's own spacing variable, set so the three containers take a width halfway between the two
+            await tab.evaluate(([id, total]) => {
+                const wrappers = [...document.querySelectorAll(`tr.folder-id-${id} .folder-preview-wrapper`)];
+                const bare = wrappers.reduce((sum, w) => sum + w.getBoundingClientRect().width, 0);
+                document.documentElement.style.setProperty('--fv3-folder-preview-wrapper-margin', `${(total - bare) / (2 * wrappers.length)}px`);
+            }, [MEDIA, (shut + open) / 2]);
+            for (const [state, holds] of [['open', opened], ['shut', closed], ['open', opened]]) {
+                const frames = await tab.evaluate(pressedFrames, MEDIA), last = frames.at(-1);
+                check(last.holds === holds, `${where}, Media ${state}, holds ${last.holds}, not ${holds}`);
+                const late = frames.filter((f) => !same(f, last));
+                check(!late.length, `${where}, Media ${state}: ${late.length} of ${frames.length} frames painted before it settled, the first with ${late[0]?.holds} in ${late[0]?.place}, not ${last.holds} in ${last.place}`);
+            }
+        }
     });
 }
 
