@@ -571,6 +571,7 @@
     "theme-disable-failed": "Nie można wyłączyć motywu: $1",
     "folder-render-failed": "FolderView3: nie udało się wyświetlić folderu \"$1\" — sprawdź jego regex i ustawienia (szczegóły w konsoli przeglądarki).",
     "request-failed": "Żądanie nie powiodło się",
+    "action-still-running": "Docker nie zakończył tej akcji po 60 sekundach, ale może ją jeszcze dokończyć. Odśwież stronę za minutę, aby sprawdzić.",
     "ok": "OK",
     "mem": "Pamięć",
     "cpu-mem": "CPU/Pamięć",

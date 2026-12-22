@@ -125,6 +125,15 @@ const act = async (p, call) => {
             finished && !page.p.errors.length && dialogs.length === 1 && JSON.stringify(dialogs[0].lines) === JSON.stringify(['Request failed']), { finished, dialogs, errors: page.p.errors });
     }
     {
+        // Events.php gives up after 60 s on a container with a longer stop timeout: Docker sent no status, so it answers null
+        const page = await drawDocker({ folders: { f: folder('Apps', ['web']) }, containers: ['web'], prefs: ['folder-f', 'web'] });
+        await page.draw();
+        const { dialogs } = stub(page.p, () => ({ success: null }));
+        const finished = await act(page.p, "actionFolder('f', 'stop')");
+        check('a stop that outlives the request says it may still complete',
+            finished && dialogs.length === 1 && dialogs[0].lines.length === 1 && /^Docker has not finished this action after 60 seconds, but it may still complete/.test(dialogs[0].lines[0]), { finished, dialogs });
+    }
+    {
         // With the Unraid API (7.2 and later) the action goes to GraphQL first; when that errors, the PHP endpoint's refusal is shown
         const page = await drawDocker({ folders: { f: folder('Apps', ['web']) }, containers: ['web'], prefs: ['folder-f', 'web'], api: true });
         await page.draw();
@@ -203,6 +212,13 @@ const act = async (p, call) => {
             const got = await run(`${customAction}('v', 0)`);
             check(`${name}, custom action ${label}`, same(got, want) && !dialogs.length, { got, want, dialogs, errors: p.errors });
         }
+        p.g(`${at}.containers['vm-b'].state = 'pmsuspended'`);
+        for (const [label, how, want] of [['Set: Resume', [1, 3], [['VMajax.php domain-pmwakeup u1'], []]], ['Cycle: Pause - Resume', [0, 1], [['VMajax.php domain-pmwakeup u1'], ['pause u0']]]]) {
+            p.g(`${at}.actions = [${JSON.stringify(custom(['vm-a', 'vm-b'], ...how))}]`);
+            const got = await run(`${customAction}('v', 0)`);
+            check(`${name}, custom action ${label} wakes a hibernated VM`, same(got, want) && !dialogs.length, { got, want, dialogs, errors: p.errors });
+        }
+        p.g(`${at}.actions = [${JSON.stringify(custom(['vm-a', 'vm-b'], 2, 0))}]`);
         const refused = stub(p, () => ({ error: 'Domain is locked' }));
         await act(p, `${customAction}('v', 0)`);
         check(`${name}: a custom action Unraid refuses shows Unraid's reason`, refused.dialogs.length === 1 && same(refused.dialogs[0].lines, ['Domain is locked']), { dialogs: refused.dialogs });

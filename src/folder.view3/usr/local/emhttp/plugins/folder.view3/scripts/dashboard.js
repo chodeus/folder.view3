@@ -1125,8 +1125,8 @@ const folderVMCustomAction = async (id, action) => {
                 ctAction = (e) => {
                     if(e.state === "running") {
                         prom.push(fv3VmAction('domain-pause', e.id));
-                    } else if(e.state === "paused" || e.state === "unknown") {
-                        prom.push(fv3VmAction('domain-resume', e.id));
+                    } else if(fv3VmResumeAction(e.state)) {
+                        prom.push(fv3VmAction(fv3VmResumeAction(e.state), e.id));
                     }
                 };
             }
@@ -1153,8 +1153,8 @@ const folderVMCustomAction = async (id, action) => {
                 };
             } else if(act.modes === 3) {
                 ctAction = (e) => {
-                    if(e.state === "paused" || e.state === "unknown") {
-                        prom.push(fv3VmAction('domain-resume', e.id));
+                    if(fv3VmResumeAction(e.state)) {
+                        prom.push(fv3VmAction(fv3VmResumeAction(e.state), e.id));
                     }
                 };
             }

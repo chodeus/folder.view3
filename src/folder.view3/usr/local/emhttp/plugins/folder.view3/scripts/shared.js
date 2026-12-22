@@ -1457,11 +1457,16 @@ window.fv3NoteUnraidActions = (containersInfo) => {
     fv3UnraidOnlyActions = Object.fromEntries(Object.values(containersInfo || {}).map(ct => [ct.Id, ct.info?.State?.UnraidActions || []]));
 };
 
+// The action that gets a paused or hibernated VM running again; none for any other state
+window.fv3VmResumeAction = (state) => ({ paused: 'domain-resume', unknown: 'domain-resume', pmsuspended: 'domain-pmwakeup' })[state];
+
 // Unraid's answer to a container or VM action in the shape the folder actions read: a refusal's reason is in `success` (Events.php)
 // or `error` (VMajax.php); an answer that is no object at all is a failure too
 window.fv3ActionAnswer = (answer) => {
     if (!answer || typeof answer !== 'object') return { success: false, text: answer ? String(answer) : fv3I18nOr('request-failed', 'Request failed') };
     if (answer.success === true) return answer;
+    // Events.php gives up on Docker after PHP's 60 s, while a longer stop or restart carries on
+    if (answer.success === null) return { success: false, text: fv3I18nOr('action-still-running', 'Docker has not finished this action after 60 seconds, but it may still complete. Refresh the page in a minute to see.') };
     var reason = typeof answer.success === 'string' && answer.success ? answer.success : answer.error;
     return typeof reason === 'string' && reason ? { success: false, text: reason } : answer;
 };

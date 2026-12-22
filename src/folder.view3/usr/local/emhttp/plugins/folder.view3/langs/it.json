@@ -571,6 +571,7 @@
     "theme-disable-failed": "Impossibile disattivare il tema: $1",
     "folder-render-failed": "FolderView3: impossibile visualizzare la cartella \"$1\" — controlla la regex e le impostazioni (i dettagli sono nella console del browser).",
     "request-failed": "Richiesta non riuscita",
+    "action-still-running": "Docker non ha completato l'azione dopo 60 secondi, ma potrebbe ancora terminarla. Aggiorna la pagina tra un minuto per verificare.",
     "ok": "OK",
     "mem": "Memoria",
     "cpu-mem": "CPU/Memoria",

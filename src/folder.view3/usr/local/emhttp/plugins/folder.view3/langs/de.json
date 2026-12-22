@@ -571,6 +571,7 @@
     "theme-disable-failed": "Das Design konnte nicht deaktiviert werden: $1",
     "folder-render-failed": "FolderView3: Ordner \"$1\" konnte nicht angezeigt werden — prüfe seinen Regex und seine Einstellungen (Details stehen in der Browser-Konsole).",
     "request-failed": "Anfrage fehlgeschlagen",
+    "action-still-running": "Docker hat diese Aktion nach 60 Sekunden noch nicht abgeschlossen, sie kann aber noch fertig werden. Lade die Seite in einer Minute neu, um nachzusehen.",
     "ok": "OK",
     "mem": "MEM",
     "cpu-mem": "CPU/MEM",
