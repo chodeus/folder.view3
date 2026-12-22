@@ -2,6 +2,12 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Docker folder previews no longer flash when a folder opens or closes
+- The lines between a preview's rows now show and go correctly when a folder opens or closes
+- With a CSS Tool preset, a folder's row no longer stays tall for a moment when its preview shrinks
+
 ## 2026.12.22.1 (beta)
 
 - Stopping a VM folder no longer cuts a VM's power when shutting down takes over 10 seconds
