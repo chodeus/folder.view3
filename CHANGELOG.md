@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.22.3 (beta)
 
 - Improved: The debug file now records the settings that change how your lists are drawn
 - Fixed: With a fixed listing height, Docker's rows and folder previews line up with their headers
