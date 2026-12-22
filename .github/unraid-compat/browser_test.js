@@ -243,7 +243,7 @@ const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // Docker's folder previews as a folder opens and shuts: the same theme and width
 const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
-// Folders dragged to other places: the same theme at its second width. The window is the first width's
+// Unraid's list request failing, and folders dragged to other places: the same theme at its second width. The window is the first width's
 const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[1][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
@@ -263,7 +263,7 @@ async function reloadList(tab, page, i) {
     const before = await tab.evaluate(count, DRAWN[page]);
     await tab.evaluate(() => window.loadlist());
     await tab.waitForFunction(([names, was]) => names.every((name, k) => window.fv3Test.events.filter((e) => e === name).length > was[k]), [DRAWN[page], before], { timeout: 20000 })
-        .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
+        .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1})`); });
 }
 
 // 3 list reloads, each held 50 ms in the task its rows land in, so a frame falls due before any timer FV3 could wait for: no frame
@@ -370,6 +370,50 @@ async function reloadsKeepNothing(tab, { where, page }) {
     if (page !== 'Docker' || !older(version, '7.2')) check(!kept, `${where}: ${kept} of the ${rows} rows of the list first drawn are still in memory after Unraid reloaded it 3 times: a reload must free the list it replaces`);
     const added = Object.entries(await listeners()).filter(([k, n]) => n > (had[k] || 0)).map(([k, n]) => `${k} ${had[k] || 0} -> ${n}`);
     check(!added.length, `${where}: Unraid's 3 list reloads added listeners to what a reload keeps: ${added.join(', ')}`);
+}
+
+// Unraid's list request cut off once, then twice in a row with the spinner on: FV3 sends it once more, the spinner ends either way, a banner
+// tells of the second failure alone, and the list on the page stays
+async function listRequestsFail(tab, v) {
+    const { where, page } = v, before = v.errors.length;
+    const spins = () => [...document.querySelectorAll('div.spinner.fixed')].some((el) => el.getClientRects().length > 0);
+    const banners = () => tab.evaluate(() => window.fv3Test.banners);
+    const was = await settled(tab, READ[page]);
+    const kept = async (what) => { const got = await settled(tab, READ[page]); check(same(got, was), `${where}: ${what}, the list is ${JSON.stringify(got)}, not ${JSON.stringify(was)}`); };
+    let asked = 0, cut = 1, after = 0;
+    await tab.route(LIST_URL[page], async (route) => {
+        if (asked++ >= cut) return route.continue();
+        await new Promise((r) => setTimeout(r, after));
+        return route.abort();
+    });
+    try {
+        await reloadList(tab, page, 0);
+        // Unraid's timer starts the spinner half a second after its request
+        await tab.waitForTimeout(600);
+        check(asked === 2, `${where}: a list request that failed once was sent ${asked} times, not 2`);
+        check(!await settled(tab, spins), `${where}: the spinner turns on after the list was loaded at the second try`);
+        check(!(await banners()).length, `${where}: a list loaded at the second try showed a banner: ${(await banners()).join(' | ')}`);
+        await kept('after a list request that failed once');
+        [asked, cut, after] = [0, 2, 700];
+        await tab.evaluate(() => window.loadlist());
+        await tab.waitForFunction(spins, null, { timeout: 5000 }).catch(() => { throw new Error("Unraid's spinner did not start within 5 s of a slow list request"); });
+        const told = await tab.waitForFunction(() => window.fv3Test.banners.length, null, { timeout: 10000 }).then(() => true, () => false);
+        const says = await banners();
+        check(told && says.length === 1 && says[0].startsWith('Could not load the list.'), `${where}: two failed list requests showed ${says.join(' | ') || 'no banner within 10 s'}`);
+        // It fades out, in 0.6 s
+        await tab.waitForTimeout(1500);
+        check(!await settled(tab, spins), `${where}: the spinner still turns after the list request failed twice`);
+        check(asked === 2, `${where}: a list request that failed twice was sent ${asked} times, not 2`);
+        await kept('after two failed list requests');
+        cut = 0;
+        await reloadList(tab, page, 1);
+        await kept('after the reload that followed two failed list requests');
+    } finally {
+        await tab.unroute(LIST_URL[page]);
+        // What the cut requests and their banner log is no fault of the page
+        const ours = /DockerContainers\.php|VMMachines\.php|Could not load the list/;
+        v.errors.push(...v.errors.splice(before).filter((e) => !ours.test(e)));
+    }
 }
 
 // Where what scrolls the list (fv3Test.scroller) stands, after it is taken to `top` when one is given ('end' for its end)
@@ -540,9 +584,8 @@ const VIEW_LIMIT = 90000;
 
 // One page in one browser, theme and width, through one pass's steps; false when it ended before the page drew
 async function view(browser, kind, theme, [width, height], page, steps) {
-    const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, kind, theme, width, page, drew: false };
-    const { where, file } = v;
-    const errors = [];
+    const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, kind, theme, width, page, drew: false, errors: [] };
+    const { where, file, errors } = v;
     let context, tab, timer;
     try {
         context = await browser.newContext({ viewport: { width, height } });
@@ -693,6 +736,7 @@ async function fv3Steps(tab, v) {
     if (vmFixedView(v)) await underFixedHeight(v, (fixed) => vmWidthsHold(tab, fixed));
     if (toggleView(v)) await toggleStyles(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
+    if (dragView(v)) await listRequestsFail(tab, v);
     if (dragView(v)) await foldersDrag(tab, v);
 }
 

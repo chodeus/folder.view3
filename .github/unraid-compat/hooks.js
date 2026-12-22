@@ -42,7 +42,7 @@ const HOOKS = [
     { page: ALL, css: 'green-text', file: 'scripts/docker.js', loses: 'a started folder loses its green state' },
     { page: ALL, css: 'red-text', file: 'scripts/docker.js', loses: 'a stopped folder loses its red state' },
     { page: ALL, css: 'orange-text', file: 'scripts/docker.js', loses: "a folder's drag handle and update mark lose their colour" },
-    // Unraid's functions and jQuery plugins, each callable, and its CSRF token, a non-empty string
+    // Unraid's functions and jQuery plugins, each callable, its spinner timers and its CSRF token, a non-empty string
     { page: D, js: 'loadlist', file: 'scripts/docker.js', loses: 'folders never draw' },
     { page: D, js: 'listview', file: 'scripts/docker.js', loses: 'folders are not redrawn after a view toggle' },
     { page: D, js: 'openDocker', file: 'scripts/docker.js', loses: "a folder's Update does nothing" },
@@ -50,6 +50,7 @@ const HOOKS = [
     { page: D, js: 'dockerload.addEventListener', file: 'scripts/docker.js', loses: 'no CPU and memory stats without the Unraid API' },
     { page: V, js: 'loadlist', file: 'scripts/vm.js', loses: 'folders never draw' },
     { page: V, js: 'sortableHelper', file: 'scripts/vm.js', loses: 'dragging a VM folder hides the VM or folder after it, and it skips a place' },
+    { page: ALL, js: 'timers', type: 'object', file: 'scripts/shared.js', loses: 'the page spins for good when a list fails to load' },
     { page: ALL, js: 'context.attach', file: 'scripts/docker.js', loses: 'folders have no menus' },
     { page: ALL, js: 'swal', file: 'scripts/shared.js', loses: 'no confirm or error dialogs' },
     { page: ALL, js: 'csrf_token', type: 'string', file: 'scripts/include/customEvents.js', loses: "every FV3 save is refused" },
@@ -62,6 +63,7 @@ const HOOKS = [
     // Unraid's endpoints FV3 calls, as files in the webGUI; one it intercepts must also still be called from Unraid's pages
     { url: '/plugins/dynamix.docker.manager/include/UserPrefs.php', intercepts: true, file: 'scripts/docker.js', loses: "Unraid saves an order without FV3's folders" },
     { url: '/plugins/dynamix.vm.manager/include/UserPrefs.php', intercepts: true, file: 'scripts/vm.js', loses: "Unraid saves an order without FV3's folders" },
+    { url: '/plugins/dynamix.docker.manager/include/DockerContainers.php', intercepts: true, file: 'scripts/docker.js', loses: 'the page spins for good when the Docker list fails to load' },
     { url: '/plugins/dynamix.vm.manager/include/VMMachines.php', intercepts: true, file: 'scripts/vm.js', loses: 'folders are not redrawn when the VM list reloads' },
     { url: '/webGui/include/DashboardApps.php', intercepts: true, file: 'scripts/dashboard.js', loses: 'Dashboard folders are not redrawn when the tiles reload' },
     { url: '/plugins/dynamix.docker.manager/include/UpdateConfig.php', intercepts: true, file: 'scripts/docker.js', loses: 'folder autostart falls out of step' },
@@ -79,7 +81,7 @@ const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const mentions = (text, t) => new RegExp(`${/^[#.]/.test(t) ? '' : '(?<![\\w-])'}${esc(t)}(?![\\w-])`).test(text)
     || (t[0] === '.' && new RegExp(`class=["'][^"']*(?<![\\w-])${esc(t.slice(1))}(?![\\w-])|['"]${esc(t.slice(1))}['"]`).test(text));
 const describe = (h) => h.dom || (h.any && `any of ${h.any.join(', ')}`) || (h.css && `a stylesheet rule for .${h.css}`) || h.url
-    || (h.type === 'string' ? `${h.js} as a non-empty string` : `the function ${h.js}`);
+    || (h.type === 'string' ? `${h.js} as a non-empty string` : `the ${h.type || 'function'} ${h.js}`);
 const older = (a, b) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)); const i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] < y[i]; };
 const applies = (h, version) => !h.since || !older(version, h.since);
 // The hooks one view checks: its page's and every page's that apply to this version (endpoints are checked as files)

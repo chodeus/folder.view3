@@ -850,6 +850,7 @@ const createFolderBtn = () => fv3CreateFolderBtn('vm', '/VMs/Folder');
 // Intercept Unraid's UserPrefs request to rewrite folder/order numbers — required for autostart and draw order.
 let fv3OrderSnapshotChain = Promise.resolve();
 let fv3OrderSnapshotGen = 0;
+const fv3WatchVmList = fv3WatchListRequests('vm');
 $.ajaxPrefilter((options, originalOptions, jqXHR) => {
     if (options.url === "/plugins/dynamix.vm.manager/include/UserPrefs.php") {
         const data = new URLSearchParams(options.data);
@@ -885,5 +886,6 @@ $.ajaxPrefilter((options, originalOptions, jqXHR) => {
         });
     } else if (options.url === "/plugins/dynamix.vm.manager/include/VMMachines.php") {
         fv3OnListLanded(jqXHR, fv3DrawList);
+        fv3WatchVmList(originalOptions, jqXHR);
     }
 });

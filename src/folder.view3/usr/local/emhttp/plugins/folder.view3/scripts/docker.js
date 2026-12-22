@@ -1226,6 +1226,7 @@ const createFolderBtn = () => fv3CreateFolderBtn('docker', '/Docker/Folder');
 // Intercept Unraid's UserPrefs request to rewrite folder/order numbers — required for autostart and draw order.
 let fv3OrderSnapshotChain = Promise.resolve();
 let fv3OrderSnapshotGen = 0;
+const fv3WatchDockerList = fv3WatchListRequests('docker');
 $.ajaxPrefilter((options, originalOptions, jqXHR) => {
     if (options.url === "/plugins/dynamix.docker.manager/include/UserPrefs.php") {
         fv3Debug('ajaxPrefilter', 'UserPrefs intercepted', {...options});
@@ -1259,6 +1260,8 @@ $.ajaxPrefilter((options, originalOptions, jqXHR) => {
             // Reorder itself already saved via stock UserPrefs — only the durability copy failed
             console.warn('[FV3] Docker order snapshot save failed; layout restore after a reinstall may use an older order.');
         });
+    } else if (options.url === "/plugins/dynamix.docker.manager/include/DockerContainers.php") {
+        fv3WatchDockerList(originalOptions, jqXHR);
     }
 });
 

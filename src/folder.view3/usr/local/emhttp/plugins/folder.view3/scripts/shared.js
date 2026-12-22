@@ -217,6 +217,29 @@ window.fv3ListDrawer = (rows, draw, onFail, data) => {
 // jQuery's then would wait for a timer, and the bare list could paint in between
 window.fv3OnListLanded = (jqXHR, draw) => jqXHR.done(() => queueMicrotask(draw));
 
+// Unraid starts its spinner by a timer (timers[name]) with each list request, and stops it only when the list lands. The function this
+// returns takes each such request: one that fails is sent once more, and if that fails too the spinner stops and a banner says so
+window.fv3WatchListRequests = (name) => {
+    let newest = null;
+    let spin = 0;
+    let retried = false;
+    return (request, jqXHR) => {
+        const timer = typeof timers === 'undefined' ? 0 : timers[name];
+        // Unraid forgets the timer of a request still out when the next one starts: left running, it could start the spinner after both lists landed
+        if (timer !== spin) clearTimeout(spin);
+        spin = timer;
+        newest = jqXHR;
+        jqXHR.done(() => { retried = false; }).fail(() => {
+            if (newest !== jqXHR) return;
+            retried = !retried;
+            if (retried) { $.ajax(request); return; }
+            clearTimeout(spin);
+            $('div.spinner.fixed').hide('slow');
+            fv3ShowBanner(fv3I18nOr('list-load-failed', 'Could not load the list. Try refreshing the page.'), 'error');
+        });
+    };
+};
+
 // A jQuery request as a native promise, settled from done/fail: jQuery's then waits for a timer, and the browser can paint in between
 window.fv3Native = (jq) => new Promise((resolve, reject) => { jq.done(resolve).fail(reject); });
 
