@@ -2011,8 +2011,8 @@ window.fv3AsOneTable = (tbl, measure) => {
     }
 };
 
-// A fixed-height list's rows are a table of their own: each cell gets its headers' widths. Unpinned: cells across columns outside a
-// folder's row, and a VM's details. ownCells, over the rules before them: [selector, first column, last column]
+// A fixed-height list's rows are a table of their own: each cell gets its headers' widths. Unpinned: an orphan image's middle cell, and
+// the cells inside a VM's details. ownCells, over the rules before them: [selector, first column, last column]
 window.fv3PinRows = (tbl, widths, ownCells) => {
     let sheet = document.getElementById('fv3-row-widths');
     if (!sheet) {
@@ -2035,7 +2035,7 @@ window.fv3PinRows = (tbl, widths, ownCells) => {
         rule([' > td:last-child:not([colspan])', last, last]),
         // !important: Unraid's inline pins, and the rules above
         `${row}:not(.folder) > td[colspan], ${row} td td, ${row} td th { width: auto !important; max-width: none !important; }`,
-        // The empty list's line has no other row to widen it. !important: the rule above
+        // A cell across the whole row: the empty list's line has no other row to widen it. !important: the rule above
         `${row}:not(.folder) > td[colspan]:only-child { width: ${widths.reduce((a, b) => a + b, 0)}px !important; box-sizing: border-box; }`,
         ...ownCells.map(rule),
         // The stand-in draws the cells its view hides too, a column more than the other rows
