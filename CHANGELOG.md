@@ -4,14 +4,15 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: the failed-list banner goes once a list loads, and each list request gets its own second try
-- fix: a list request that fails no longer leaves the page spinning
-- fix: a dragged folder lands where it is dropped, first and last place included
-- fix: keep every row under its header when a row is dragged, an orphan image is listed or the list is empty
-- fix: check the list's box right after its columns are fitted, and fit them again if it changed
-- fix: fit Docker's columns again when the page's scrollbar or a value changes them
-- fix: line the Docker list up with its headers under Listing height: Fixed
-- fix: the debug file tells the settings that change the lists, and saves on Unraid 7.0 and 7.1, as do folder exports
+- Improved: The debug file now records the settings that change how your lists are drawn
+- Fixed: With a fixed listing height, Docker's rows and folder previews line up with their headers
+- Fixed: With a fixed listing height, a long VM list lines up with its headers and keeps its scroll position
+- Fixed: Docker's columns fit again when the page's scrollbar shows or a started container needs more room
+- Fixed: On Unraid 7.0 and 7.1, a fixed-height Docker list follows the window's height
+- Fixed: A dragged folder lands where it is dropped, first and last place included
+- Fixed: Dragging a folder on the VMs page no longer hides the VM or folder after it
+- Fixed: The page no longer loads forever when Unraid's Docker or VM list request fails
+- Fixed: On Unraid 7.0 and 7.1, the debug file and the settings page's folder exports now save
 
 ## 2026.12.22.2 (beta)
 
