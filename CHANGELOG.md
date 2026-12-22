@@ -2,6 +2,17 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: the failed-list banner goes once a list loads, and each list request gets its own second try
+- fix: a list request that fails no longer leaves the page spinning
+- fix: a dragged folder lands where it is dropped, first and last place included
+- fix: keep every row under its header when a row is dragged, an orphan image is listed or the list is empty
+- fix: check the list's box right after its columns are fitted, and fit them again if it changed
+- fix: fit Docker's columns again when the page's scrollbar or a value changes them
+- fix: line the Docker list up with its headers under Listing height: Fixed
+- fix: the debug file tells the settings that change the lists, and saves on Unraid 7.0 and 7.1, as do folder exports
+
 ## 2026.12.22.2 (beta)
 
 - Docker folder previews no longer flash when a folder opens or closes
