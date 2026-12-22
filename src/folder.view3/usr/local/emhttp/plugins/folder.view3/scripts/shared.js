@@ -1974,11 +1974,13 @@ window.fv3ListGutter = (tbl) => {
     return body.offsetWidth - body.clientWidth - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.borderRightWidth) || 0);
 };
 
-// measure(gutter) run with a fixed-height list (fv3ListGutter) drawn as one table: fixed, its header is laid out apart from the rows.
+// The width of the list's box that its columns were last fitted to
+let _fv3FittedWidth = 0;
+
+// measure(gutter) run with the list drawn as one table: at a fixed height (fv3ListGutter) its header is laid out apart from the rows.
 // fv3WithMembersIn goes inside it: rows added while the list still scrolls on its own move the reader. Returns what measure() returns
 window.fv3AsOneTable = (tbl, measure) => {
     const gutter = fv3ListGutter(tbl);
-    if (gutter === null) return measure(null);
     const parts = [tbl.tHead, ...tbl.tBodies].filter(el => el && el.classList.contains('fixed'));
     const box = tbl.parentElement;
     const boxStyle = box.getAttribute('style');
@@ -1986,9 +1988,10 @@ window.fv3AsOneTable = (tbl, measure) => {
     // !important: Unraid pins each cell inline at its last drawn width, a VM's details' too
     unpinned.textContent = `#${tbl.id} > tbody td, #${tbl.id} > tbody th { width: auto !important; }`;
     try {
-        document.head.appendChild(unpinned);
-        // A long list drawn as one table brings up the page's scrollbar, which would narrow the box
+        // The list drawn for measuring is taller or shorter: the page's scrollbar that shows or goes with it must not change the box
         box.style.width = getComputedStyle(box).width;
+        _fv3FittedWidth = box.clientWidth;
+        if (gutter !== null) document.head.appendChild(unpinned);
         parts.forEach(el => el.classList.remove('fixed'));
         return measure(gutter);
     } finally {
@@ -2025,15 +2028,27 @@ window.fv3PinRows = (tbl, widths, folderCells) => {
     ].join('\n');
 };
 
-// lock() run when the list's box changes width from the one last measured: the page's scrollbar showing, or a window resize. A box
+// lock() run when the list's box is not as wide as its columns were fitted to: the page's scrollbar showing, or a window resize. A box
 // hidden in a tab has no width. In the callback, before the frame paints: a timer would draw the list past its narrower box first
 let _fv3ListBox = null;
-let _fv3ListBoxWidth = 0;
 window.fv3WatchListBox = (box, lock) => {
-    _fv3ListBoxWidth = box.clientWidth;
     if (_fv3ListBox === box) return;
     _fv3ListBox = box;
-    const observer = new ResizeObserver(() => { if (box.clientWidth && box.clientWidth !== _fv3ListBoxWidth) lock(); });
+    let left = 0;
+    let turns = 0;
+    let at = 0;
+    const observer = new ResizeObserver(() => {
+        const width = box.clientWidth;
+        if (!width || width === _fv3FittedWidth) return;
+        // Fitted to the narrower box the list can be shorter, and the scrollbar goes, then comes back with the wider box's columns:
+        // back at the width it left, again within 1 s, the narrower fit is kept
+        const turn = width === left && performance.now() - at < 1000 ? turns + 1 : 0;
+        if (turn > 1 && width > _fv3FittedWidth) return;
+        turns = turn;
+        left = _fv3FittedWidth;
+        at = performance.now();
+        lock();
+    });
     observer.observe(box);
     fv3Cleanups.push(() => observer.disconnect());
 };
@@ -2075,6 +2090,18 @@ const fv3TryWidths = (run) => {
     try { run(); } catch (e) { fv3DebugWarn('WidthFix', e.message); }
 };
 
+// The narrowest column that holds a cell's text, border-box as fv3ApplyCachedWidths sets it: the text may take its own
+// right padding and still end inside its column, but a narrower column runs it into the next one
+const fv3FitWidth = (cell) => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    const cs = getComputedStyle(cell);
+    return Math.ceil(text.getBoundingClientRect().width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0));
+};
+
+// A container's middle cells that stay on one line: Unraid's nowrap ones (Volume Mappings wraps)
+const fv3OneLineCells = (row) => Array.from(row.cells).slice(2, 7).filter(td => getComputedStyle(td).whiteSpace === 'nowrap');
+
 // gutter: fv3AsOneTable's
 const fv3MeasureDockerWidths = (tbl, gutter) => {
     _fv3WidthFixRuns++;
@@ -2099,24 +2126,13 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
 
     const targetW = fv3DockerListWidth(tbl, gutter);
 
-    // The narrowest column that holds a cell's text, border-box as fv3ApplyCachedWidths sets it: the text may take its own
-    // right padding and still end inside its column, but a narrower column runs it into the next one
-    const fitW = (cell) => {
-        const text = document.createRange();
-        text.selectNodeContents(cell);
-        const cs = getComputedStyle(cell);
-        return Math.ceil(text.getBoundingClientRect().width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0));
-    };
-    const labelW = headers.map(fitW);
+    const labelW = headers.map(fv3FitWidth);
     // Middle columns' widest one-line value (Unraid's nowrap cells; Volume Mappings wraps), for when containers show
     const valueW = headers.map(() => 0);
     // The widest switch line, a folder's or a container's (fv3WidestSwitchLine)
     let autostartW = 0;
     const measureValues = (rows) => rows.forEach(row => {
-        for (let i = 2; i <= 6; i++) {
-            const td = row.cells[i];
-            if (td && getComputedStyle(td).whiteSpace === 'nowrap') valueW[i] = Math.max(valueW[i], fitW(td));
-        }
+        fv3OneLineCells(row).forEach(td => { valueW[td.cellIndex] = Math.max(valueW[td.cellIndex], fv3FitWidth(td)); });
     });
     // CPU & Memory holds its widest text while measured (advanced-preview.js fv3CpuText, fv3MemText): stats arriving later fit,
     // unless a tight window narrows it (distributeSlack, fv3RefitStatsWidths)
@@ -2361,8 +2377,17 @@ window.fv3HasWidthSnapshot = () => {
     return tbl.querySelectorAll('thead > tr > th').length === snap.headerCount && snap.targetW === fv3DockerListWidth(tbl);
 };
 
-// The view's cached snapshot replayed, else the table measured
-window.fv3ReplayOrMeasureWidths = () => (fv3HasWidthSnapshot() ? fv3ApplyCachedWidths() : fv3InstallDockerTableWidthFix());
+// The view's cached snapshot replayed; the table measured without one, or when a container on screen has a value too long for its column
+// (started since, it has a network, an address and ports)
+window.fv3ReplayOrMeasureWidths = () => {
+    if (!fv3HasWidthSnapshot()) return fv3InstallDockerTableWidthFix();
+    const tbl = document.querySelector('#docker_containers');
+    _fv3FittedWidth = tbl.parentElement.clientWidth;
+    fv3ApplyCachedWidths();
+    const outgrown = Array.from(tbl.querySelectorAll(':scope > tbody > tr:not(.folder)')).filter(row => row.getClientRects().length)
+        .some(row => fv3OneLineCells(row).some(td => td.getClientRects().length && fv3FitWidth(td) > Math.ceil(td.getBoundingClientRect().width)));
+    if (outgrown) fv3InstallDockerTableWidthFix();
+};
 
 // Stats that outgrow a CPU & Memory column narrowed for a tight window measure the table again
 window.fv3RefitStatsWidths = () => {

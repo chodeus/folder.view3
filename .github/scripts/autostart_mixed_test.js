@@ -329,6 +329,16 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         const fresh = table();
         check('docker widths: a view switched to after the window narrowed fills the narrower window, as a fresh measurement does',
             wide === '2398px' && switched === '1198px' && fresh === '1198px', { wide, switched, fresh });
+        // The page's scrollbar (17 px) shows in advanced view only, so basic view's own columns come back. Then it shows in basic view too
+        await toggle('basic');
+        win.W = 1183;
+        await toggle('advanced');
+        win.W = 1200;
+        await toggle('basic');
+        const back = table();
+        win.W = 1183;
+        t.p.resized(t.p.$('#docker_containers')[0].parentElement);
+        check('docker widths: a view switched back to fits its list again once the page\'s scrollbar shows', back === '1198px' && table() === '1181px', { back, now: table() });
         check('docker widths: no page errors while the window narrows and the view switches', t.p.errors.length === 0, t.p.errors);
     }
     {
@@ -511,6 +521,11 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         await step(1290);
         check('docker widths: a list box narrowed by the page\'s scrollbar is measured at once, by a window resize once after it, hidden or shown again never',
             same(counts, [[1, 1], [0, 1], [1, 1], [0, 0], [0, 0]]) && same(rows().wrong, []), { counts, ...rows() });
+        // Fitted to the narrower box the list is shorter, the scrollbar goes, and the wider box brings it back. Once each way is a box put
+        // back, and measured
+        const from = runs();
+        const turns = [1273, 1290, 1273, 1290, 1273, 1290, 1273, 1290].map((W) => { box.W = W; t.p.resized(list); return runs() - from; });
+        check('docker widths: a list whose own height shows and hides the page\'s scrollbar keeps the narrower fit at the second turn', same(turns, [1, 2, 3, 3, 3, 3, 3, 3]), { turns });
         check('docker widths, the box watched: no page errors', t.p.errors.length === 0, t.p.errors);
     }
     // The VM list's three columns stubbed (no layout in jsdom): drawn under Unraid's styles, least at width 0. fonts: a web font loading

@@ -230,8 +230,9 @@ const editorView = (v) => LIST[v.page] && v.theme === THEMES[0];
 // Docker's columns across window widths: Basic view at the second theme's first width, Advanced at the third's
 const HEADER_VIEWS = { [THEMES[1]]: 'basic', [THEMES[2]]: 'advanced' };
 const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[0][0];
-// The VM list's columns: the second theme at its first width
+// The VM list's columns: the second theme at its first width. Under "Listing height: fixed" the third: the second's page always scrolls there
 const vmHeaderView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[0][0];
+const vmFixedView = (v) => v.page === 'VMs' && v.theme === THEMES[2] && v.width === SIZES[0][0];
 // The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
 const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width === SIZES[0][0];
 // FV3's own toggle styles, and the part of each one's switch that carries its On colour
@@ -686,10 +687,8 @@ async function fv3Steps(tab, v) {
     }
     if (headerView(v) && HEADER_VIEWS[v.theme] === 'advanced') await statsTight(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
-    if (vmHeaderView(v)) {
-        await vmWidthsHold(tab, v);
-        await underFixedHeight(v, (fixed) => vmWidthsHold(tab, fixed));
-    }
+    if (vmHeaderView(v)) await vmWidthsHold(tab, v);
+    if (vmFixedView(v)) await underFixedHeight(v, (fixed) => vmWidthsHold(tab, fixed));
     if (toggleView(v)) await toggleStyles(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
 }
@@ -951,6 +950,18 @@ async function widthsHold(tab, v) {
         await held('the window resized with Media open and Media shut');
         await reloadList(tab, 'Docker', 0);
         await held('a list reload');
+        // Drawn with every container stopped (no network, address or ports), then the list reloaded with them running
+        await tab.evaluate((list) => document.querySelectorAll(`${list} tr:not(.folder)`).forEach((tr) => [2, 3, 4, 5].forEach((i) => { tr.cells[i].textContent = ''; })), rows[1]);
+        await resizeTo(tab, SIZES[0][0] + 1);
+        await resizeTo(tab, SIZES[0][0]);
+        await reloadList(tab, 'Docker', 0);
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open after the reload within 20 s (${opened.join(', ')})`); });
+        const started = await settled(tab, headerWidths);
+        check(same(started, openNow), `${v.where}: in ${mode} view, Docker's columns with Media open are ${openNow.join(', ')} px, not the ${started.join(', ')} px they are once its stopped containers have started`);
+        await open(tab);
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        await held('its containers started');
         const frames = await narrowedBox(tab, rows[0]);
         check(!fitsList || frames.every((o) => o <= 0), `${v.where}: in ${mode} view, the first 3 frames drawn after the list's box narrows 17 px run Docker's list ${frames.join(', ')} px past it, not 0`);
         await held("the list's box narrowed 17 px and put back");
