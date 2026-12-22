@@ -2,6 +2,44 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- A folder regex can match a container's image, network or Compose project instead of its name
+- Folder regexes have an Ignore case option, VM folders included
+- The folder autostart switch shows MIX when only some of its members autostart (by adman234)
+- The CSS Tool's row colours now work on the Docker page (alternate rows need Unraid 7.1+)
+- The Docker and VMs pages keep their scroll position when their list reloads
+- Stopping a VM folder no longer cuts a VM's power when shutting down takes over 10 seconds
+- Restarting a VM folder also works for VMs that take over 10 seconds to shut down
+- A VM folder's custom Resume and Restart actions now resume and restart its VMs
+- A custom Resume action also wakes hibernated VMs
+- Stopping a Docker folder gives its containers the time set in Docker Stop Timeout
+- Restarting a Docker folder uses a container's own stop timeout, if it has one
+- Containers on br0 stay reachable over WireGuard after their folder starts or restarts them
+- A folder's custom action that Unraid refuses now shows the reason
+- A container stop that takes over 60 seconds now says it may still finish
+- Folders on the Docker tab show sooner when the page loads
+- A VM folder's autostart switch now sets every VM in the folder, not just the first
+- A container running an older image than its tag no longer shows as up to date
+- Unraid's saved Docker order now agrees with the page for regexes with an escaped slash or accents
+- A folder regex that doesn't compile now shows its error, and the editor won't save it
+- FolderView3 no longer keeps old folder lists in memory each time the Docker or VMs list reloads
+- Long names on the Dashboard end in "…" and show in full when you hover over them
+- The Docker, VMs and Dashboard lists no longer flash without their folders when they reload
+- Docker's columns no longer move when a folder opens or shuts, stats arrive or the list reloads
+- Docker's column titles and values no longer run into the next column
+- A Docker folder opened after the window was resized now fits the window
+- The VMs page's columns no longer move when a folder or a VM's details open or shut
+- The VMs page's Name column now makes room for long names inside closed folders
+- With a fixed listing height, the VMs page's rows stay lined up under their headers
+- A VM's details keep Unraid's own colours, and the list keeps its stripes
+- An open VM folder's bottom line now shows under its last VM
+- Under an FV3 toggle style, each autostart switch keeps its label beside it
+- One Add Folder button shows, also when an older folder plugin has added its own
+- Docker folder previews no longer flash when a folder opens or closes
+- The lines between a preview's rows now show and go correctly when a folder opens or closes
+- With a CSS Tool preset, a folder's row no longer stays tall for a moment when its preview shrinks
+
 ## 2026.12.22.2 (beta)
 
 - Docker folder previews no longer flash when a folder opens or closes
