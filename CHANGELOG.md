@@ -4,12 +4,17 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: the mixed autostart switch uses the On colours, not orange
-- refactor: one rule for the action that resumes a VM
-- fix: an action answered by the login page says the request failed, not "OK"
-- fix: a stop longer than 60 seconds says so, and custom Resume wakes a hibernated VM
-- fix: folder actions do what Unraid's own buttons do
-- perf: the start-up check asks Unraid's API less, once
+- Stopping a VM folder no longer cuts a VM's power when shutting down takes over 10 seconds
+- Restarting a VM folder also works for VMs that take over 10 seconds to shut down
+- A VM folder's custom Resume and Restart actions now resume and restart its VMs
+- A custom Resume action also wakes hibernated VMs
+- Stopping a Docker folder gives its containers the time set in Docker Stop Timeout
+- Restarting a Docker folder uses a container's own stop timeout, if it has one
+- Containers on br0 stay reachable over WireGuard after their folder starts or restarts them
+- A folder's custom action that Unraid refuses now shows the reason
+- A container stop that takes over 60 seconds now says it may still finish
+- Folders on the Docker tab show sooner when the page loads
+- A mixed folder's autostart switch now uses the same colours as an On switch
 
 ## 2026.12.19.1 (beta)
 
