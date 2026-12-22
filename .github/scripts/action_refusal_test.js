@@ -213,7 +213,7 @@ const act = async (p, call) => {
         const { posts, dialogs } = stub(p, () => ({ success: true, state: 'running' }));
         const mutations = stubApi(p);
         const run = async (call) => { posts.length = mutations.length = 0; await act(p, call); return [sentTo(posts), [...mutations]]; };
-        for (const [does, want] of [['stop', [['VMajax.php domain-stop u0'], []]], ['restart', [['VMajax.php domain-restart u0'], []]], ['pause', [[], ['pause u0']]]]) {
+        for (const [does, want] of [['stop', [['VMajax.php domain-stop u0'], []]], ['restart', [['VMajax.php domain-restart u0'], []]], ['pause', [[], ['pause u0']]], ['resume', [[], ['resume u1']]]]) {
             const got = await run(`${action}('v', 'domain-${does}')`);
             check(`${name}, API on: ${does} runs through ${want[0].length ? "Unraid's handler, never the API" : 'the API'}`, same(got, want), { got, want, errors: p.errors });
         }
@@ -224,6 +224,8 @@ const act = async (p, call) => {
             check(`${name}, custom action ${label}`, same(got, want) && !dialogs.length, { got, want, dialogs, errors: p.errors });
         }
         p.g(`${at}.containers['vm-b'].state = 'pmsuspended'`);
+        const woken = await run(`${action}('v', 'domain-resume')`);
+        check(`${name}: Resume wakes a hibernated VM`, same(woken, [['VMajax.php domain-pmwakeup u1'], []]), { woken, errors: p.errors });
         for (const [label, how, want] of [['Set: Resume', [1, 3], [['VMajax.php domain-pmwakeup u1'], []]], ['Cycle: Pause - Resume', [0, 1], [['VMajax.php domain-pmwakeup u1'], ['pause u0']]]]) {
             p.g(`${at}.actions = [${JSON.stringify(custom(['vm-a', 'vm-b'], ...how))}]`);
             const got = await run(`${customAction}('v', 0)`);

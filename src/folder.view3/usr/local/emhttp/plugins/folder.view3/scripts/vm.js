@@ -613,11 +613,8 @@ const actionFolder = async (id, action) => {
                 pass = ct.state === "running";
                 break;
             case "domain-resume":
-                pass = ct.state === "paused" || ct.state === "unknown";
-                if(!pass) {
-                    pass = ct.state === "pmsuspended";
-                    action = "domain-pmwakeup";
-                }
+                action = fv3VmResumeAction(ct.state);
+                pass = Boolean(action);
                 break;
             case "domain-destroy":
                 pass = ct.state === "running" || ct.state === "pmsuspended" || ct.state === "paused" || ct.state === "unknown";
