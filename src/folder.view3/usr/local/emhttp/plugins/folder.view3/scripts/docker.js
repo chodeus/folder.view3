@@ -191,7 +191,7 @@ const createFolders = async () => {
     }}));
 
     // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs: replay the view's snapshot
-    // (re-measuring makes Volume snap), measuring only when none fits (fv3ReplayOrMeasureWidths)
+    // (re-measuring makes Volume snap), measuring when none fits or a value outgrew its column (fv3ReplayOrMeasureWidths)
     try {
         if (fv3RemeasureWidths) {
             fv3RemeasureWidths = false;
@@ -1207,7 +1207,7 @@ $(document).on('change', '.advancedview', function () {
     // old→new so the table re-flows smoothly in one motion instead of the native slide-then-snap.
     const firstW = ths.map(th => th.getBoundingClientRect().width);
     try { if (typeof $ !== 'undefined') $('#docker_containers .advanced').finish(); } catch (e) {}
-    // Replay this view's snapshot (a→b→a lands byte-identical), measuring only when none fits (fv3ReplayOrMeasureWidths)
+    // Replay this view's snapshot (a→b→a lands byte-identical), measuring when none fits or a value outgrew its column (fv3ReplayOrMeasureWidths)
     try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('viewToggle', e.message); }
     // Not under "Listing height: fixed": its rows are a table of their own, and only the header would glide
     if (tbl && ths.length && fv3ListGutter(tbl) === null) {

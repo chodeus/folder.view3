@@ -885,7 +885,7 @@ function longerList(list) {
     body.append(...Array.from({ length: 40 }, () => row.cloneNode(true)));
 }
 
-// A row dragged a little by its handle and let go in its own place, so no new order is saved: lined checks the others while it is held
+// A row dragged a little by its handle and let go in its own place, so no new order is saved: lined checks it and the others while it is held
 async function draggedRow(tab, row, lined, what) {
     await tab.evaluate(() => window.LockButton());
     const grip = tab.locator(`${row} .mover`).first();
@@ -1297,9 +1297,8 @@ async function mixedAutostart(tab, where) {
     const mixed = want({ on: false, mixed: true, knob: 0 }, 'Mix', false);
     if (!check(same(start, mixed) && onKnob !== offKnob, `${where}: Media's autostart switch is drawn as ${JSON.stringify(start)}, not mixed: ${JSON.stringify(mixed)}`)) return;
     // Media's own switch is redrawn once its members' saves end, not while one runs
-    const saved = tab.waitForResponse((r) => r.url().includes('/UpdateConfig.php'), { timeout: 10000 });
-    await press(tab.locator(`#folder-${MEDIA}-auto ~ .switch-button-background`), "Media's autostart switch");
-    await saved;
+    await Promise.all([tab.waitForResponse((r) => r.url().includes('/UpdateConfig.php'), { timeout: 10000 }),
+        press(tab.locator(`#folder-${MEDIA}-auto ~ .switch-button-background`), "Media's autostart switch")]);
     const all = await read(), allOn = want({ on: true, mixed: false, knob: onKnob }, 'On', true);
     if (!check(same(all, allOn), `${where}: a click on Media's mixed autostart switch drew ${JSON.stringify(all)}, not ${JSON.stringify(allOn)}`)) return;
     await press(tab.locator('input.autostart[container="app-b"] ~ .switch-button-background'), "app-b's autostart switch");

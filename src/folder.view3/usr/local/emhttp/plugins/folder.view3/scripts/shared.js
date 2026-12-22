@@ -2522,7 +2522,7 @@ window.fv3SchedulePillSize = () => {
         folderEvents.addEventListener('vm-post-folders-creation', fv3SchedulePillSize);
         folderEvents.addEventListener('docker-post-folder-expansion', fv3SchedulePillSize);
         folderEvents.addEventListener('vm-post-folder-expansion', fv3SchedulePillSize);
-        // A folder opened or shut replays the view's snapshot, measuring only when none fits (re-measuring jitters the
+        // A folder opened or shut replays the view's snapshot, measuring when none fits or a value outgrew its column (measuring jitters the
         // preview pills), at once, with the rows: a moment later moves the page a second time
         folderEvents.addEventListener('docker-post-folder-expansion', () => fv3TryWidths(fv3ReplayOrMeasureWidths));
     }
