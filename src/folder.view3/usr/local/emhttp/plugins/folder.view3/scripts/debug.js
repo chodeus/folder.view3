@@ -72,7 +72,7 @@ window.fv3RecordIconLoads = function(root) {
         var rec = function(ev) {
             if (window.fv3IconLoads.length > 200) return;
             window.fv3IconLoads.push({
-                src: src.slice(0, 120),
+                src: src.slice(0, 200),
                 at: Math.round((typeof performance !== 'undefined' && performance.now ? performance.now() : 0) * 10) / 10,
                 event: ev,
                 cached: img.complete && img.naturalWidth > 0 && ev === 'attach'
@@ -380,14 +380,26 @@ window.fv3SaveFile = (name, content) => {
     URL.revokeObjectURL(link.href);
 };
 
+// The browser's local time as YYYY-MM-DD_HH-MM-SS, for a file's name
+window.fv3FileTime = () => {
+    const d = new Date(), p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+};
+
+// The text without the server's address as the browser has it: a URL there becomes its path, any other mention [server]
+window.fv3HideAddress = (text) => {
+    const host = location.hostname.replace(/[.[\]]/g, '\\$&');
+    // A one-word host can be a folder's or container's name too, so it is taken out of URLs only
+    const before = location.hostname.includes('.') ? '' : '//';
+    return text.replaceAll(`${location.origin}/`, '/').replace(new RegExp(`${before}${host}(?![\\w-]|\\.\\w)`, 'gi'), `${before}[server]`);
+};
+
 // Saves `data` plus a fresh env() as folder.view3-<source>-<local time>-<theme>.json
 window.fv3DownloadDebugJSON = (source, data) => {
-    const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    const ts = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
     const themeTag = window.fv3UnraidTheme || (document.documentElement.className.match(/\bTheme--([a-z]+)\b/) || [])[1] || 'theme-unknown';
-    const filename = `folder.view3-${source}-${ts}-${themeTag}.json`;
+    const filename = `folder.view3-${source}-${fv3FileTime()}-${themeTag}.json`;
     // One redaction pass over the whole report: this is the only export path, so every captured surface is covered
-    const body = fv3RedactString(JSON.stringify(Object.assign({}, data, { env: window.fv3CollectEnv() }), null, 2));
+    const body = fv3HideAddress(fv3RedactString(JSON.stringify(Object.assign({}, data, { env: window.fv3CollectEnv() }), null, 2)));
     fv3SaveFile(filename, body);
 };
 

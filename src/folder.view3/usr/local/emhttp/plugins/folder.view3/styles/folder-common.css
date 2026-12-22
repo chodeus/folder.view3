@@ -65,10 +65,8 @@
     --fv3-panel-bg: rgba(128, 128, 128, 0.08);
 }
 
-/* Reduce Unraid's default page title margin (2rem → 1rem).
-   Scoped to modern (7.2+) only — 7.0.x needs the 2rem default so the
-   .fv3-incognito-bar's -30px pull-up lands between title and table. */
-body[data-fv3-unraid="modern"] div.title {
+/* Unraid 7.2+ only: 7.0 and 7.1 (each page in .tabs) place the title's view switch and pull the table up by its own margins */
+body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
     margin: 1rem 0;
 }
 
@@ -608,6 +606,11 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     margin-left: auto;
 }
 
+/* Adds no height to the row: Listing height: Fixed leaves room for Unraid's own row only */
+.ToggleViewMode > .fv3-incognito-btn {
+    margin-block: -14px;
+}
+
 /* Incognito mode toggle button */
 .fv3-incognito-btn {
     min-width: 0;
@@ -647,15 +650,19 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     margin-bottom: 0.25rem;
 }
 
-.fv3-incognito-bar + table.tablesorter {
+.fv3-incognito-bar + table.tablesorter,
+.Theme--sidebar .fv3-incognito-bar + table.tablesorter {
     margin-top: 0;
 }
 
-/* Unraid 7.0.x applies table { margin: -30px 0 0 0 } globally.
-   The incognito bar sits between the title and table, so it needs the
-   negative margin the table used to have to close the gap above it. */
-body[data-fv3-unraid="legacy"] .fv3-incognito-bar {
+/* Between the title and a table Unraid pulls up by this margin (7.0 and 7.1, black and white) */
+.fv3-incognito-bar-pulled {
     margin-top: -30px;
+}
+
+/* 7.0 and 7.1, Listing height: Fixed: Unraid's list height, max(330px, window - 340px), less the bar's */
+.tabs .fv3-incognito-bar + table > tbody.fixed {
+    max-height: max(330px, calc(100vh - 340px - 28px - 0.25rem));
 }
 
 /* ===== Toggle switches (used on Docker, VM, Folder, and Settings pages) ===== */

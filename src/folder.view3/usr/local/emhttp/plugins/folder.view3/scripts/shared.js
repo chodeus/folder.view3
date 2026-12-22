@@ -678,7 +678,8 @@ window.fv3Incognito = false;
         var table = document.querySelector('table#docker_containers, table#kvm_table');
         if (table) {
             var wrapper = document.createElement('div');
-            wrapper.className = 'fv3-incognito-bar';
+            // Unraid 7.0 and 7.1 pull the table up to the title in black and white only: the bar takes that place
+            wrapper.className = 'fv3-incognito-bar' + (parseFloat(getComputedStyle(table).marginTop) < 0 ? ' fv3-incognito-bar-pulled' : '');
             wrapper.appendChild(createBtn());
             table.parentNode.insertBefore(wrapper, table);
             return;
@@ -1077,7 +1078,7 @@ window.fv3CollectEnv = () => {
                 .filter(r => want.test(r.name))
                 .slice(-80)
                 .map(r => ({
-                    name: r.name.replace(/^https?:\/\//, '').slice(0, 90),
+                    name: r.name.slice(0, 200),
                     type: r.initiatorType,
                     start: Math.round(r.startTime),
                     end: Math.round(r.responseEnd),

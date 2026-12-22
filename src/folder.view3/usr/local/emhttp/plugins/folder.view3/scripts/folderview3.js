@@ -592,7 +592,7 @@ const fv3ExportAll = async () => {
             fv3SwalError(data.error || fv3I18nOr('server-returned-status', 'Server returned $1', resp.status), 'SETTINGS', fv3I18nOr('export-failed-title', 'Export Failed'));
             return;
         }
-        fv3SaveFile('fv3-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(data, null, 2));
+        fv3SaveFile(`fv3-backup-${fv3FileTime().slice(0, 10)}.json`, JSON.stringify(data, null, 2));
         if (data.css_skipped) {
             swal({ title: fv3I18nOr('partial-export', 'Partial Export'), text: data.css_skipped_reason || fv3I18nOr('css-skipped-export', 'Custom CSS files were too large and were excluded. Export them manually via File Manager.'), type: 'warning' });
         }

@@ -4,6 +4,14 @@
     padding-top: 0;
 }
 
+/* The incognito bar's row takes that padding's 2rem; its rest is the table's margin, which Unraid leaves out of a fixed list's height */
+.tab-content .fv3-incognito-bar {
+    margin-bottom: calc(2rem - 28px);
+}
+.tab-content .TableContainer > #kvm_table {
+    margin-top: calc(28px + 0.25rem - 2rem);
+}
+
 .folder-appname-id {
     display: none;
 }

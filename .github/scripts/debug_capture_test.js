@@ -19,8 +19,8 @@ const ANSWERS = {
 };
 
 // The file fv3CaptureDebug downloads on this page, parsed; answers: what differs from ANSWERS, an Error to refuse the connection, null never to answer
-const captured = async (page, source, answers = {}, prepare = () => {}) => {
-    const p = await makePage({ page });
+const captured = async (page, source, answers = {}, prepare = () => {}, origin = undefined) => {
+    const p = await makePage({ page, origin });
     const all = { ...ANSWERS, ...answers };
     p.w.fetch = async (url, { signal } = {}) => {
         const { status, body } = all[String(url).split('/').pop()] || { status: 404, body: '' };
@@ -79,6 +79,32 @@ const four = ({ version, fv3Settings, unraidSettings, serverErrorLog }) => ({ ve
     want("Edge's translated page is told", (await state((w) => w.document.body.setAttribute('_msttexthash', '1'))).browser.translated, true);
     want('Dark Reader is told', (await state((w) => w.document.documentElement.setAttribute('data-darkreader-mode', 'dynamic'))).browser.darkReader, true);
     want('blocked storage is told', (await state((w) => { w.Storage.prototype.setItem = () => { throw new Error('blocked'); }; })).browser.storage, false);
+
+    // The server's address as each browser has it, and the texts beside it that must stay
+    const script = '/plugins/folder.view3/scripts/shared.js?v=1766000000';
+    const icon = '/plugins/folder.view3/images/a-long-icon-name-for-a-folder.png';
+    for (const [origin, other] of [
+        ['http://tower.local', 'http://tower.local.lan/'],
+        ['http://tower', 'http://tower-2/'],
+        ['http://192.168.1.5', 'http://192.168.1.50/'],
+        ['http://[fd00::5]', 'http://[fd00::50]/'],
+        [`https://192-168-1-5.${'0a1b2c3d4e'.repeat(4)}.myunraid.net:8443`, 'https://192-168-1-6.example.net/'],
+    ]) {
+        const { protocol, host, hostname } = new URL(origin);
+        const file = await captured('docker', 'DOCKER', {}, (w) => {
+            w.performance.getEntriesByType = (type) => (type === 'resource' ? [{ name: origin + script, startTime: 1, responseEnd: 2 }] : []);
+            w.FV3_DEBUG = true;
+            const row = w.document.createElement('div');
+            row.innerHTML = `<img src="${origin}${icon}">`;
+            w.fv3RecordIconLoads(row);
+            row.firstChild.dispatchEvent(new w.Event('load'));
+            w.fv3DebugPayloads.DOCKER = JSON.stringify({ folders: { a: { name: 'Tower', webui: `${protocol}//${hostname}:32400/web`, other, socket: `${origin.replace('http', 'ws')}/graphql`, note: `line\n${origin}` } } });
+        }, origin);
+        const { webui, socket, note, ...stays } = file.DOCKER.folders.a;
+        want(`opened at ${host}: FV3's files and icons are paths in the debug file`, [file.env.perf.resources.map((r) => r.name), [...new Set(file.env.iconLoads.map((r) => r.src))]], [[script], [icon]]);
+        want(`opened at ${host}: the address is [server] in other URLs to it`, [webui, note, socket], [`${protocol}//[server]:32400/web`, `line\n${origin.replace(hostname, '[server]')}`, `${origin.replace('http', 'ws').replace(hostname, '[server]')}/graphql`]);
+        want(`opened at ${host}: a folder's name and another server's address stay`, stays, { name: 'Tower', other });
+    }
 
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);

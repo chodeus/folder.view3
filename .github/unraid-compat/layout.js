@@ -52,6 +52,17 @@ function layoutState(page) {
     return { rules: Object.fromEntries(Object.entries(rules).map(([rule, problems]) => [rule, problems.join('; ')])) };
 }
 
+// The rows between the title bar and the column headers. crowded: what the incognito button covers, '' when nothing; off: how far Unraid's
+// view switch is below the title bar's middle, px, where it is on the title bar (7.0 and 7.1's Docker page), else null
+function headerRows(list) {
+    const box = (sel) => { const el = document.querySelector(sel); return el && window.fv3Test.seen(el) ? el.getBoundingClientRect() : null; };
+    const over = (a, b) => !!a && !!b && a.top < b.bottom - 1 && a.bottom > b.top + 1 && a.left < b.right && a.right > b.left;
+    const title = box('div.title'), head = document.querySelector(list).closest('table').tHead.getBoundingClientRect();
+    const button = box('#fv3-incognito-btn'), knob = box('.advancedview ~ .switch-button-background');
+    const crowded = [!button && 'cannot be seen', over(button, title) && 'covers the title bar', over(button, head) && 'covers the column headers'].filter(Boolean).join(' and ');
+    return { crowded, off: over(knob, title) ? Math.round((knob.top + knob.bottom - title.top - title.bottom) / 2) : null };
+}
+
 // The Docker rows' colours, '' when they hold: Unraid's stripes (a probe table beside the list) until the CSS Tool's two are set.
 // stripeVariable: Unraid's even-row stripe must read its variable (7.1+); 7.0 hardcodes it, so even rows keep Unraid's colour there
 function dockerRowColours(stripeVariable) {
@@ -385,4 +396,4 @@ async function insetOutlinesFit(long) {
     return problems.join('; ');
 }
 
-module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit };
+module.exports = { widths, layoutState, headerRows, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit };
