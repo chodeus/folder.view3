@@ -2,6 +2,18 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Improved: The debug file now records the settings that change how your lists are drawn
+- Fixed: With a fixed listing height, Docker's rows and folder previews line up with their headers
+- Fixed: With a fixed listing height, a long VM list lines up with its headers and keeps its scroll position
+- Fixed: Docker's columns fit again when the page's scrollbar shows or a started container needs more room
+- Fixed: On Unraid 7.0 and 7.1, a fixed-height Docker list follows the window's height
+- Fixed: A dragged folder lands where it is dropped, first and last place included
+- Fixed: Dragging a folder on the VMs page no longer hides the VM or folder after it
+- Fixed: The page no longer loads forever when Unraid's Docker or VM list request fails
+- Fixed: On Unraid 7.0 and 7.1, the debug file and the settings page's folder exports now save
+
 ## 2026.12.22.2 (beta)
 
 - Docker folder previews no longer flash when a folder opens or closes
