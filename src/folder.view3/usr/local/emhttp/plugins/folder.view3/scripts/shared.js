@@ -1866,6 +1866,8 @@ window.fv3SetupPreviewMode = (folder, id) => {
             checkExpand();
             // This draw's folder, not the page's folder map: that is replaced once the draw is done
             if (folder.settings.preview_row_separator) fv3UpdateRowSeparators({ [id]: folder }, id);
+            // Now, not with the scheduled pass: the pill's old height would hold the row open until then
+            fv3SizeFolderPills(el.closest('tr'));
         };
         el._fv3CheckExpand = onPreviewSettled;
         requestAnimationFrame(onPreviewSettled);
@@ -2360,9 +2362,9 @@ const _fv3PreviewRO = ('ResizeObserver' in window) ? new ResizeObserver(() => {
 }) : null;
 if (_fv3PreviewRO) fv3Cleanups.push(() => _fv3PreviewRO.disconnect());
 
-window.fv3SizeFolderPills = () => {
+window.fv3SizeFolderPills = (within = document) => {
     if (!document.body.hasAttribute('data-fv3-preset')) return;
-    document.querySelectorAll('tr.folder > td.folder-name').forEach(td => {
+    within.querySelectorAll('tr.folder > td.folder-name').forEach(td => {
         const sub = td.querySelector('.folder-name-sub');
         if (!sub) return;
         const cs = getComputedStyle(td);

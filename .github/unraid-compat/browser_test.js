@@ -911,15 +911,31 @@ async function widthsHold(tab, v) {
     });
 }
 
+// The CSS tool's config for one check, which gets a function that saves other keys over it. Put back after it
+async function withCssTool(v, body) {
+    const saved = await admin.get(`${base}/plugins/folder.view3/server/read_css_config.php`);
+    const config = saved.ok() ? await saved.json() : null;
+    if (!check(config && typeof config === 'object' && !Array.isArray(config), `${v.where}: the CSS tool's config could not be read to put back: status ${saved.status()}`)) return;
+    const save = (wanted, what) => post(admin, '/plugins/folder.view3/server/update_css_config.php', { config: JSON.stringify(wanted), csrf_token: fakeToken }, what);
+    try {
+        await body((keys, what) => save({ ...config, ...keys }, what));
+    } finally {
+        await save(config, "the CSS tool's config saved back");
+    }
+}
+
+// A preset saved for Docker as the CSS tool saves one, with a border round each folder's name
+const PRESET = { page_presets: { docker: 'Bordered' }, page_values: { docker: { 'fv3-folder-row-border-width': '1px 4px', 'fv3-folder-row-padding': '8px 6px' } } };
 // Each preview overflow mode's settings, and Media's preview when its three containers fit only the wider of its shut and open widths:
 // the containers on each line, the lines drawn between them, and whether it scrolls
 const PREVIEW_MODES = {
     'cut to one line': { settings: {}, wide: '3 on a line, 0 separators', narrow: '2 on a line, 0 separators' },
     'growing, with row separators': { settings: { preview_overflow: 1, preview_row_separator: true }, wide: '3 on a line, 0 separators', narrow: '2+1 on a line, 1 separators' },
     scrolling: { settings: { preview_overflow: 2 }, wide: '3 on a line, 0 separators', narrow: '3 on a line, 0 separators, scrolls sideways' },
+    'growing, in a preset': { settings: { preview_overflow: 1 }, style: PRESET, wide: '3 on a line, 0 separators', narrow: '2+1 on a line, 0 separators' },
 };
 
-// The folder's chevron pressed, then each frame painted for 0.7 s, past FV3's own 50 and 300 ms timers: its row and preview as drawn
+// The folder's chevron pressed, then each frame painted for 0.7 s, past FV3's own 50 and 300 ms timers: its row, name and preview as drawn
 function pressedFrames(id) {
     const row = document.querySelector(`#docker_list > tr.folder-id-${id}`), preview = row.querySelector('.folder-preview');
     const read = () => {
@@ -930,7 +946,7 @@ function pressedFrames(id) {
             lines[at] = (lines[at] || 0) + 1;
         }
         return { holds: `${Object.values(lines).join('+')} on a line, ${preview.querySelectorAll('.fv3-row-separator').length} separators${getComputedStyle(preview).overflowX === 'auto' ? ', scrolls sideways' : ''}`,
-            place: `a ${Math.round(row.getBoundingClientRect().height)} px row, its lines ${Object.keys(lines).join(' and ')} px down` };
+            place: `a ${Math.round(row.getBoundingClientRect().height)} px row, its name ${Math.round(row.querySelector('.folder-name-sub').getBoundingClientRect().height)} px, its lines ${Object.keys(lines).join(' and ')} px down` };
     };
     return new Promise((done) => {
         const frames = [], from = performance.now();
@@ -948,14 +964,17 @@ function pressedFrames(id) {
 
 // With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does
 async function previewsFitAtOnce(tab, v) {
-    await everyEntryInAFolder(v, 'Docker', async (saveSettings) => {
+    await withCssTool(v, (saveStyle) => everyEntryInAFolder(v, 'Docker', async (saveSettings) => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
-        for (const [mode, { settings, ...want }] of Object.entries(PREVIEW_MODES)) {
+        for (const [mode, { settings, style = {}, ...want }] of Object.entries(PREVIEW_MODES)) {
             const where = `${v.where}: Media's preview ${mode}`;
             await saveSettings(settings, `Media's preview ${mode}`);
+            await saveStyle(style, `the page's style with Media's preview ${mode}`);
             await load(tab, v);
             await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
             if (!(await allInFolder(tab, 'Docker', v.where))) return;
+            const preset = await settled(tab, () => document.body.getAttribute('data-fv3-preset') || '');
+            if (!check(preset === (style.page_presets?.docker || ''), `${where} is drawn in ${preset ? `the preset ${preset}` : 'no preset'}`)) return;
             const width = () => settled(tab, (id) => document.querySelector(`tr.folder-id-${id} .folder-preview`).clientWidth, MEDIA);
             const shut = await width();
             await tab.evaluate(pressedFrames, MEDIA);
@@ -976,7 +995,7 @@ async function previewsFitAtOnce(tab, v) {
                 check(!late.length, `${where}, Media ${state}: ${late.length} of ${frames.length} frames painted before it settled, the first with ${late[0]?.holds} in ${late[0]?.place}, not ${last.holds} in ${last.place}`);
             }
         }
-    });
+    }));
 }
 
 // Lab holds Debian 12, the widest IP Address. At the first width and 1000 px, also under "Listing height: fixed" (how): Name is its
@@ -1114,16 +1133,12 @@ async function vmDetailStripes(tab, v) {
 }
 
 // Each toggle style saved, its folder opened: each shown autostart label beside its switch and in its cell, Docker's Media (mixed)
-// in the style's off track with a knob in its On colour, app-b's hidden On in Autostart's width. The CSS tool's config is put back
+// in the style's off track with a knob in its On colour, app-b's hidden On in Autostart's width
 async function toggleStyles(tab, v) {
-    const saved = await admin.get(`${base}/plugins/folder.view3/server/read_css_config.php`);
-    const config = saved.ok() ? await saved.json() : null;
-    if (!check(config && typeof config === 'object' && !Array.isArray(config), `${v.where}: the CSS tool's config could not be read to put back: status ${saved.status()}`)) return;
-    const save = (wanted, what) => post(admin, '/plugins/folder.view3/server/update_css_config.php', { config: JSON.stringify(wanted), csrf_token: fakeToken }, what);
     const [folder, opened, open] = OPEN[v.page];
-    try {
+    await withCssTool(v, async (saveStyle) => {
         for (const [toggle, onPart] of Object.entries(TOGGLES)) {
-            await save({ ...config, toggle_style: toggle }, `the ${toggle} toggle style`);
+            await saveStyle({ toggle_style: toggle }, `the ${toggle} toggle style`);
             await load(tab, v);
             await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
             await open(tab);
@@ -1136,9 +1151,7 @@ async function toggleStyles(tab, v) {
             const unfit = await tab.evaluate(hiddenLabelFits, 'app-b');
             check(!unfit, `${v.where}, the ${toggle} toggle style, ${folder} open: ${unfit}`);
         }
-    } finally {
-        await save(config, "the CSS tool's config saved back");
-    }
+    });
 }
 
 // Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch
