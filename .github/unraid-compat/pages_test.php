@@ -104,6 +104,20 @@ if (is_array($info) && $sorted(array_keys($info)) === $containers) {
         'app-d' => [true, true, '', null, $shortId('app-d')],
         'tool-c' => [false, false, '', null, $shortId('tool-c')],
     ], 'read_info docker: autostart, running, WebUI, template or short id wrong: ' . json_encode($seen));
+    // The actions FV3 leaves to Unraid's handler. tool-c is on br0 with its own --stop-timeout; the others are plain
+    $dockerCfg = (string)file_get_contents('/boot/config/docker.cfg');
+    $unraidOnly = function (string $step, array $plain, array $toolC): void {
+        $got = array_map(fn($c) => $c['info']['State']['UnraidActions'] ?? null, get_json('read_info.php?type=docker'));
+        ksort($got);
+        check($got === ['app-a' => $plain, 'app-b' => $plain, 'app-d' => $plain, 'tool-c' => $toolC], "read_info docker, $step: actions left to Unraid " . json_encode($got));
+    };
+    $unraidOnly("Unraid's own Docker settings", [], ['restart']);
+    file_put_contents('/boot/config/docker.cfg', preg_replace('/^DOCKER_TIMEOUT=.*\n/m', '', $dockerCfg) . "DOCKER_TIMEOUT=\"30\"\n");
+    @mkdir('/etc/wireguard');
+    file_put_contents('/etc/wireguard/wg0.cfg', "Network:0=\"10.253.0.0/24\"\n");
+    $unraidOnly('Docker Stop Timeout 30 and a WireGuard network', ['stop'], ['start', 'stop', 'restart']);
+    file_put_contents('/boot/config/docker.cfg', $dockerCfg);
+    unlink('/etc/wireguard/wg0.cfg');
 }
 $info = get_json('read_info.php?type=vm', $status);
 check($status === 200 && is_array($info) && $sorted(array_keys($info)) === $vms, "read_info vm: status $status, VMs " . json_encode(is_array($info) ? array_keys($info) : $info));

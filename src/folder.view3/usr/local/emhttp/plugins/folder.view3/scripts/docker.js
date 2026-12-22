@@ -31,6 +31,7 @@ const createFolders = async () => {
 
     // Must run before the render loop — every update surface reads ct.info.State.Updated
     fv3ApplyUpdateStatuses(containersInfo, prom[4]);
+    fv3NoteUnraidActions(containersInfo);
 
     fv3ResolveRenamedContainers(folders, containersInfo, 'docker');
     Object.values(folders).forEach(f => fv3ApplyDefaults(f));
@@ -773,8 +774,7 @@ const actionFolder = async (id, action) => {
         return;
     }
     const cts = Object.keys(folder.containers);
-    let proms = [];
-    let errors;
+    const proms = [];
 
     fv3Debug('actionFolder', id, 'Folder data:', {...folder}, "Containers to act on:", cts);
 
@@ -821,27 +821,7 @@ const actionFolder = async (id, action) => {
     }
 
     fv3Debug('actionFolder', id, `Awaiting ${proms.length} promises.`);
-    const settled = await Promise.allSettled(proms);
-    const results = settled.map(s => s.status === 'fulfilled' ? s.value : { success: false, text: (s.reason && (s.reason.statusText || s.reason.message)) || fv3I18nOr('request-failed', 'Request failed') });
-    fv3Debug('actionFolder', id, 'Promises resolved. Results:', results);
-
-    errors = results.filter(e => e.success !== true);
-    fv3Debug('actionFolder', id, 'Filtered errors:', errors);
-
-    if(errors.length > 0) {
-        const errorMessages = errors.map(e => escapeHtml(e.text || JSON.stringify(e)));
-        fv3DebugWarn('actionFolder', id, 'Execution errors occurred:', errorMessages);
-        swal({
-            title: $.i18n('exec-error'),
-            text:errorMessages.join('<br>'),
-            type:'error',
-            html:true,
-            confirmButtonText: fv3I18nOr('ok', 'Ok')
-        }, loadlist);
-    } else {
-        fv3Debug('actionFolder', id, 'No errors. Reloading list.');
-        loadlist();
-    }
+    await fv3FinishActions(proms);
     $('div.spinner.fixed').hide('slow');
     fv3Debug('actionFolder', id, 'Exit.');
 };
@@ -933,10 +913,7 @@ const folderCustomAction = async (id, actionIndex) => {
     }
 
     fv3Debug('folderCustomAction', id, `Awaiting ${prom.length} promises for custom action.`);
-    await Promise.allSettled(prom);
-    fv3Debug('folderCustomAction', id, 'All promises resolved. Reloading list.');
-
-    loadlist();
+    await fv3FinishActions(prom);
     $('div.spinner.fixed').hide('slow');
     fv3Debug('folderCustomAction', id, 'Exit.');
 };

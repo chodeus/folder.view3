@@ -590,8 +590,7 @@ const editFolder = (id) => fv3EditFolder('vm', '/VMs/Folder', id);
 const actionFolder = async (id, action) => {
     const folder = globalFolders[id];
     const cts = Object.keys(folder.containers);
-    let proms = [];
-    let errors;
+    const proms = [];
     const oldAction = action;
 
     $(`i#load-folder-${id}`).removeClass('fa-play fa-square fa-pause').addClass('fa-refresh fa-spin');
@@ -632,22 +631,7 @@ const actionFolder = async (id, action) => {
         }
     }
 
-    const settled = await Promise.allSettled(proms);
-    proms = settled.map(s => s.status === 'fulfilled' ? s.value : { success: false, text: (s.reason && (s.reason.statusText || s.reason.message)) || fv3I18nOr('request-failed', 'Request failed') });
-    errors = proms.filter(e => e.success !== true);
-    const errorMessages = errors.map(e => escapeHtml(e.text || JSON.stringify(e)));
-
-    if(errors.length > 0) {
-        swal({
-            title: $.i18n('exec-error'),
-            text:errorMessages.join('<br>'),
-            type:'error',
-            html:true,
-            confirmButtonText: fv3I18nOr('ok', 'Ok')
-        }, loadlist);
-    }
-
-    loadlist();
+    await fv3FinishActions(proms);
     $('div.spinner.fixed').hide('slow');
 }
 
@@ -704,8 +688,8 @@ const folderCustomAction = async (id, action) => {
                 };
             } else if(act.modes === 3) {
                 ctAction = (e) => {
-                    if(e.state === "running") {
-                        prom.push(fv3VmAction('domain-restart', e.id));
+                    if(e.state === "paused" || e.state === "unknown") {
+                        prom.push(fv3VmAction('domain-resume', e.id));
                     }
                 };
             }
@@ -714,7 +698,7 @@ const folderCustomAction = async (id, action) => {
 
             ctAction = (e) => {
                 if(e.state === "running") {
-                    prom.push(fv3VmAction('domain-pause', e.id));
+                    prom.push(fv3VmAction('domain-restart', e.id));
                 }
             };
 
@@ -727,9 +711,7 @@ const folderCustomAction = async (id, action) => {
         await fv3RunUserScript(act, prom);
     }
 
-    await Promise.allSettled(prom);
-
-    loadlist();
+    await fv3FinishActions(prom);
     $('div.spinner.fixed').hide('slow');
 };
 
