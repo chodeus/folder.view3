@@ -812,12 +812,7 @@
     }
 
     function exportConfig() {
-        const blob = new Blob([JSON.stringify(cssConfig, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'fv3-css-config.json';
-        a.click();
-        URL.revokeObjectURL(a.href);
+        fv3SaveFile('fv3-css-config.json', JSON.stringify(cssConfig, null, 2));
     }
 
     function savePreset() {

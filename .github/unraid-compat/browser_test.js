@@ -241,10 +241,12 @@ const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width 
 const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track' };
 // As the CSS tool saves them: Docker and VMs in one theme and width
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
-// Docker's folder previews as a folder opens and shuts: the same theme and width
+// Docker's folder previews as a folder opens and shuts, and the settings page's exports: the same theme and width
 const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // Unraid's list request failing, and folders dragged to other places: the same theme at its second width. The window is the first width's
 const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[1][0];
+// The debug file's Dashboard part: in one theme and one size
+const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
@@ -731,11 +733,15 @@ async function fv3Steps(tab, v) {
     if (headerView(v)) await columnsHoldText(tab, v);
     if (headerView(v)) await widthsAfterNarrowing(tab, v);
     if (headerView(v)) await widthsHold(tab, v);
-    if (fixedView(v)) await underFixedHeight(v, (fixed) => widthsHold(tab, fixed));
+    if (headerView(v)) await debugTells(tab, v);
+    if (fixedView(v)) await underFixedHeight(v, async (fixed) => { await widthsHold(tab, fixed); await debugTells(tab, fixed); });
     if (headerView(v) && HEADER_VIEWS[v.theme] === 'advanced') await statsTight(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
     if (vmHeaderView(v)) await vmWidthsHold(tab, v);
-    if (vmFixedView(v)) await underFixedHeight(v, (fixed) => vmWidthsHold(tab, fixed));
+    if (vmHeaderView(v)) await debugTells(tab, v);
+    if (vmFixedView(v)) await underFixedHeight(v, async (fixed) => { await vmWidthsHold(tab, fixed); await debugTells(tab, fixed); });
+    if (debugTilesView(v)) await debugTellsTiles(tab, v);
+    if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
     if (dragView(v)) await listRequestsFail(tab, v);
@@ -923,6 +929,108 @@ async function underFixedHeight(v, body) {
         await body({ ...v, where: `${v.kind} ${v.theme} ${SIZES[0][0]}px ${v.page} (listing height fixed)`, fixed: true });
     } finally {
         await display({ resize: '0' }, "Unraid's own listing height back");
+    }
+}
+
+// The debug file as the user downloads it
+const debugFile = async (tab, source) => (await savedFile(tab, 'the debug file', () => tab.evaluate((s) => window.fv3CaptureDebug(s), source)))[1];
+
+// The file a click saves: its name and its JSON
+async function savedFile(tab, what, act) {
+    const [download] = await Promise.all([tab.waitForEvent('download', { timeout: 10000 }).catch(() => { throw new Error(`${what} was not saved within 10 s`); }), act()]);
+    return [download.suggestedFilename(), JSON.parse(fs.readFileSync(await download.path(), 'utf8'))];
+}
+
+// The settings page's export buttons, each clicked as a user does: a folder's own, all of a list's, everything, and the CSS tool's
+async function exportsSave(tab, v) {
+    await load(tab, { ...v, page: 'Settings/FolderView3' });
+    const saves = async (button, file, read, expected) => {
+        const [name, content] = await savedFile(tab, `${button} on the settings page: a file`, () => tab.click(button));
+        check(file.test(name) && same(read(content), expected), `${v.where}: ${button} on the settings page saved ${name} with ${JSON.stringify(read(content))}`);
+    };
+    const names = (map) => Object.values(map).map((folder) => folder.name).sort();
+    for (const [button, file, read, expected] of [
+        ['tr:has-text("Media") button[onclick^="downloadDocker("]', /^Media\.json$/, (f) => [f.name], ['Media']],
+        ['button[onclick="downloadDocker()"]', /^Docker\.json$/, names, ['Media', SPARE, 'Tools']],
+        ['tr:has-text("Lab") button[onclick^="downloadVm("]', /^Lab\.json$/, (f) => [f.name], ['Lab']],
+        ['button[onclick="downloadVm()"]', /^VM\.json$/, names, ['Lab']],
+        ['button[onclick="fv3ExportAll()"]', /^fv3-backup-\d{4}-\d\d-\d\d\.json$/, (f) => names(f.docker), ['Media', SPARE, 'Tools']],
+    ]) await saves(button, file, read, expected);
+    await withCssTool(v, async (saveStyle) => {
+        await saveStyle({ toggle_style: 'pill' }, 'the pill toggle style');
+        await load(tab, { ...v, page: 'Settings/FolderView3' });
+        await tab.click('button[data-tab="css"]');
+        await tab.click('button[data-tier="customize"]');
+        // The tool's own picker shows the saved style once its config is read
+        await tab.waitForSelector('.fv3-toggle-option.active .fv3-toggle-preview-pill', { timeout: 20000 });
+        await saves('#fv3-css-export', /^fv3-css-config\.json$/, (f) => [f.toggle_style], ['pill']);
+    });
+}
+
+// The debug file on a list whose settings Unraid's own controls change: it tells each one, finds every row under its headers, and names
+// a header moved off its column
+async function debugTells(tab, v) {
+    const source = v.page === 'Docker' ? 'DOCKER' : 'VM', table = v.page === 'Docker' ? 'docker_containers' : 'kvm_table';
+    await load(tab, v);
+    await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+    await settled(tab, rowsOffHeaders, [`#${table}`, LIST[v.page]]);
+    const file = await debugFile(tab, source);
+    const { env } = file;
+    check(file.version === '2099.01.01', `${v.where}: the debug file gives FV3's version as ${JSON.stringify(file.version)}`);
+    check(file.unraidSettings?.display?.resize === (v.fixed ? '1' : '0') && env.pageState.listingHeightFixed === !!v.fixed,
+        `${v.where}: the debug file tells the listing height as ${JSON.stringify(file.unraidSettings?.display?.resize)}, on the page as ${env.pageState.listingHeightFixed}`);
+    check(same(env.misaligned, { [table]: [] }), `${v.where}: with every row under its headers, the debug file says ${JSON.stringify(env.misaligned)}`);
+    check(env.tableGeom?.overflow, `${v.where}: the debug file has no width measurements of the list`);
+    const own = env.foreignInlineStyles.filter((style) => style.snippet.includes('fv3-'));
+    check(!own.length, `${v.where}: the debug file lists FV3's own styles as another plugin's: ${JSON.stringify(own)}`);
+    const locks = await tab.evaluate(() => [0, 1, 2].map((n) => { if (n) LockButton(); return window.fv3CollectEnv().pageState.unlocked; }));
+    check(same(locks, [false, true, false]), `${v.where}: with the list locked, unlocked and locked again, the debug file says unlocked ${locks.join(', ')}`);
+    if (v.page === 'Docker') {
+        // Unraid's own view switch, there and back: the file must follow the column it shows
+        for (const n of [0, 1, 2]) {
+            if (n) await tab.evaluate(() => document.querySelector('.advancedview').click());
+            const [told, shown] = await settled(tab, () => [window.fv3CollectEnv().advancedViewDocker, !!document.querySelector('#docker_containers th.advanced').getClientRects().length]);
+            check(told === shown && shown === ((HEADER_VIEWS[v.theme] === 'advanced') !== (n === 1)), `${v.where}: the CPU & Memory column is ${shown ? 'shown' : 'hidden'} after ${n} presses of the view switch, and the debug file says advanced view is ${told}`);
+        }
+    }
+    const moved = await tab.evaluate((t) => {
+        const head = document.querySelector(`#${t} > thead > tr > th:nth-child(2)`);
+        const was = head.style.cssText;
+        head.style.cssText += '; position: relative; left: 40px';
+        const told = [head.textContent.trim(), window.fv3CollectEnv().misaligned[t]];
+        head.style.cssText = was;
+        return told;
+    }, table);
+    check(moved[1].length === 1 && moved[1][0].startsWith(`${moved[0]}: header `), `${v.where}: with ${moved[0]}'s header 40 px off its column, the debug file says ${JSON.stringify(moved[1])}`);
+    // As custom CSS hides a column: the last header a folder row's wide cell spans, over a cell of its own in a loose row
+    const [spanning, gone, lines] = await tab.evaluate((t) => {
+        const cells = [...document.querySelector(`#${t} tr.folder`).cells], wide = cells.findIndex((td) => td.colSpan > 1);
+        const heads = [...document.querySelectorAll(`#${t} > thead > tr > th`)], last = heads[wide + cells[wide].colSpan - 1];
+        last.style.display = 'none';
+        return [heads[wide].textContent.trim(), last.textContent.trim(), window.fv3CollectEnv().misaligned[t]];
+    }, table);
+    for (const start of [`${spanning}: header `, `${gone}: no header shown, row `]) {
+        check(lines.some((line) => line.startsWith(start)), `${v.where}: with the ${gone} header hidden, the debug file has no line "${start}...": ${JSON.stringify(lines)}`);
+    }
+}
+
+// The debug file follows the Dashboard: "Started only" and a tile closed and opened by their own controls, a tile hidden as Unraid's
+// tile settings hide it, and a tile moved to the top of another column
+async function debugTellsTiles(tab, v) {
+    const read = () => settled(tab, () => { const s = window.fv3CollectEnv().pageState; return [s.startedOnly.apps, s.startedOnly.vms, s.tiles.docker.shown, s.tiles.docker.open, s.tiles.vm.shown, s.tiles.vm.open]; });
+    const press = { started: () => document.querySelector('#apps').click(), tile: () => openClose($('#docker_view .fa-chevron-up, #docker_view .fa-chevron-down').first()),
+        hide: () => $('#vm_view').hide(), show: () => $('#vm_view').show() };
+    for (const [what, act, expected] of [['as drawn', null, [false, false, true, true, true, true]], ['with Started only on', 'started', [true, false, true, true, true, true]],
+        ['with Started only off again', 'started', [false, false, true, true, true, true]], ['with the Docker tile closed', 'tile', [false, false, true, false, true, true]],
+        ['with the Docker tile open again', 'tile', [false, false, true, true, true, true]], ['with the VM tile hidden', 'hide', [false, false, true, true, false, false]],
+        ['with the VM tile shown again', 'show', [false, false, true, true, true, true]]]) {
+        if (act) await tab.evaluate(press[act]);
+        const got = await read();
+        check(same(got, expected), `${v.where}: ${what}, the debug file has Started only for apps and VMs, the Docker tile shown and open, the VM tile shown and open as ${got.join(', ')}, not ${expected.join(', ')}`);
+    }
+    for (const column of ['db_box1', 'db_box2']) {
+        const { docker, vm } = await tab.evaluate((id) => { $('#' + id).prepend($('#vm_view')); return window.fv3CollectEnv().pageState.tiles; }, column);
+        check(vm.column === column && vm.place === 1 && !(docker.column === column && docker.place === 1), `${v.where}: with the VM tile moved to the top of ${column}, the debug file puts it at ${vm.column} ${vm.place}, the Docker tile at ${docker.column} ${docker.place}`);
     }
 }
 

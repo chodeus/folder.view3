@@ -176,6 +176,18 @@ check($stamp !== false && abs($stamp - time()) < 300, 'export_all: not stamped w
 $raw = trim((string)@file_get_contents("$flash/error.log"));
 $log = get_json('read_error_log.php', $status);
 check($status === 200 && $log === ['log' => implode("\n", array_slice($raw === '' ? [] : explode("\n", $raw), -200))], "read_error_log: status $status, not the log's tail");
+// Unraid's settings for the debug file: the asked keys as this fake has them, nothing else of dynamix.cfg, docker.cfg or domain.cfg
+$unraid = get_json('read_unraid_settings.php', $status);
+$keys = array_keys($unraid['display'] ?? []);
+sort($keys);
+check($status === 200 && ($unraid['version'] ?? null) === $version && $keys === ['font', 'locale', 'resize', 'rtl', 'tabs', 'theme', 'width']
+    && $unraid['display']['resize'] === '0' && $unraid['docker'] === ['DOCKER_ENABLED' => 'yes', 'DOCKER_READMORE' => 'yes'] && $unraid['vm'] === ['SERVICE' => 'enable'],
+    "read_unraid_settings: status $status, " . json_encode($unraid));
+rename('/boot/config/domain.cfg', '/boot/config/domain.cfg.away');
+$unraid = get_json('read_unraid_settings.php', $status);
+rename('/boot/config/domain.cfg.away', '/boot/config/domain.cfg');
+check($status === 200 && $unraid['version'] === $version && $unraid['docker']['DOCKER_ENABLED'] === 'yes' && array_key_exists('vm', $unraid) && $unraid['vm'] === null,
+    "read_unraid_settings with no domain.cfg: status $status, " . json_encode($unraid));
 [$status, $body] = req('GET', '/plugins/folder.view3/server/version.php');
 check($status === 200 && $body === '2099.01.01', "version: status $status, $body");
 // Logical CPUs, as this container's /proc/cpuinfo lists them
