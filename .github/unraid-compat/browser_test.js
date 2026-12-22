@@ -157,8 +157,8 @@ function testHelpers() {
         const panel = [...folder.parentElement.querySelectorAll(':scope > .fv3-fullwidth-panel')].find((p) => p.dataset.folderName === named);
         return [...folder.querySelectorAll('.folder-storage > span.outer, .folder-showcase > span.outer'), ...(panel?.querySelectorAll(':scope > span.outer') || [])];
     };
-    // A VM's open details (child-id) are not a list entry
-    const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr:not([child-id])`)].filter(seen).map((row) => row.classList.contains('folder')
+    // Neither a VM's open details (child-id) nor an orphan image (Docker's only tr.advanced) is a list entry
+    const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr:not([child-id], .advanced)`)].filter(seen).map((row) => row.classList.contains('folder')
         ? `${row.querySelector('.folder-appname').innerText.trim()} [${[...row.querySelectorAll('.folder-preview span.outer')].filter(seen).map(name).join(', ')}]`
         : name(row.querySelector(`td.${nameCell} span.outer`)));
     // What scrolls a list: the list itself where it scrolls on its own (7.0-7.1's fixed table header), else the page
@@ -230,8 +230,11 @@ const editorView = (v) => LIST[v.page] && v.theme === THEMES[0];
 // Docker's columns across window widths: Basic view at the second theme's first width, Advanced at the third's
 const HEADER_VIEWS = { [THEMES[1]]: 'basic', [THEMES[2]]: 'advanced' };
 const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[0][0];
-// The VM list's columns: the second theme at its first width
+// The same under "Listing height: fixed", in the second width's view: one view's 90 s is too short for both. The window is the first width's
+const fixedView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[1][0];
+// The VM list's columns: the second theme at its first width. Under "Listing height: fixed" the third: the second's page always scrolls there
 const vmHeaderView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[0][0];
+const vmFixedView = (v) => v.page === 'VMs' && v.theme === THEMES[2] && v.width === SIZES[0][0];
 // The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
 const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width === SIZES[0][0];
 // FV3's own toggle styles, and the part of each one's switch that carries its On colour
@@ -240,6 +243,8 @@ const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // Docker's folder previews as a folder opens and shuts: the same theme and width
 const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
+// Unraid's list request failing, and folders dragged to other places: the same theme at its second width. The window is the first width's
+const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[1][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
@@ -258,7 +263,7 @@ async function reloadList(tab, page, i) {
     const before = await tab.evaluate(count, DRAWN[page]);
     await tab.evaluate(() => window.loadlist());
     await tab.waitForFunction(([names, was]) => names.every((name, k) => window.fv3Test.events.filter((e) => e === name).length > was[k]), [DRAWN[page], before], { timeout: 20000 })
-        .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
+        .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1})`); });
 }
 
 // 3 list reloads, each held 50 ms in the task its rows land in, so a frame falls due before any timer FV3 could wait for: no frame
@@ -365,6 +370,52 @@ async function reloadsKeepNothing(tab, { where, page }) {
     if (page !== 'Docker' || !older(version, '7.2')) check(!kept, `${where}: ${kept} of the ${rows} rows of the list first drawn are still in memory after Unraid reloaded it 3 times: a reload must free the list it replaces`);
     const added = Object.entries(await listeners()).filter(([k, n]) => n > (had[k] || 0)).map(([k, n]) => `${k} ${had[k] || 0} -> ${n}`);
     check(!added.length, `${where}: Unraid's 3 list reloads added listeners to what a reload keeps: ${added.join(', ')}`);
+}
+
+// Unraid's list request cut off once, then twice in a row with the spinner on: FV3 sends it once more, the spinner ends either way, a banner
+// tells of the second failure alone until a list loads, and the list on the page stays
+async function listRequestsFail(tab, v) {
+    const { where, page } = v, before = v.errors.length;
+    const spins = () => [...document.querySelectorAll('div.spinner.fixed')].some((el) => el.getClientRects().length > 0);
+    const banners = () => tab.evaluate(() => window.fv3Test.banners);
+    const was = await settled(tab, READ[page]);
+    const kept = async (what) => { const got = await settled(tab, READ[page]); check(same(got, was), `${where}: ${what}, the list is ${JSON.stringify(got)}, not ${JSON.stringify(was)}`); };
+    let asked = 0, cut = 1, after = 0;
+    await tab.route(LIST_URL[page], async (route) => {
+        if (asked++ >= cut) return route.continue();
+        await new Promise((r) => setTimeout(r, after));
+        return route.abort();
+    });
+    try {
+        await reloadList(tab, page, 0);
+        // Unraid's timer starts the spinner half a second after its request
+        await tab.waitForTimeout(600);
+        check(asked === 2, `${where}: a list request that failed once was sent ${asked} times, not 2`);
+        check(!await settled(tab, spins), `${where}: the spinner turns on after the list was loaded at the second try`);
+        check(!(await banners()).length, `${where}: a list loaded at the second try showed a banner: ${(await banners()).join(' | ')}`);
+        await kept('after a list request that failed once');
+        [asked, cut, after] = [0, 2, 700];
+        await tab.evaluate(() => window.loadlist());
+        await tab.waitForFunction(spins, null, { timeout: 5000 }).catch(() => { throw new Error("Unraid's spinner did not start within 5 s of a slow list request"); });
+        const told = await tab.waitForFunction(() => window.fv3Test.banners.length, null, { timeout: 10000 }).then(() => true, () => false);
+        const says = await banners();
+        check(told && says.length === 1 && says[0].startsWith('Could not load the list.'), `${where}: two failed list requests showed ${says.join(' | ') || 'no banner within 10 s'}`);
+        // It fades out, in 0.6 s
+        await tab.waitForTimeout(1500);
+        check(!await settled(tab, spins), `${where}: the spinner still turns after the list request failed twice`);
+        check(asked === 2, `${where}: a list request that failed twice was sent ${asked} times, not 2`);
+        await kept('after two failed list requests');
+        cut = 0;
+        await reloadList(tab, page, 1);
+        await kept('after the reload that followed two failed list requests');
+        const still = await settled(tab, () => [...document.querySelectorAll('.fv3-banner')].filter((el) => el.getClientRects().length).map((el) => el.textContent.trim()));
+        check(!still.length, `${where}: a list that loaded left the banner of the failed ones up: ${still.join(' | ')}`);
+    } finally {
+        await tab.unroute(LIST_URL[page]);
+        // What the cut requests and their banner log is no fault of the page
+        const ours = /DockerContainers\.php|VMMachines\.php|Could not load the list/;
+        v.errors.push(...v.errors.splice(before).filter((e) => !ours.test(e)));
+    }
 }
 
 // Where what scrolls the list (fv3Test.scroller) stands, after it is taken to `top` when one is given ('end' for its end)
@@ -535,9 +586,8 @@ const VIEW_LIMIT = 90000;
 
 // One page in one browser, theme and width, through one pass's steps; false when it ended before the page drew
 async function view(browser, kind, theme, [width, height], page, steps) {
-    const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, kind, theme, width, page, drew: false };
-    const { where, file } = v;
-    const errors = [];
+    const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, kind, theme, width, page, drew: false, errors: [] };
+    const { where, file, errors } = v;
     let context, tab, timer;
     try {
         context = await browser.newContext({ viewport: { width, height } });
@@ -681,19 +731,15 @@ async function fv3Steps(tab, v) {
     if (headerView(v)) await columnsHoldText(tab, v);
     if (headerView(v)) await widthsAfterNarrowing(tab, v);
     if (headerView(v)) await widthsHold(tab, v);
+    if (fixedView(v)) await underFixedHeight(v, (fixed) => widthsHold(tab, fixed));
     if (headerView(v) && HEADER_VIEWS[v.theme] === 'advanced') await statsTight(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
-    if (vmHeaderView(v)) {
-        await vmWidthsHold(tab, v);
-        await display({ resize: '1' }, 'the fixed listing height');
-        try {
-            await vmWidthsHold(tab, v, ' (listing height fixed)');
-        } finally {
-            await display({ resize: '0' }, "Unraid's own listing height back");
-        }
-    }
+    if (vmHeaderView(v)) await vmWidthsHold(tab, v);
+    if (vmFixedView(v)) await underFixedHeight(v, (fixed) => vmWidthsHold(tab, fixed));
     if (toggleView(v)) await toggleStyles(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
+    if (dragView(v)) await listRequestsFail(tab, v);
+    if (dragView(v)) await foldersDrag(tab, v);
 }
 
 // Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column
@@ -730,7 +776,7 @@ async function allInFolder(tab, page, where) {
     const rows = await settled(tab, ([l, c]) => window.fv3Test.tableRows(l, c), [list, cell]);
     return check(same(rows, FILLED[page]), `${where}: with ${loose.join(' and ')} saved into ${folder}, drawn as ${JSON.stringify(rows)}, not ${JSON.stringify(FILLED[page])}`);
 }
-const shownLoose = (list = '#docker_list') => [...document.querySelectorAll(`${list} > tr:not(.folder)`)].filter((row) => row.getClientRects().length).length;
+const shownLoose = (list = '#docker_list') => [...document.querySelectorAll(`${list} > tr:not(.folder, .advanced)`)].filter((row) => row.getClientRects().length).length;
 
 // Every list entry in a folder for one check: app-d saved into Media, or Home Assistant and Windows 11 into Lab. The folder and Unraid's
 // saved order put back after it. The check gets a function that saves other settings into that folder
@@ -738,25 +784,39 @@ const FILL = {
     Docker: { type: 'docker', id: MEDIA, folder: 'Media', loose: ['app-d'], prefs: 'dynamix.docker.manager' },
     VMs: { type: 'vm', id: LAB, folder: 'Lab', loose: ['Home Assistant', 'Windows 11'], prefs: 'dynamix.vm.manager' },
 };
-async function everyEntryInAFolder(v, page, body) {
-    const { type, id, folder, loose, prefs } = FILL[page];
+
+// Unraid's saved order of a page's list, as a function that saves it back; null, a failed check, where none is saved
+async function savedOrder(v, page) {
+    const { type, prefs } = FILL[page];
+    const ordered = await admin.get(`${base}/plugins/folder.view3/server/read_order.php?type=${type}`);
+    const order = ordered.ok() ? Object.values(await ordered.json()) : [];
+    if (!check(order.length, `${v.where}: no saved ${page} order to put back after the check: status ${ordered.status()}`)) return null;
+    return () => post(admin, `/plugins/${prefs}/include/UserPrefs.php`,
+        { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, `Unraid's saved ${page} order put back`);
+}
+
+async function everyEntryInAFolder(tab, v, page, body) {
+    const { type, id, folder, loose } = FILL[page];
     const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=${type}`);
     const kept = saved.ok() ? (await saved.json())[id] : undefined;
     if (!check(kept, `${v.where}: no ${folder} folder to save ${loose.join(' and ')} into: status ${saved.status()}`)) return;
     // An entry that joins a folder moves into its block of Unraid's saved order and stays there when it leaves: saved back too
-    const ordered = await admin.get(`${base}/plugins/folder.view3/server/read_order.php?type=${type}`);
-    const order = ordered.ok() ? Object.values(await ordered.json()) : [];
-    if (!check(order.length, `${v.where}: no saved ${page} order to put back after the check: status ${ordered.status()}`)) return;
+    const reorder = await savedOrder(v, page);
+    if (!reorder) return;
     const save = (content, what) => post(admin, '/plugins/folder.view3/server/update.php', { type, id, csrf_token: fakeToken, content: JSON.stringify(content) }, what);
     try {
+        // Orphan images left out: no folder holds one, and its row keeps the list at an open folder's wider columns
+        await tab.route(LIST_URL.Docker, async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({ response, body: (await response.text()).replace(/<tr class='advanced'>.*?<\/tr>/gs, '') });
+        });
         const filled = { ...kept, containers: [...kept.containers, ...loose] };
         await save(filled, `${loose.join(' and ')} saved into ${folder}`);
         await body((settings, what) => save({ ...filled, settings: { ...filled.settings, ...settings } }, what));
     } finally {
+        await tab.unroute(LIST_URL.Docker);
         // Each put back on its own, a failure a failed check: the check's own error stays the one thrown
-        const restores = [() => save(kept, `${folder} saved back`), () => post(admin, `/plugins/${prefs}/include/UserPrefs.php`,
-            { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, `Unraid's saved ${page} order put back`)];
-        for (const restore of restores) await restore().catch((e) => check(false, `${v.where}: ${e.message}`));
+        for (const restore of [() => save(kept, `${folder} saved back`), reorder]) await restore().catch((e) => check(false, `${v.where}: ${e.message}`));
     }
 }
 
@@ -780,7 +840,7 @@ async function widthsAfterNarrowing(tab, v) {
     const table = () => Math.round(document.querySelector('#docker_containers').getBoundingClientRect().width);
     const [, opened, open] = OPEN.Docker;
     const resize = (width) => resizeTo(tab, width);
-    await everyEntryInAFolder(v, 'Docker', async () => {
+    await everyEntryInAFolder(tab, v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
         await tab.setViewportSize({ width: 1600, height: SIZES[0][1] });
         await load(tab, v);
@@ -819,7 +879,7 @@ async function widestStats(tab, v) {
 // Every container in a folder, every folder shut, in the narrowest window under SIZES[0] too narrow for CPU & Memory's widest text: the
 // list still fits it, and the first stats too wide for that column move the columns at most once, to where each line fits
 async function statsTight(tab, v) {
-    await everyEntryInAFolder(v, 'Docker', async () => {
+    await everyEntryInAFolder(tab, v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
         await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
         await load(tab, v);
@@ -856,12 +916,87 @@ async function statsTight(tab, v) {
     });
 }
 
-// Every container in a folder (app-b's long image tag in Media is the widest Version): the columns drawn with every folder shut hold
-// through the widest stats (Advanced view), Media opened and shut, a resize with Media open, and a list reload
+// Display Settings' "Listing height" set to Fixed for one check, which gets the view named so. Unraid's own back after it
+async function underFixedHeight(v, body) {
+    await display({ resize: '1' }, 'the fixed listing height');
+    try {
+        await body({ ...v, where: `${v.kind} ${v.theme} ${SIZES[0][0]}px ${v.page} (listing height fixed)`, fixed: true });
+    } finally {
+        await display({ resize: '0' }, "Unraid's own listing height back");
+    }
+}
+
+// act (run in the page), then what read gives for each of the next frames drawn. Read in a task queued from requestAnimationFrame: it
+// runs once that frame's layout, resize observers and paint are done
+const framesAfter = (tab, frames, act, read, arg) => tab.evaluate(async ([n, a, r, x]) => {
+    const [run, look] = [a, r].map((src) => (0, eval)(`(${src})`));
+    run(x);
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(await new Promise((done) => requestAnimationFrame(() => setTimeout(() => done(look(x))))));
+    return out;
+}, [frames, act.toString(), read.toString(), arg]);
+
+// 40 more rows: drawn as one table, as FV3 measures a fixed-height list, it is taller than the window and brings up the page's scrollbar
+function longerList(list) {
+    const body = document.querySelector(list), row = body.querySelector(':scope > tr:not(.folder)');
+    body.append(...Array.from({ length: 40 }, () => row.cloneNode(true)));
+}
+
+// A row dragged by its handle until the pointer is at the height `to` gives, then let go; held runs before that. With no `to` it moves
+// 6 px and is let go in its own place, so no new order is saved
+async function draggedRow(tab, row, held, to) {
+    await tab.evaluate(() => window.LockButton());
+    const grip = tab.locator(`${row} .mover`).first();
+    await grip.hover();
+    const at = await grip.boundingBox(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+    const end = to ? await to() : y + 6;
+    await tab.mouse.down();
+    // Unraid's drag starts 100 ms after the press
+    await tab.waitForTimeout(150);
+    // In steps, as a hand moves it: the sortable measures its rows again after each place the row passes
+    for (let i = 1, steps = Math.ceil(Math.abs(end - y) / 6) + 1; i <= steps; i++) {
+        await tab.mouse.move(x, y + (end - y) * i / steps);
+        await tab.waitForTimeout(10);
+    }
+    await tab.waitForSelector('tr.ui-sortable-placeholder', { state: 'attached', timeout: 5000 });
+    await held();
+    await tab.mouse.up();
+    await tab.waitForSelector('tr.ui-sortable-placeholder', { state: 'detached', timeout: 5000 });
+    await tab.evaluate(() => window.LockButton());
+}
+
+// The window made 200 px shorter, then put back: a fixed-height list gets 200 px shorter with it, down to Unraid's shortest, 330 px
+async function followsWindow(tab, v, list) {
+    const height = () => tab.evaluate((l) => Math.round(document.querySelector(l).getBoundingClientRect().height), list);
+    // 7.2 and later resize the list on a timer: read once it stops
+    await tab.waitForTimeout(500);
+    const tall = await height(), want = Math.max(tall - 200, 330);
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] - 200 });
+    await tab.waitForFunction(([l, h]) => Math.round(document.querySelector(l).getBoundingClientRect().height) === h, [list, want], { timeout: 3000 }).catch(() => {});
+    const short = await height();
+    check(short === want, `${v.where}: in a window 200 px shorter the ${tall} px list is ${short} px tall, not ${want}`);
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+}
+
+// The table's box 17 px narrower with no window resize, as when the page's scrollbar shows: how far each of the first 3 frames drawn
+// runs past it. The box is put back after
+async function narrowedBox(tab, table) {
+    const frames = await framesAfter(tab, 3, (t) => { document.querySelector(t).parentElement.style.marginRight = '17px'; }, boxOverrun, table);
+    await tab.evaluate((t) => { document.querySelector(t).parentElement.style.marginRight = ''; }, table);
+    return frames;
+}
+
+// Every container in a folder: the columns drawn with every folder shut hold through the widest stats, Media opened and shut, a resize
+// with it open and a list reload, each row under its headers. "Listing height: fixed" (v.fixed) adds tight windows and view switches
 async function widthsHold(tab, v) {
     const mode = HEADER_VIEWS[v.theme];
     const [, opened, open] = OPEN.Docker;
-    await everyEntryInAFolder(v, 'Docker', async () => {
+    const rows = ['#docker_containers', '#docker_list'];
+    const lined = async (after) => {
+        const off = await settled(tab, rowsOffHeaders, rows);
+        check(!off, `${v.where}: in ${mode} view, ${after}, ${off}`);
+    };
+    await everyEntryInAFolder(tab, v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
         await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
         await load(tab, v);
@@ -871,7 +1006,10 @@ async function widthsHold(tab, v) {
         const held = async (after) => {
             const now = await settled(tab, headerWidths);
             check(same(now, drawn), `${v.where}: in ${mode} view, Docker's columns drawn as ${drawn.join(', ')} px with every folder shut are ${now.join(', ')} px after ${after}`);
+            await lined(`after ${after}`);
         };
+        await lined('with every folder shut');
+        if (v.fixed) await draggedRow(tab, `${rows[1]} > tr.folder`, () => lined('with a folder dragged'));
         if (mode === 'advanced') {
             if (!await widestStats(tab, v)) return;
             // Wait 3.5 s: a re-measure timed after the first draw that moves a column shows in the widths read next
@@ -885,6 +1023,7 @@ async function widthsHold(tab, v) {
         // Open, where FV3 sized the open columns to fit the list (shared.js: expanded within targetW): only Uptime (th.five) and Volume
         // Mappings (6, its volMappingsIdx) differ from the shut widths, Uptime taking what Volume gives. Else the list scrolls
         const openNow = await settled(tab, headerWidths);
+        await lined('with Media open');
         const fitsList = await tab.evaluate(() => { const s = window.fv3GetWidthState().snapshots; return s.expanded.reduce((a, w) => a + w, 0) <= s.targetW + 1; });
         if (fitsList) {
             const uptime = await tab.evaluate(() => [...document.querySelectorAll('#docker_containers > thead > tr > th')].findIndex((th) => th.classList.contains('five')));
@@ -910,6 +1049,49 @@ async function widthsHold(tab, v) {
         await held('the window resized with Media open and Media shut');
         await reloadList(tab, 'Docker', 0);
         await held('a list reload');
+        // Drawn with every container stopped (no network, address or ports), then the list reloaded with them running
+        await tab.evaluate((list) => document.querySelectorAll(`${list} tr:not(.folder)`).forEach((tr) => [2, 3, 4, 5].forEach((i) => { tr.cells[i].textContent = ''; })), rows[1]);
+        await resizeTo(tab, SIZES[0][0] + 1);
+        await resizeTo(tab, SIZES[0][0]);
+        await reloadList(tab, 'Docker', 0);
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open after the reload within 20 s (${opened.join(', ')})`); });
+        const started = await settled(tab, headerWidths);
+        check(same(started, openNow), `${v.where}: in ${mode} view, Docker's columns with Media open are ${openNow.join(', ')} px, not the ${started.join(', ')} px they are once its stopped containers have started`);
+        await open(tab);
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        await held('its containers started');
+        const frames = await narrowedBox(tab, rows[0]);
+        check(!fitsList || frames.every((o) => o <= 0), `${v.where}: in ${mode} view, the first 3 frames drawn after the list's box narrows 17 px run Docker's list ${frames.join(', ')} px past it, not 0`);
+        await held("the list's box narrowed 17 px and put back");
+        if (!v.fixed) return;
+        await open(tab);
+        // Unraid's Basic/Advanced switch and back, with Media open: each frame drawn for about 0.5 s, past the 0.25 s glide of an unfixed list
+        for (const to of ['the other view', `${mode} view again`]) {
+            const off = (await framesAfter(tab, 30, () => { document.querySelector('.advancedview').parentElement.querySelector('.switch-button-background').click(); }, rowsOffHeaders, rows)).filter(Boolean);
+            check(!off.length, `${v.where}: switched from ${mode} view, ${off.length} of 30 frames of ${to} are out of line: ${off[0]}`);
+        }
+        // 1310 px: Basic view's labels need more than their columns there
+        for (const width of [1310, 1000]) {
+            await resizeTo(tab, width);
+            await lined(`in a ${width} px window with Media open`);
+        }
+        await tab.evaluate(longerList, rows[1]);
+        await resizeTo(tab, SIZES[0][0]);
+        await lined('with 40 more rows');
+        await followsWindow(tab, v, rows[1]);
+        if (mode === 'advanced') {
+            // An orphan image listed again, and Uptime wider than CPU & Memory: its last cell sits under Uptime from Unraid 7.4, under the other before
+            await tab.unroute(LIST_URL.Docker);
+            await reloadList(tab, 'Docker', 0);
+            const orphans = await tab.evaluate((list) => {
+                document.querySelector(`${list} > tr:not(.folder, .advanced) > td:last-child > div`).firstChild.data = 'Uptime: About a minute (health: starting)';
+                return [...document.querySelectorAll(`${list} > tr.advanced`)].filter((tr) => tr.getClientRects().length).length;
+            }, rows[1]);
+            check(orphans === 1, `${v.where}: ${orphans} orphan images are listed, not 1`);
+            await resizeTo(tab, SIZES[0][0] + 1);
+            await lined('with an orphan image and a container in its health check');
+        }
     });
 }
 
@@ -966,7 +1148,7 @@ function pressedFrames(id) {
 
 // With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does
 async function previewsFitAtOnce(tab, v) {
-    await withCssTool(v, (saveStyle) => everyEntryInAFolder(v, 'Docker', async (saveSettings) => {
+    await withCssTool(v, (saveStyle) => everyEntryInAFolder(tab, v, 'Docker', async (saveSettings) => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
         for (const [mode, { settings, style = {}, ...want }] of Object.entries(PREVIEW_MODES)) {
             const where = `${v.where}: Media's preview ${mode}`;
@@ -1000,20 +1182,22 @@ async function previewsFitAtOnce(tab, v) {
     }));
 }
 
-// Lab holds Debian 12, the widest IP Address. At the first width and 1000 px, also under "Listing height: fixed" (how): Name is its
+// Lab holds Debian 12, the widest IP Address. At the first width and 1000 px, also under "Listing height: fixed" (v.fixed): Name is its
 // longest line, no wider than Unraid's, the columns hold as Lab and each VM's details open and shut, and each row sits under them
-async function vmWidthsHold(tab, v, how = '') {
+async function vmWidthsHold(tab, v) {
     const [folder, opened, open] = OPEN.VMs;
     const table = '#kvm_table';
     await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
     await load(tab, v);
     await waitEvents(tab, DRAWN.VMs).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.VMs.join(', ')})`); });
+    // The page's scrollbar shown from the start: Lab opening may bring it up, and the columns then give way to it
+    if (!v.fixed) await tab.addStyleTag({ content: 'html { overflow-y: scroll; }' });
     const ip = await tab.evaluate(() => {
         const col = [...document.querySelectorAll('#kvm_table > thead > tr > th')].findIndex((th) => th.textContent.trim() === 'IP Address');
         const row = [...document.querySelectorAll('#kvm_list tr')].find((tr) => tr.querySelector(':scope > td.vm-name span.inner a')?.textContent.trim() === 'Debian 12');
         return row?.cells[col]?.textContent ?? null;
     });
-    check(ip?.includes('192.168.1.52'), `${v.where}${how}: Debian 12's IP Address reads ${JSON.stringify(ip)}, not 192.168.1.52, so the widest IP is not in the list`);
+    check(ip?.includes('192.168.1.52'), `${v.where}: Debian 12's IP Address reads ${JSON.stringify(ip)}, not 192.168.1.52, so the widest IP is not in the list`);
     let drawn, where;
     const lined = async (after) => {
         const off = await settled(tab, rowsOffHeaders, [table, LIST.VMs]);
@@ -1026,9 +1210,10 @@ async function vmWidthsHold(tab, v, how = '') {
     };
     for (const width of [SIZES[0][0], 1000]) {
         if (width !== SIZES[0][0]) await resizeTo(tab, width, 'VMs');
-        where = `${v.where}${how}, ${width} px`;
+        where = `${v.where}, ${width} px`;
         drawn = await settled(tab, headerWidths, table);
         await lined(`with ${folder} shut`);
+        if (v.fixed) await draggedRow(tab, `${LIST.VMs} > tr.folder`, () => lined(`with ${folder} dragged`));
         await open(tab);
         await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
         const rows = (await settled(tab, READ.VMs)).rows;
@@ -1048,17 +1233,8 @@ async function vmWidthsHold(tab, v, how = '') {
         await open(tab);
         await held(`with ${folder} opened and shut`);
         if (width !== SIZES[0][0]) continue;
-        // The list's box 17 px narrower with no window resize, as when a folder opening shows the page's scrollbar: each frame drawn fits it.
-        // Read in a task queued from requestAnimationFrame: it runs once that frame's layout, resize observers and paint are done
-        const frames = await tab.evaluate(async ([t, read]) => {
-            const overrun = (0, eval)(`(${read})`);
-            document.querySelector(t).parentElement.style.marginRight = '17px';
-            const out = [];
-            for (let i = 0; i < 3; i++) out.push(await new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(overrun(t))))));
-            return out;
-        }, [table, boxOverrun.toString()]);
+        const frames = await narrowedBox(tab, table);
         check(frames.every((o) => o <= 0), `${where}: the first 3 frames drawn after the list's box narrows 17 px run the VM list ${frames.join(', ')} px past it`);
-        await tab.evaluate((t) => { document.querySelector(t).parentElement.style.marginRight = ''; }, table);
         // A VM named past Name's narrowest: Name grows to its line and its 10 px, no further, then back with the name
         const rename = async (from, to) => {
             const runs = await tab.evaluate(() => window.fv3GetVmWidthState().runs);
@@ -1076,6 +1252,23 @@ async function vmWidthsHold(tab, v, how = '') {
         await rename(LONG, 'Home Assistant');
         await held('with the VM named back');
     }
+    if (v.fixed) {
+        await tab.evaluate(longerList, LIST.VMs);
+        // Scrolled past Lab, whose VM is shown while the columns are measured: the list keeps its place. Before the reload below, which
+        // holds the place itself (fv3HoldPlace)
+        const place = await tab.evaluate(async (list) => {
+            const body = document.querySelector(list), runs = window.fv3GetVmWidthState().runs;
+            body.scrollTop = 100;
+            fv3ScheduleVmWidths();
+            while (window.fv3GetVmWidthState().runs === runs) await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+            return body.scrollTop;
+        }, LIST.VMs);
+        check(place === 100, `${where}: the VM list scrolled down 100 px in its box is ${place} px down after its columns are measured`);
+        await lined('with 40 more rows');
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await followsWindow(tab, v, LIST.VMs);
+        await tab.setViewportSize({ width: 1000, height: SIZES[0][1] });
+    }
     await reloadList(tab, 'VMs', 0);
     await held('after a list reload');
     // Unraid reloads the list with the details its vmshow cookie names open: with none, the same columns
@@ -1083,10 +1276,70 @@ async function vmWidthsHold(tab, v, how = '') {
     await reloadList(tab, 'VMs', 0);
     await held("after a list reload with each VM's details shut");
     // Lab's row alone: its middle cell spans the columns no VM's row sizes
-    await everyEntryInAFolder(v, 'VMs', async () => {
+    await everyEntryInAFolder(tab, v, 'VMs', async () => {
         await reloadList(tab, 'VMs', 0);
         if (!(await allInFolder(tab, 'VMs', where))) return;
         await lined(`with every VM in ${folder} and ${folder} shut`);
+    });
+}
+
+// A folder taller than the row it passes, dragged by its handle: Lab a place down, to the end and back to the top; Media, its preview on
+// more lines, to the top and back. After each the page draws that order, no row missing, and again once loaded anew
+async function foldersDrag(tab, v) {
+    const { page } = v, list = LIST[page], id = FILL[page].id, row = `${list} > tr.folder-id-${id}`;
+    const entries = tab.locator(`${list} > tr.sortable:visible`);
+    const names = () => tab.evaluate(([l, c]) => window.fv3Test.tableRows(l, c), page === 'Docker' ? ['docker_list', 'ct-name'] : ['kvm_list', 'vm-name']);
+    const drawn = async () => {
+        await load(tab, v);
+        await waitEvents(tab, DRAWN[page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[page].join(', ')})`); });
+        return settled(tab, READ[page]);
+    };
+    // Past the second entry's middle, or 15 px past the list's first or last
+    const second = async () => { const b = await entries.nth(1).boundingBox(); return b.y + b.height * 0.75; };
+    const top = async () => (await entries.first().boundingBox()).y - 15;
+    const end = async () => { const b = await entries.last().boundingBox(); return b.y + b.height + 15; };
+    const order = (rows) => (page === 'VMs' ? { rows, details: WANT.VMs.shut.details } : rows);
+    const move = async (what, to, rows) => {
+        // Unraid saves the order, then FV3 its copy of it
+        const saved = tab.waitForResponse((r) => r.url().includes('/update_order.php'), { timeout: 10000 }).catch(() => null);
+        let held;
+        await draggedRow(tab, row, async () => { held = await names(); }, to);
+        check(held.length === rows.length, `${v.where}: ${what}, held there, the list shows ${JSON.stringify(held)}, not all ${rows.length} of its entries`);
+        const got = await settled(tab, READ[page]);
+        if (!check(same(got, order(rows)), `${v.where}: ${what}, the list is ${JSON.stringify(got)}, not ${JSON.stringify(order(rows))}`)) return false;
+        if (!check(await saved, `${v.where}: ${what}, no new order was saved within 10 s`)) return false;
+        const again = await drawn();
+        return check(same(again, order(rows)), `${v.where}: ${what}, the page loaded anew lists ${JSON.stringify(again)}, not ${JSON.stringify(order(rows))}`);
+    };
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+    if (page === 'VMs') {
+        const [lab, ha, win] = WANT.VMs.shut.rows;
+        const reorder = await savedOrder(v, page);
+        if (!reorder) return;
+        try {
+            await drawn();
+            if (!await move('Lab dragged a place down', second, [ha, lab, win])) return;
+            if (!await move('Lab dragged past the last VM', end, [ha, win, lab])) return;
+            if (!await move('Lab dragged past the first VM', top, [lab, ha, win])) return;
+            const open = (l) => [...document.querySelectorAll(`${l} > tr[child-id] table`)].filter((t) => t.getClientRects().length).length;
+            await press(entries.nth(1).locator('a[onclick*="toggle_id"]').first(), `${ha}'s name`);
+            if (!check(await settled(tab, open, list) === 1, `${v.where}: ${ha}'s name did not open its details`)) return;
+            // Unraid hides a dragged VM's own details while it is held
+            await draggedRow(tab, `${list} > tr.sortable:not(.folder)`, async () => check(await tab.evaluate(open, list) === 0, `${v.where}: ${ha}'s open details stay behind while it is dragged`));
+            check(await settled(tab, open, list) === 1, `${v.where}: ${ha} let go in its own place lost its open details`);
+        } finally {
+            await reorder().catch((e) => check(false, `${v.where}: ${e.message}`));
+        }
+        return;
+    }
+    await everyEntryInAFolder(tab, v, page, async (saveSettings) => {
+        await saveSettings({ preview_overflow: 1, preview_text_width: '400px' }, "Media's preview on more lines");
+        const [spare, media, tools] = FILLED.Docker;
+        await drawn();
+        const [first, tall] = [await entries.first().boundingBox(), await tab.locator(row).boundingBox()];
+        if (!check(tall.height > first.height * 1.5, `${v.where}: Media's row is ${tall.height} px tall, not well over the first row's ${first.height} px`)) return;
+        if (!await move('Media dragged past the first folder', top, [media, spare, tools])) return;
+        await move('Media dragged a place down', second, [spare, media, tools]);
     });
 }
 
@@ -1166,7 +1419,9 @@ async function mixedAutostart(tab, where) {
     const want = (folder, label, appB) => ({ folder, label, beside: true, members: { 'app-a': { on: true, knob: onKnob }, 'app-b': appB ? { on: true, knob: onKnob } : { on: false, knob: offKnob } } });
     const mixed = want({ on: false, mixed: true, knob: 0 }, 'Mix', false);
     if (!check(same(start, mixed) && onKnob !== offKnob, `${where}: Media's autostart switch is drawn as ${JSON.stringify(start)}, not mixed: ${JSON.stringify(mixed)}`)) return;
-    await press(tab.locator(`#folder-${MEDIA}-auto ~ .switch-button-background`), "Media's autostart switch");
+    // Media's own switch is redrawn once its members' saves end, not while one runs
+    await Promise.all([tab.waitForResponse((r) => r.url().includes('/UpdateConfig.php'), { timeout: 10000 }),
+        press(tab.locator(`#folder-${MEDIA}-auto ~ .switch-button-background`), "Media's autostart switch")]);
     const all = await read(), allOn = want({ on: true, mixed: false, knob: onKnob }, 'On', true);
     if (!check(same(all, allOn), `${where}: a click on Media's mixed autostart switch drew ${JSON.stringify(all)}, not ${JSON.stringify(allOn)}`)) return;
     await press(tab.locator('input.autostart[container="app-b"] ~ .switch-button-background'), "app-b's autostart switch");
@@ -1216,7 +1471,8 @@ function hookFiles(webgui) {
     const webgui = path.resolve(__dirname, '../..', tree || '');
     if (!fs.existsSync('/.dockerenv') || !fakeToken || !fs.existsSync(`${webgui}/emhttp`)) { console.error('Run browser_test.sh: this needs the fake Unraid it starts and its webGUI tree'); process.exit(2); }
     if (!ALONE) check(!fv3Unload.length, `FV3 adds an unload handler, which Chromium never runs: ${fv3Unload.join(', ')}`);
-    const browsers = { chromium: await chromium.launch(), firefox: await firefox.launch() };
+    // Chromium with its scrollbars, which Playwright hides: a list's own takes room from its rows
+    const browsers = { chromium: await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] }), firefox: await firefox.launch() };
     const setup = await browsers.chromium.newContext();
     const tab = await setup.newPage();
     admin = setup.request;

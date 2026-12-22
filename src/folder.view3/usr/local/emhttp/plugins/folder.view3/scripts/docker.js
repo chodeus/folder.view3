@@ -191,7 +191,7 @@ const createFolders = async () => {
     }}));
 
     // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs: replay the view's snapshot
-    // (re-measuring makes Volume snap), measuring only without one for this list width (fv3HasWidthSnapshot)
+    // (re-measuring makes Volume snap), measuring when none fits or a value outgrew its column (fv3ReplayOrMeasureWidths)
     try {
         if (fv3RemeasureWidths) {
             fv3RemeasureWidths = false;
@@ -1086,7 +1086,7 @@ window.listview = () => {
 };
 
 window.loadlist_original = window.loadlist;
-window.loadlist = () => {
+window.loadlist = (init) => {
     fv3Debug('Patched loadlist', 'Entry.');
 
     fv3OrganizerSyncDone = false;
@@ -1104,7 +1104,8 @@ window.loadlist = () => {
     fv3Debug('Patched loadlist', 'folderReq initialized with 5 promises.');
 
     if (typeof window.loadlist_original === 'function') {
-        window.loadlist_original();
+        // init has Unraid's resize() (7.0 and 7.1) keep the list as tall as the window; from 7.2 it only pins every cell on each resize
+        window.loadlist_original(init && typeof window.resize === 'function');
         fv3Debug('Patched loadlist', 'Called original loadlist.');
     } else {
         fv3DebugWarn('Patched loadlist', 'window.loadlist_original is not a function!');
@@ -1206,9 +1207,10 @@ $(document).on('change', '.advancedview', function () {
     // old→new so the table re-flows smoothly in one motion instead of the native slide-then-snap.
     const firstW = ths.map(th => th.getBoundingClientRect().width);
     try { if (typeof $ !== 'undefined') $('#docker_containers .advanced').finish(); } catch (e) {}
-    // Replay this view's snapshot (a→b→a lands byte-identical); measure without one for the current list width (fv3HasWidthSnapshot)
+    // Replay this view's snapshot (a→b→a lands byte-identical), measuring when none fits or a value outgrew its column (fv3ReplayOrMeasureWidths)
     try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('viewToggle', e.message); }
-    if (tbl && ths.length) {
+    // Not under "Listing height: fixed": its rows are a table of their own, and only the header would glide
+    if (tbl && ths.length && fv3ListGutter(tbl) === null) {
         const lastW = ths.map(th => th.getBoundingClientRect().width);
         ths.forEach((th, i) => { th.style.transition = 'none'; th.style.width = firstW[i] + 'px'; });
         void tbl.offsetHeight;
@@ -1224,6 +1226,7 @@ const createFolderBtn = () => fv3CreateFolderBtn('docker', '/Docker/Folder');
 // Intercept Unraid's UserPrefs request to rewrite folder/order numbers — required for autostart and draw order.
 let fv3OrderSnapshotChain = Promise.resolve();
 let fv3OrderSnapshotGen = 0;
+const fv3WatchDockerList = fv3WatchListRequests('docker');
 $.ajaxPrefilter((options, originalOptions, jqXHR) => {
     if (options.url === "/plugins/dynamix.docker.manager/include/UserPrefs.php") {
         fv3Debug('ajaxPrefilter', 'UserPrefs intercepted', {...options});
@@ -1257,6 +1260,8 @@ $.ajaxPrefilter((options, originalOptions, jqXHR) => {
             // Reorder itself already saved via stock UserPrefs — only the durability copy failed
             console.warn('[FV3] Docker order snapshot save failed; layout restore after a reinstall may use an older order.');
         });
+    } else if (options.url === "/plugins/dynamix.docker.manager/include/DockerContainers.php") {
+        fv3WatchDockerList(originalOptions, jqXHR);
     }
 });
 

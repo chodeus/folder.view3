@@ -5,13 +5,13 @@ const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTING
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Three folders by default: some, all and none of their members autostart; the id my-some has a '-'. On Docker, app-g runs under
-// Compose and has no autostart switch. before(p): runs on the Docker page before it is drawn. labels: the members' On and Off
-const open = async (kind, { members, autostart, before, labels = { on: 'On', off: 'Off' } } = {}) => {
+// Three folders by default: some, all and none of their members autostart (app-g, Docker only, runs under Compose: no switch). before(p)
+// runs before the Docker page is drawn. labels: the members' On and Off. loose: containers in no folder. settings: each Docker folder's
+const open = async (kind, { members, autostart, before, labels = { on: 'On', off: 'Off' }, loose = [], settings } = {}) => {
     const docker = kind === 'docker';
     members = members || { 'my-some': ['app-a', 'app-b', 'app-c'], all: ['app-d', 'app-e', ...(docker ? ['app-g'] : [])], none: ['app-f'] };
     autostart = autostart || ['app-a', 'app-c', 'app-d', 'app-e'];
-    const names = Object.values(members).flat();
+    const names = [...Object.values(members).flat(), ...loose];
     const prefs = [...Object.keys(members).map((id) => `folder-${id}`), ...names];
     let p;
     const box = (n) => p.$(docker ? `input.autostart[container="${n}"]` : `input.autostart[uuid="u${names.indexOf(n)}"]`);
@@ -29,7 +29,7 @@ const open = async (kind, { members, autostart, before, labels = { on: 'On', off
         });
     };
     if (docker) {
-        const folders = Object.fromEntries(Object.entries(members).map(([id, containers]) => [id, { name: id, regex: '', containers }]));
+        const folders = Object.fromEntries(Object.entries(members).map(([id, containers]) => [id, { name: id, regex: '', containers, settings }]));
         const d = await drawDocker({ folders, containers: names, prefs, autostart, compose: names.includes('app-g') ? ['app-g'] : [], switchButton: fakeSwitchButton,
             listDrawn: drawSwitches });
         if (before) before(d.p);
@@ -328,6 +328,16 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         const fresh = table();
         check('docker widths: a view switched to after the window narrowed fills the narrower window, as a fresh measurement does',
             wide === '2398px' && switched === '1198px' && fresh === '1198px', { wide, switched, fresh });
+        // The page's scrollbar (17 px) shows in advanced view only, so basic view's own columns come back. Then it shows in basic view too
+        await toggle('basic');
+        win.W = 1183;
+        await toggle('advanced');
+        win.W = 1200;
+        await toggle('basic');
+        const back = table();
+        win.W = 1183;
+        t.p.resized(t.p.$('#docker_containers')[0].parentElement);
+        check('docker widths: a view switched back to fits its list again once the page\'s scrollbar shows', back === '1198px' && table() === '1181px', { back, now: table() });
         check('docker widths: no page errors while the window narrows and the view switches', t.p.errors.length === 0, t.p.errors);
     }
     {
@@ -441,6 +451,89 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             { cols, saved, min });
         check('docker widths, rounding past a value and a hidden column: no page errors', errors.length === 0, errors);
     }
+    // "Listing height: fixed", in a 1420 px list whose own scrollbar takes 8 px: each row's cells as wide as the headers they span, over
+    // Unraid's inline pins, and the last one 8 px short. Returns the rows checked, and each cell that is not
+    const fixedRows = async (opts) => {
+        const box = { W: 1420 };
+        const t = await open('docker', { autostart: ['app-d'], ...opts, before: (p) => {
+            german({ mode: 'advanced' })(p);
+            p.$('#docker_containers > thead, #docker_list').addClass('fixed');
+            const wide = (list, other) => ({ configurable: true, get() { return this.id === 'docker_list' ? box.W - list : this.querySelector(':scope > #docker_containers') ? other() : 0; } });
+            Object.defineProperty(p.w.HTMLElement.prototype, 'offsetWidth', wide(0, () => box.W));
+            Object.defineProperty(p.w.HTMLElement.prototype, 'clientWidth', wide(8, () => box.W));
+        } });
+        await t.settle();
+        const p = t.p;
+        // An orphan image's row, as DockerContainers.php writes it up to Unraid 7.3 and from 7.4, and the empty list's line; then Unraid's
+        // pin on each cell
+        const orphan = (columns) => `<tr class="advanced"><td>(orphan image)</td><td colspan="${columns}">Image ID</td><td>Created</td></tr>`;
+        p.$('#docker_list').append(orphan(6), orphan(8), '<tr><td colspan="10">No Docker containers installed</td></tr>');
+        p.$('#docker_list td').css('width', '50px');
+        const px = (el) => p.w.getComputedStyle(el).width;
+        const rows = () => {
+            const heads = p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.width));
+            const shown = p.$('#docker_list > tr').toArray();
+            const wrong = shown.flatMap((tr) => {
+                let col = 0;
+                return [...tr.cells].flatMap((td) => {
+                    const from = col;
+                    col += td.colSpan;
+                    const spans = td.colSpan > 1 && tr.cells.length > 1 && !tr.classList.contains('folder');
+                    const want = spans ? 'auto' : `${heads.slice(from, col).reduce((a, b) => a + b, 0) - (col === heads.length ? 8 : 0)}px`;
+                    return px(td) === want ? [] : [`${tr.className} cell ${from}: ${px(td)}, not ${want}`];
+                });
+            });
+            return { rows: shown.length, total: heads.reduce((a, b) => a + b, 0), wrong };
+        };
+        return { t, box, rows };
+    };
+    {
+        const two = { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, loose: ['app-c'] };
+        for (const [what, opts, count] of [['folders', two, 6], ['folders whose Version cell is merged into the preview', { ...two, settings: { update_column: true } }, 6],
+            ['no folders', { members: {}, loose: ['app-c', 'app-d'] }, 5]]) {
+            const { t, rows } = await fixedRows(opts);
+            const at = rows();
+            const merged = t.p.$('#docker_list > tr.folder > td.updatecolumn').length;
+            check(`docker widths, listing height fixed, ${what}: every row's cells take their headers' widths`,
+                same(at.wrong, []) && at.rows === count && at.total >= 1420 && merged === (what === 'folders' ? 2 : 0), { ...at, merged });
+            check(`docker widths, listing height fixed, ${what}: no page errors`, t.p.errors.length === 0, t.p.errors);
+        }
+    }
+    {
+        // The list's box narrows with no window resize (the page's scrollbar): sized again in the observer's callback. With a window resize:
+        // once, by its timer. Hidden in a tab: not at all
+        const { t, box, rows } = await fixedRows({ members: { all: ['app-d', 'app-e'] }, loose: ['app-c'] });
+        const runs = () => t.p.w.fv3GetWidthState().runs;
+        const list = t.p.$('#docker_containers')[0].parentElement;
+        const counts = [];
+        const step = async (W, before = () => {}) => {
+            const from = runs();
+            box.W = W;
+            before();
+            t.p.resized(list);
+            const now = runs() - from;
+            await t.settle();
+            counts.push([now, runs() - from]);
+        };
+        await step(1403);
+        await step(1300, () => t.p.w.dispatchEvent(new t.p.w.Event('resize')));
+        await step(1290);
+        await step(0);
+        await step(1290);
+        check('docker widths: a list box narrowed by the page\'s scrollbar is measured at once, by a window resize once after it, hidden or shown again never',
+            same(counts, [[1, 1], [0, 1], [1, 1], [0, 0], [0, 0]]) && same(rows().wrong, []), { counts, ...rows() });
+        // Wider than 1273 px the columns bring up the page's scrollbar, and the box is 1273 px; no wider, it goes, and the box is 1290 px
+        const table = t.p.$('#docker_containers')[0];
+        let W = 1290;
+        Object.defineProperty(box, 'W', { get: () => {
+            const min = parseFloat(table.style.minWidth);
+            if (min) W = min > 1273 ? 1273 : 1290;
+            return W;
+        } });
+        const turns = [0, 0].map(() => { const from = runs(); t.p.resized(list); return [runs() - from, table.style.minWidth]; });
+        check('docker widths: a list whose own columns show and hide the page\'s scrollbar keeps the narrower fit', same(turns, [[3, '1273px'], [2, '1273px']]), { turns });
+        check('docker widths, the box watched: no page errors', t.p.errors.length === 0, t.p.errors);
+    }
     // The VM list's three columns stubbed (no layout in jsdom): drawn under Unraid's styles, least at width 0. fonts: a web font loading
     // at the draw, 9 px a character once loaded, not 7. folderLine: the folder's line (icon, name, chevron) read at its content's width
     const vmWidths = async (drawn, least, { autostart = ['vm-b'], i18n, name = 'a-very-long-vm-name', fonts, folderLine = 0 } = {}) => {
@@ -515,8 +608,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             + 'Autostart its widest switch (track 25, margins 20, Off 21, padding 26: 92); Description takes the rest (150 + 77 − 32: 195), in fixed layout',
             same(locked, { cols: ['223px', '195px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
         check('vm widths: a folder opened and shut measures nothing and moves no column', same(opened, locked) && same(shut, locked), { opened, shut });
-        check("vm widths, listing height fixed: a VM's cells and a folder's take their headers' widths, the empty list's line its own, not Unraid's pin",
-            same(fixed, { vm: ['223px', '195px', '92px'], folder: ['223px', '195px', '92px'], empty: ['auto'] }), fixed);
+        check("vm widths, listing height fixed: a VM's cells and a folder's take their headers' widths, the empty list's line the whole list's, not Unraid's pin",
+            same(fixed, { vm: ['223px', '195px', '92px'], folder: ['223px', '195px', '92px'], empty: ['510px'] }), fixed);
         check('vm widths: no page errors', errors.length === 0, errors);
     }
     {

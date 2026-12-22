@@ -108,12 +108,40 @@ const vms = async ({ hold = false, empty = false } = {}) => {
         p, draws, folders, sent,
         reload: () => p.g('loadlist()'),
         land: (i) => { if (sent[i]) { Object.assign(sent[i], { status: 200, statusText: 'OK', responseText: 'rows', readyState: 4 }); sent[i].onload(); } },
+        // Request i ends without an answer, as when the browser or the network cuts it off
+        cut: (i) => { if (sent[i]) sent[i].onerror(); },
         answer: async (i, set) => {
             if (!reads[i]) return;
             if (set instanceof Error) reads[i].reject({ status: 500 }); else reads[i].resolve(JSON.parse(JSON.stringify(set)));
             await p.tick(300);
         },
     };
+};
+
+// The VMs page with the spinner side of Unraid's loadlist too (VMMachines.page): a timer starts it half a second after each request, and
+// only a list that lands clears the timer and stops it
+const spinning = async () => {
+    const t = await vms();
+    const { p } = t;
+    const $spinner = p.$('<div class="spinner fixed" style="display:none"></div>').appendTo('body');
+    p.w.timers = {};
+    p.$.ajax = p.realAjax;
+    // A fade runs on the real clock, not the page's
+    p.$.fx.off = true;
+    let rendered = 0;
+    p.w.loadlist_original = () => {
+        p.w.timers.vm = p.w.setTimeout(() => $spinner.show(), 500);
+        p.realAjax({ url: VM_LIST, data: { show: '' }, success: () => {
+            p.w.clearTimeout(p.w.timers.vm);
+            p.$('#kvm_list').html(vmRows(++rendered));
+            $spinner.hide();
+        } });
+    };
+    const banners = () => p.$('.fv3-banner:contains("Could not load the list")').length;
+    const spins = () => $spinner[0].style.display !== 'none';
+    // Long after every timer: what the user is left with
+    const left = async () => { await p.tick(3000); return { spins: spins(), banners: banners(), asked: t.sent.length, folders: t.folders() }; };
+    return { ...t, spins, left };
 };
 
 // The Dashboard with Unraid's own list request sent through jQuery's ajax (the page draws from that request): land(i) lands
@@ -172,6 +200,72 @@ const dashboard = async ({ hold = false, empty = false, holdSettings = false } =
 };
 
 (async () => {
+    {
+        const want = (what, got, wanted) => check(`VMs, ${what}`, JSON.stringify(got) === JSON.stringify(wanted), got);
+        const drawn = { spins: false, banners: 0, asked: 2, folders: 'lab:vm-x' };
+        let t = await spinning();
+        t.reload();
+        t.cut(0);
+        t.land(1);
+        want('a list request cut off once: sent again and drawn, no spinner, no banner', await t.left(), drawn);
+        t.reload();
+        t.cut(2);
+        t.land(3);
+        want('a later request cut off once: sent again too', await t.left(), { ...drawn, asked: 4 });
+
+        t = await spinning();
+        t.reload();
+        t.cut(0);
+        await t.p.tick(600);
+        check('VMs, a slow second try: the spinner is on while it is out', t.spins(), t.sent.length);
+        t.land(1);
+        want('a slow second try: drawn, and the spinner stops', await t.left(), drawn);
+
+        t = await spinning();
+        t.reload();
+        t.cut(0);
+        t.cut(1);
+        want('a list request cut off twice at once: the spinner never starts, one banner, not sent a third time', await t.left(), { spins: false, banners: 1, asked: 2, folders: '' });
+        t.reload();
+        t.cut(2);
+        t.land(3);
+        want('the next reload after that gets its own second try, and its list takes the banner away', await t.left(), { ...drawn, asked: 4 });
+        t.reload();
+        t.cut(4);
+        t.cut(5);
+        want('failed twice again after a list landed: the banner is back', await t.left(), { spins: false, banners: 1, asked: 6, folders: 'lab:vm-x' });
+
+        t = await spinning();
+        t.reload();
+        await t.p.tick(600);
+        t.cut(0);
+        await t.p.tick(600);
+        t.cut(1);
+        want('a list request cut off twice with the spinner on: it stops, with a banner', await t.left(), { spins: false, banners: 1, asked: 2, folders: '' });
+
+        t = await spinning();
+        t.reload();
+        t.reload();
+        t.land(0);
+        t.land(1);
+        want('two lists that land within half a second: the first one\'s timer does not start the spinner', await t.left(), drawn);
+
+        t = await spinning();
+        t.reload();
+        t.reload();
+        t.cut(0);
+        t.land(1);
+        want('a request cut off with a newer one out: not sent again', await t.left(), drawn);
+
+        t = await spinning();
+        t.reload();
+        t.cut(0);
+        t.reload();
+        t.cut(1);
+        t.cut(2);
+        t.land(3);
+        want('a request started while an older one\'s second try is out: it gets its own second try', await t.left(), { ...drawn, asked: 4 });
+    }
     {
         const t = await dashboard();
         t.reload();

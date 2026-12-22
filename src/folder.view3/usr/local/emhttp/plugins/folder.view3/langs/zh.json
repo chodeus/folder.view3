@@ -186,6 +186,7 @@
     "importing-folders": "正在导入文件夹…",
     "import-failed": "导入失败：$1",
     "folder-order-load-failed": "无法加载文件夹顺序。请刷新页面。",
+    "list-load-failed": "无法加载列表。请刷新页面。",
     "reset-order-failed": "无法重置文件夹顺序。请重试。",
     "request-dropped": "Unraid 未接受该请求。请刷新页面后重试。",
     "dashboard-settings-load-failed": "无法加载仪表板设置，因此显示默认布局。请刷新页面。",

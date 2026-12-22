@@ -293,7 +293,7 @@ const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${nam
 // work once its rows are in, before its listview() draws the folders (its loadlist builds every member's switch there)
 const drawDocker = async ({ folders, containers, prefs, listed, api = false, graphql, autostart, compose = [], switchButton, raw = {}, listDrawn }) => {
     const sid = (i) => String(i).padStart(12, 'a');
-    const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
+    const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS, ...f.settings }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
     const missing = containers.filter((n) => !prefs.includes(n));
     // Unraid draws saved containers in userprefs.cfg order and one missing from it on top (DockerContainers.php: array_search
