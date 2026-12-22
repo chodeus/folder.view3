@@ -34,10 +34,3 @@ div.folder-preview-4 span.outer {
     align-items: flex-start;
     align-content: center;
 }
-
-
-@media (max-width: 768px) {
-    #kvm_table td {
-        white-space: nowrap;
-    }
-}

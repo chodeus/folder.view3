@@ -97,6 +97,8 @@ const german = (view) => (p) => {
         const w = width(this);
         return { width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 };
     };
+    // A list with room for every column (jsdom gives it no width)
+    Object.defineProperty(p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? 2400 : 0; } });
     // A drawn element's box; none under display: none (a shut folder's members)
     p.w.Element.prototype.getClientRects = function () {
         for (let el = this; el; el = el.parentElement) if (p.w.getComputedStyle(el).display === 'none') return [];
@@ -399,7 +401,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
     }
     // Headers (nat) almost fill the 1224 px list: rounding up the columns outside the middle overshoots it by 1 px. label: its text and
     // the header's 1 px left padding; value: app-a's nowrap cells. A hidden column has no width drawn, only saved
-    const rounding = async (nat, label, value = {}) => {
+    const rounding = async (nat, label, value = {}, listW = 1224) => {
         const view = german({ mode: 'advanced' });
         const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: (p) => {
             view(p);
@@ -408,6 +410,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             const rect = (w) => ({ width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 });
             const box = p.w.HTMLElement.prototype.getBoundingClientRect;
             p.w.HTMLElement.prototype.getBoundingClientRect = function () {
+                // app-a's cells are drawn as wide as their headers
+                if (this.matches('#ct-app-a > td')) return this.closest('table').tHead.rows[0].cells[index(this)].getBoundingClientRect();
                 return this.matches('#docker_containers > thead > tr > th') && !this.style.width ? rect(nat[index(this)]) : box.call(this);
             };
             const text = p.w.Range.prototype.getBoundingClientRect;
@@ -416,7 +420,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
                 if (el.matches('#docker_containers > thead > tr > th')) return rect(label[index(el)] - 1);
                 return el.matches('#ct-app-a > td') && value[index(el)] ? rect(value[index(el)]) : text.call(this);
             };
-            Object.defineProperty(p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? 1224 : 0; } });
+            Object.defineProperty(p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? listW : 0; } });
             // jsdom lays nothing out: a shown row of the list has a box, as in a browser
             const rects = p.w.Element.prototype.getClientRects;
             p.w.Element.prototype.getClientRects = function () {
@@ -427,7 +431,9 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         await t.settle();
         t.p.run('dropDownButton("two")', 'chevron');
         await t.settle();
-        return { cols: t.p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.width)),
+        // app-a's Uptime grows by 60 px and the list is drawn from its saved widths, as on a refresh
+        const grow = () => { value[9] += 60; nat[9] += 60; t.p.w.fv3ReplayOrMeasureWidths(); return parseFloat(t.p.$('#docker_containers > thead > tr > th')[9].style.width); };
+        return { grow, cols: t.p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.width)),
             saved: t.p.w.fv3GetWidthState().snapshots.expanded, min: t.p.$('#docker_containers')[0].style.minWidth, errors: t.p.errors };
     };
     const sum = (cols) => cols.reduce((a, b) => a + b, 0);
@@ -450,6 +456,20 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             cols[3] === 99 && Number.isNaN(cols[4]) && saved[4] === 0 && cols[5] === 130 && cols[6] === 120 && sum(saved) === 1222 && min === '1222px',
             { cols, saved, min });
         check('docker widths, rounding past a value and a hidden column: no page errors', errors.length === 0, errors);
+    }
+    {
+        // Too narrow for every column's full width. The narrowest: Autostart its 92 px switch line, Uptime its text (162 px and the cell's
+        // 6 px left padding), the middle ones their labels. First 110 px short with 128 px of blank room, then 50 px short of the narrowest
+        const LABEL = [70, 70, 84, 84, 84, 84, 120, 70, 70, 70], full = () => [320, 138, 104, 104, 104, 104, 140, 100, 100, 188];
+        const fits = await rounding(full(), LABEL, { 9: 162 }, 1294);
+        check('docker widths: in a list too narrow for the full widths, each column gives its share of its blank room, and the row fills the list',
+            same(fits.cols, [320, 138, 86, 86, 86, 86, 127, 100, 93, 170]) && fits.min === '1292px', fits);
+        const over = await rounding(full(), LABEL, { 9: 162 }, 1224);
+        check('docker widths: a list too narrow for the narrowest columns scrolls no further than those need',
+            same(over.cols, [320, 138, 84, 84, 84, 84, 120, 100, 92, 168]) && over.min === '1274px', over);
+        const grown = over.grow();
+        check("docker widths: an Uptime grown past its narrowed column is measured again and stays whole", grown === 228, { grown });
+        check('docker widths, a list too narrow: no page errors', same([...fits.errors, ...over.errors], []), { fits: fits.errors, over: over.errors });
     }
     // "Listing height: fixed", in a 1420 px list whose own scrollbar takes 8 px: each row's cells as wide as the headers they span, over
     // Unraid's inline pins, and the last one 8 px short. Returns the rows checked, and each cell that is not

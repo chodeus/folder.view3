@@ -38,14 +38,8 @@ const fv3VmNameFit = (rows) => {
     }
 };
 
-// px taken from the middle columns, each in proportion to its room above its narrowest
-const fv3TakeFromMiddle = (cols, least, px) => {
-    const last = cols.length - 1;
-    const room = cols.map((w, j) => (j === 0 || j === last ? 0 : Math.max(w - least[j], 0)));
-    const total = room.reduce((a, b) => a + b, 0);
-    const take = Math.min(px, total);
-    return cols.map((w, j) => (room[j] ? w - take * room[j] / total : w));
-};
+// px taken from the middle columns only (fv3TakeWidth)
+const fv3TakeFromMiddle = (cols, least, px) => fv3TakeWidth(cols, cols.map((w, j) => (j && j < cols.length - 1 ? least[j] : w)), px);
 // The VM list's columns, measured with every folder's VMs in on each draw, box resize, font or FV3 style load and folder switch turning
 // mixed or back. Name fits its longest name within 300 px and Unraid's 25%, no narrower than its cells allow; Autostart fits its widest switch
 let fv3VmWidthRuns = 0;

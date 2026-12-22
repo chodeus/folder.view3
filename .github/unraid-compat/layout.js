@@ -1,12 +1,15 @@
 // The layout rules browser_test.js checks once FV3 has opened a folder, each from a fix FV3 has shipped, read in the page
 'use strict';
 
-// Whether the page, and the table wrapper where only the table scrolls (7.2's .TableContainer), fit without scrolling sideways
+// Whether the page, and the table wrapper where only the table scrolls (7.2's .TableContainer), fit without scrolling sideways. over: how
+// far the two scroll; name: the list's first column's width, 0 on a page without a list
 function widths() {
     const page = document.documentElement, table = document.querySelector('.TableContainer');
+    const past = (el) => (el ? el.scrollWidth - el.clientWidth : 0);
+    const name = document.querySelector('#docker_containers > thead th, #kvm_table > thead th');
     const fits = (el) => el.scrollWidth <= el.clientWidth + 1;
     const size = (el) => `${el.scrollWidth} of ${el.clientWidth} px`;
-    return { page: fits(page), table: table ? fits(table) : null, sizes: `page ${size(page)}${table ? `, table ${size(table)}` : ''}` };
+    return { page: fits(page), table: table ? fits(table) : null, over: past(page) + past(table), name: name ? name.offsetWidth : 0, sizes: `page ${size(page)}${table ? `, table ${size(table)}` : ''}` };
 }
 
 // Each rule's failure, '' when it holds. A folder against a loose container on its page (Unraid's name element, a link only

@@ -657,7 +657,9 @@ async function aloneSteps(tab, v) {
     if (LIST[v.page]) measured[v.where].switchOff = (await settled(tab, headerRows, LIST[v.page])).off;
     const hooks = forView(v.page, version);
     for (const i of await settled(tab, missingHooks, hooks)) lacking.set(hooks[i], [...(lacking.get(hooks[i]) || []), v.where]);
-    if (scrollView(v)) measured[v.where].fixedScroll = await fixedScroll(tab, v, () => tab.waitForSelector(LISTED[v.page], { timeout: 20000 }));
+    if (!scrollView(v)) return;
+    measured[v.where].fixedScroll = await fixedScroll(tab, v, () => tab.waitForSelector(LISTED[v.page], { timeout: 20000 }));
+    measured[v.where].fixedOver = (await settled(tab, widths)).over;
 }
 
 // How far the page scrolls with the listing height fixed, px: Unraid sizes the list so that the rest of the page fits the window
@@ -728,9 +730,9 @@ async function fv3Steps(tab, v) {
         check(!outline, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${outline}`);
     }
     if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
-    // Only where Unraid alone fits: where it already scrolls sideways, FV3 may be wider
+    // Where Unraid alone scrolls too: no further than it, but for the first column, which holds folder names (--fv3-folder-name-min-width)
     const now = await tab.evaluate(widths), was = measured[where];
-    if (was) check((!was.page || now.page) && (was.table !== true || now.table), `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
+    if (was) check(now.over <= was.over + 1 + (was.over > 1 ? Math.max(now.name - was.name, 0) : 0), `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
     else if (Object.keys(measured).length) check(false, `${where}: widths not compared, the Unraid-alone pass did not measure this view`);
     if (LIST[page]) {
         const { crowded, off } = await settled(tab, headerRows, LIST[page]);
@@ -774,6 +776,8 @@ async function fv3Steps(tab, v) {
     if (scrollView(v) && was) {
         const px = await fixedScroll(tab, v, () => waitEvents(tab, DRAWN[page]).then(() => tab.waitForSelector('#fv3-incognito-btn', { timeout: 20000 })));
         check(px <= was.fixedScroll + 1, `${where} (listing height fixed): the page scrolls ${px} px, with Unraid alone ${was.fixedScroll} px`);
+        const { over } = await settled(tab, widths);
+        check(over <= was.fixedOver + 1, `${where} (listing height fixed): the page scrolls ${over} px sideways, with Unraid alone ${was.fixedOver} px`);
         const overlaps = await tab.evaluate(bannerOverlaps, LIST[page]);
         check(!overlaps, `${where} (listing height fixed): a banner above the list: ${overlaps}`);
     }
@@ -1298,8 +1302,10 @@ function pressedFrames(id) {
     });
 }
 
-// With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does
+// With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does.
+// In a window with room for every column: there an open folder's preview is narrower by the whole Uptime column
 async function previewsFitAtOnce(tab, v) {
+    await tab.setViewportSize({ width: 1920, height: SIZES[0][1] });
     await withCssTool(v, (saveStyle) => everyEntryInAFolder(tab, v, 'Docker', async (saveSettings) => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
         for (const [mode, { settings, style = {}, ...want }] of Object.entries(PREVIEW_MODES)) {
