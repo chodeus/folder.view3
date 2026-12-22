@@ -230,6 +230,8 @@ const editorView = (v) => LIST[v.page] && v.theme === THEMES[0];
 // Docker's columns across window widths: Basic view at the second theme's first width, Advanced at the third's
 const HEADER_VIEWS = { [THEMES[1]]: 'basic', [THEMES[2]]: 'advanced' };
 const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[0][0];
+// The same under "Listing height: fixed", in the second width's view: one view's 90 s is too short for both. The window is the first width's
+const fixedView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[1][0];
 // The VM list's columns: the second theme at its first width. Under "Listing height: fixed" the third: the second's page always scrolls there
 const vmHeaderView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[0][0];
 const vmFixedView = (v) => v.page === 'VMs' && v.theme === THEMES[2] && v.width === SIZES[0][0];
@@ -681,10 +683,8 @@ async function fv3Steps(tab, v) {
     if (editorView(v)) await regexErrorUnderField(tab, v);
     if (headerView(v)) await columnsHoldText(tab, v);
     if (headerView(v)) await widthsAfterNarrowing(tab, v);
-    if (headerView(v)) {
-        await widthsHold(tab, v);
-        await underFixedHeight(v, (fixed) => widthsHold(tab, fixed));
-    }
+    if (headerView(v)) await widthsHold(tab, v);
+    if (fixedView(v)) await underFixedHeight(v, (fixed) => widthsHold(tab, fixed));
     if (headerView(v) && HEADER_VIEWS[v.theme] === 'advanced') await statsTight(tab, v);
     if (stripesView(v)) await vmDetailStripes(tab, v);
     if (vmHeaderView(v)) await vmWidthsHold(tab, v);
@@ -857,7 +857,7 @@ async function statsTight(tab, v) {
 async function underFixedHeight(v, body) {
     await display({ resize: '1' }, 'the fixed listing height');
     try {
-        await body({ ...v, where: `${v.where} (listing height fixed)`, fixed: true });
+        await body({ ...v, where: `${v.kind} ${v.theme} ${SIZES[0][0]}px ${v.page} (listing height fixed)`, fixed: true });
     } finally {
         await display({ resize: '0' }, "Unraid's own listing height back");
     }

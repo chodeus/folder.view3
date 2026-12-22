@@ -191,7 +191,7 @@ const createFolders = async () => {
     }}));
 
     // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs: replay the view's snapshot
-    // (re-measuring makes Volume snap), measuring only without one for this list width (fv3HasWidthSnapshot)
+    // (re-measuring makes Volume snap), measuring only when none fits (fv3ReplayOrMeasureWidths)
     try {
         if (fv3RemeasureWidths) {
             fv3RemeasureWidths = false;

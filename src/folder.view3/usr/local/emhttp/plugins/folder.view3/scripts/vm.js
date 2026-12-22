@@ -93,7 +93,8 @@ const fv3LockVmWidths = () => {
     if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(fv3ScheduleVmWidths);
 };
 const fv3TryLockVmWidths = () => {
-    try { fv3LockVmWidths(); } catch (e) { fv3DebugWarn('vmWidths', e.message); }
+    const box = document.querySelector('#kvm_table')?.parentElement;
+    try { if (box) fv3FitToBox(box, fv3LockVmWidths); } catch (e) { fv3DebugWarn('vmWidths', e.message); }
 };
 let fv3VmWidthTimer;
 const fv3ScheduleVmWidths = () => {

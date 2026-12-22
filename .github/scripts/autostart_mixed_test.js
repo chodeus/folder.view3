@@ -521,11 +521,16 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         await step(1290);
         check('docker widths: a list box narrowed by the page\'s scrollbar is measured at once, by a window resize once after it, hidden or shown again never',
             same(counts, [[1, 1], [0, 1], [1, 1], [0, 0], [0, 0]]) && same(rows().wrong, []), { counts, ...rows() });
-        // Fitted to the narrower box the list is shorter, the scrollbar goes, and the wider box brings it back. Once each way is a box put
-        // back, and measured
-        const from = runs();
-        const turns = [1273, 1290, 1273, 1290, 1273, 1290, 1273, 1290].map((W) => { box.W = W; t.p.resized(list); return runs() - from; });
-        check('docker widths: a list whose own height shows and hides the page\'s scrollbar keeps the narrower fit at the second turn', same(turns, [1, 2, 3, 3, 3, 3, 3, 3]), { turns });
+        // Wider than 1273 px the columns bring up the page's scrollbar, and the box is 1273 px; no wider, it goes, and the box is 1290 px
+        const table = t.p.$('#docker_containers')[0];
+        let W = 1290;
+        Object.defineProperty(box, 'W', { get: () => {
+            const min = parseFloat(table.style.minWidth);
+            if (min) W = min > 1273 ? 1273 : 1290;
+            return W;
+        } });
+        const turns = [0, 0].map(() => { const from = runs(); t.p.resized(list); return [runs() - from, table.style.minWidth]; });
+        check('docker widths: a list whose own columns show and hide the page\'s scrollbar keeps the narrower fit', same(turns, [[3, '1273px'], [2, '1273px']]), { turns });
         check('docker widths, the box watched: no page errors', t.p.errors.length === 0, t.p.errors);
     }
     // The VM list's three columns stubbed (no layout in jsdom): drawn under Unraid's styles, least at width 0. fonts: a web font loading

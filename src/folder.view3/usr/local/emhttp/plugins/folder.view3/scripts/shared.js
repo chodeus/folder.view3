@@ -1977,6 +1977,16 @@ window.fv3ListGutter = (tbl) => {
 // The width of the list's box that its columns were last fitted to
 let _fv3FittedWidth = 0;
 
+// fit() sizes a list's columns to its box, and again when the box then has another width: columns that make the page taller or shorter show
+// or hide its scrollbar. A second time wider, the narrower fit is kept: the two widths would take turns
+window.fv3FitToBox = (box, fit) => {
+    fit();
+    for (let refits = 0; refits < 3 && box.clientWidth && box.clientWidth !== _fv3FittedWidth; refits++) {
+        if (refits && box.clientWidth > _fv3FittedWidth) return;
+        fit();
+    }
+};
+
 // measure(gutter) run with the list drawn as one table: at a fixed height (fv3ListGutter) its header is laid out apart from the rows.
 // fv3WithMembersIn goes inside it: rows added while the list still scrolls on its own move the reader. Returns what measure() returns
 window.fv3AsOneTable = (tbl, measure) => {
@@ -2034,21 +2044,7 @@ let _fv3ListBox = null;
 window.fv3WatchListBox = (box, lock) => {
     if (_fv3ListBox === box) return;
     _fv3ListBox = box;
-    let left = 0;
-    let turns = 0;
-    let at = 0;
-    const observer = new ResizeObserver(() => {
-        const width = box.clientWidth;
-        if (!width || width === _fv3FittedWidth) return;
-        // Fitted to the narrower box the list can be shorter, and the scrollbar goes, then comes back with the wider box's columns:
-        // back at the width it left, again within 1 s, the narrower fit is kept
-        const turn = width === left && performance.now() - at < 1000 ? turns + 1 : 0;
-        if (turn > 1 && width > _fv3FittedWidth) return;
-        turns = turn;
-        left = _fv3FittedWidth;
-        at = performance.now();
-        lock();
-    });
+    const observer = new ResizeObserver(() => { if (box.clientWidth && box.clientWidth !== _fv3FittedWidth) lock(); });
     observer.observe(box);
     fv3Cleanups.push(() => observer.disconnect());
 };
@@ -2081,7 +2077,7 @@ window.fv3WidestSwitchLine = (rows) => {
 window.fv3InstallDockerTableWidthFix = () => {
     const tbl = document.querySelector('#docker_containers');
     if (!tbl) return;
-    fv3AsOneTable(tbl, (gutter) => fv3MeasureDockerWidths(tbl, gutter));
+    fv3FitToBox(tbl.parentElement, () => fv3AsOneTable(tbl, (gutter) => fv3MeasureDockerWidths(tbl, gutter)));
     // A window resize's own timer measures once it ends: with 100 containers one measure takes 0.2 s or more, too long for each frame
     fv3WatchListBox(tbl.parentElement, () => { if (!_fv3WidthFixTimer) fv3TryWidths(fv3ReplayOrMeasureWidths); });
 };
@@ -2377,16 +2373,16 @@ window.fv3HasWidthSnapshot = () => {
     return tbl.querySelectorAll('thead > tr > th').length === snap.headerCount && snap.targetW === fv3DockerListWidth(tbl);
 };
 
-// The view's cached snapshot replayed; the table measured without one, or when a container on screen has a value too long for its column
-// (started since, it has a network, an address and ports)
+// A container on screen has a value too long for its column: started since they were sized, it has a network, an address and ports
+const fv3ValuesOutgrown = () => Array.from(document.querySelectorAll('#docker_list > tr:not(.folder)')).filter(row => row.getClientRects().length)
+    .some(row => fv3OneLineCells(row).some(td => td.getClientRects().length && fv3FitWidth(td) > Math.ceil(td.getBoundingClientRect().width)));
+
+// The view's cached snapshot replayed, else the table measured. Replayed before the list's width is read: the other view's columns can
+// wrap a label, and the page's scrollbar shows
 window.fv3ReplayOrMeasureWidths = () => {
-    if (!fv3HasWidthSnapshot()) return fv3InstallDockerTableWidthFix();
-    const tbl = document.querySelector('#docker_containers');
-    _fv3FittedWidth = tbl.parentElement.clientWidth;
     fv3ApplyCachedWidths();
-    const outgrown = Array.from(tbl.querySelectorAll(':scope > tbody > tr:not(.folder)')).filter(row => row.getClientRects().length)
-        .some(row => fv3OneLineCells(row).some(td => td.getClientRects().length && fv3FitWidth(td) > Math.ceil(td.getBoundingClientRect().width)));
-    if (outgrown) fv3InstallDockerTableWidthFix();
+    if (!fv3HasWidthSnapshot() || fv3ValuesOutgrown()) return fv3InstallDockerTableWidthFix();
+    _fv3FittedWidth = document.querySelector('#docker_containers').parentElement.clientWidth;
 };
 
 // Stats that outgrow a CPU & Memory column narrowed for a tight window measure the table again
@@ -2519,7 +2515,7 @@ window.fv3SchedulePillSize = () => {
         folderEvents.addEventListener('vm-post-folders-creation', fv3SchedulePillSize);
         folderEvents.addEventListener('docker-post-folder-expansion', fv3SchedulePillSize);
         folderEvents.addEventListener('vm-post-folder-expansion', fv3SchedulePillSize);
-        // A folder opened or shut replays the view's snapshot, measuring only without one for this width (re-measuring jitters the
+        // A folder opened or shut replays the view's snapshot, measuring only when none fits (re-measuring jitters the
         // preview pills), at once, with the rows: a moment later moves the page a second time
         folderEvents.addEventListener('docker-post-folder-expansion', () => fv3TryWidths(fv3ReplayOrMeasureWidths));
     }
