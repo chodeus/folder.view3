@@ -137,7 +137,7 @@ const spinning = async () => {
             $spinner.hide();
         } });
     };
-    const banners = () => p.errors.filter((e) => /Banner: Could not load the list/.test(e)).length;
+    const banners = () => p.$('.fv3-banner:contains("Could not load the list")').length;
     const spins = () => $spinner[0].style.display !== 'none';
     // Long after every timer: what the user is left with
     const left = async () => { await p.tick(3000); return { spins: spins(), banners: banners(), asked: t.sent.length, folders: t.folders() }; };
@@ -229,7 +229,11 @@ const dashboard = async ({ hold = false, empty = false, holdSettings = false } =
         t.reload();
         t.cut(2);
         t.land(3);
-        want('the next reload after that gets its own second try', await t.left(), { spins: false, banners: 1, asked: 4, folders: 'lab:vm-x' });
+        want('the next reload after that gets its own second try, and its list takes the banner away', await t.left(), { ...drawn, asked: 4 });
+        t.reload();
+        t.cut(4);
+        t.cut(5);
+        want('failed twice again after a list landed: the banner is back', await t.left(), { spins: false, banners: 1, asked: 6, folders: 'lab:vm-x' });
 
         t = await spinning();
         t.reload();
@@ -252,6 +256,15 @@ const dashboard = async ({ hold = false, empty = false, holdSettings = false } =
         t.cut(0);
         t.land(1);
         want('a request cut off with a newer one out: not sent again', await t.left(), drawn);
+
+        t = await spinning();
+        t.reload();
+        t.cut(0);
+        t.reload();
+        t.cut(1);
+        t.cut(2);
+        t.land(3);
+        want('a request started while an older one\'s second try is out: it gets its own second try', await t.left(), { ...drawn, asked: 4 });
     }
     {
         const t = await dashboard();

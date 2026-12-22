@@ -218,24 +218,24 @@ window.fv3ListDrawer = (rows, draw, onFail, data) => {
 window.fv3OnListLanded = (jqXHR, draw) => jqXHR.done(() => queueMicrotask(draw));
 
 // Unraid starts its spinner by a timer (timers[name]) with each list request, and stops it only when the list lands. The function this
-// returns takes each such request: one that fails is sent once more, and if that fails too the spinner stops and a banner says so
+// returns takes each such request: one that fails is sent once more, and if that fails too the spinner stops and a banner says so until a list lands
 window.fv3WatchListRequests = (name) => {
+    const failed = () => fv3I18nOr('list-load-failed', 'Could not load the list. Try refreshing the page.');
     let newest = null;
     let spin = 0;
-    let retried = false;
     return (request, jqXHR) => {
         const timer = typeof timers === 'undefined' ? 0 : timers[name];
         // Unraid forgets the timer of a request still out when the next one starts: left running, it could start the spinner after both lists landed
         if (timer !== spin) clearTimeout(spin);
         spin = timer;
         newest = jqXHR;
-        jqXHR.done(() => { retried = false; }).fail(() => {
+        jqXHR.done(() => fv3HideBanner(failed())).fail(() => {
             if (newest !== jqXHR) return;
-            retried = !retried;
-            if (retried) { $.ajax(request); return; }
+            // jQuery hands the mark back here with the second request's options
+            if (!request.fv3Again) { $.ajax({ ...request, fv3Again: true }); return; }
             clearTimeout(spin);
             $('div.spinner.fixed').hide('slow');
-            fv3ShowBanner(fv3I18nOr('list-load-failed', 'Could not load the list. Try refreshing the page.'), 'error');
+            fv3ShowBanner(failed(), 'error');
         });
     };
 };
@@ -707,8 +707,7 @@ window.fv3Incognito = false;
 var _fv3BannerShown = {};
 window.fv3ShowBanner = (message, level) => {
     if (_fv3BannerShown[message]) return;
-    _fv3BannerShown[message] = true;
-    var banner = document.createElement('div');
+    var banner = _fv3BannerShown[message] = document.createElement('div');
     banner.className = 'fv3-banner fv3-banner-' + (level || 'warn');
     var text = document.createElement('span');
     text.textContent = message;
@@ -740,6 +739,10 @@ window.fv3ShowBanner = (message, level) => {
     var host = list ? list.parentNode : (document.querySelector('div.content') || document.body);
     host.insertBefore(banner, list || host.firstChild);
     fv3Error('Banner', message);
+};
+window.fv3HideBanner = (message) => {
+    _fv3BannerShown[message]?.remove();
+    delete _fv3BannerShown[message];
 };
 
 window.fv3EditFolder = (type, basePath, id) => {

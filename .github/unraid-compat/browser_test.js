@@ -373,7 +373,7 @@ async function reloadsKeepNothing(tab, { where, page }) {
 }
 
 // Unraid's list request cut off once, then twice in a row with the spinner on: FV3 sends it once more, the spinner ends either way, a banner
-// tells of the second failure alone, and the list on the page stays
+// tells of the second failure alone until a list loads, and the list on the page stays
 async function listRequestsFail(tab, v) {
     const { where, page } = v, before = v.errors.length;
     const spins = () => [...document.querySelectorAll('div.spinner.fixed')].some((el) => el.getClientRects().length > 0);
@@ -408,6 +408,8 @@ async function listRequestsFail(tab, v) {
         cut = 0;
         await reloadList(tab, page, 1);
         await kept('after the reload that followed two failed list requests');
+        const still = await settled(tab, () => [...document.querySelectorAll('.fv3-banner')].filter((el) => el.getClientRects().length).map((el) => el.textContent.trim()));
+        check(!still.length, `${where}: a list that loaded left the banner of the failed ones up: ${still.join(' | ')}`);
     } finally {
         await tab.unroute(LIST_URL[page]);
         // What the cut requests and their banner log is no fault of the page
