@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.22.2 (beta)
 
 - Docker folder previews no longer flash when a folder opens or closes
 - The lines between a preview's rows now show and go correctly when a folder opens or closes
