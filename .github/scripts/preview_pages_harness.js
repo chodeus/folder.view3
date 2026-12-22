@@ -122,13 +122,15 @@ const makePage = async (opts = {}) => {
     if (opts.page !== 'vm') w.eventURL = '/plugins/dynamix.docker.manager/include/Events.php';
     w.fetch = async (url, init) => {
         if (String(url).includes('/graphql')) {
-            // A hung /graphql: only an abort ends the request, as with the browser's fetch
-            if (opts.graphqlHangs) return new Promise((_, reject) => init && init.signal && init.signal.addEventListener('abort', () => reject(new w.DOMException('aborted', 'AbortError'))));
+            // An abort ends the request, as with the browser's fetch; a hung one ends no other way
+            const aborted = new Promise((_, reject) => init && init.signal && init.signal.addEventListener('abort', () => reject(new w.DOMException('aborted', 'AbortError'))));
+            aborted.catch(() => {});
+            if (opts.graphqlHangs) return aborted;
             if (!opts.api) return { ok: false, status: 404, json: async () => ({}) };
             // opts.graphql(query): the API's answer to one query, or undefined for the default below
-            const own = opts.graphql && await opts.graphql(JSON.parse(init.body).query);
+            const own = opts.graphql && await Promise.race([opts.graphql(JSON.parse(init.body).query), aborted]);
             if (own) return { ok: true, json: async () => own };
-            return { ok: true, json: async () => ({ data: { info: { os: { release: '7.3.4' }, cpu: { cores: 14, threads: 20 } } } }) };
+            return { ok: true, json: async () => ({ data: { info: { versions: { core: { unraid: '7.3.4' } }, display: { theme: 'black' }, cpu: { cores: 14 } } } }) };
         }
         return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
     };
@@ -358,9 +360,9 @@ const vmRow = (name, i, auto = false) => `<tr parent-id="${i}" class="sortable">
 
 // The VMs page drawn by the real vm.js from vm.json's folders as given, the VMs (shut off unless `states` says otherwise, uuid u0, u1, …) and userprefs.cfg's values.
 // autostart: the VMs that autostart (default none); states: VM name => its read_info.php state (the rows stay drawn as stopped)
-const drawVms = async ({ folders, names, prefs, autostart = [], switchButton, api = false, states = {} }) => {
+const drawVms = async ({ folders, names, prefs, autostart = [], switchButton, api = false, graphql, states = {} }) => {
     const info = Object.fromEntries(names.map((n, i) => [n, { uuid: `u${i}`, state: states[n] || 'shutoff', autostart: autostart.includes(n) }]));
-    const p = await makePage({ page: 'vm', api, switchButton, answers: {
+    const p = await makePage({ page: 'vm', api, graphql, switchButton, answers: {
         'read.php': () => JSON.stringify(folders), 'read_order.php': () => JSON.stringify(prefs),
         'read_unraid_order.php': () => JSON.stringify(names), 'read_info.php': () => JSON.stringify(info),
     } });
