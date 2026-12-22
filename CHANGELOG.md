@@ -4,8 +4,9 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: size a preset's name pill in the same refit
-- fix: fit folder previews before the frame is painted
+- Docker folder previews no longer flash when a folder opens or closes
+- The lines between a preview's rows now show and go correctly when a folder opens or closes
+- With a CSS Tool preset, a folder's row no longer stays tall for a moment when its preview shrinks
 
 ## 2026.12.22.1 (beta)
 
