@@ -390,7 +390,7 @@ window.fv3FileTime = () => {
 // without private IPv4 addresses: a container's WebUI link holds the server's own, by whatever name the page was opened
 window.fv3HideAddress = (text) => {
     const name = location.hostname.replace(/^\[|\]$/g, '');
-    // An address starts a line (in JSON, after \n) or follows no letter, digit or hyphen
+    // An address starts a line (in JSON, after \n) or follows no letter, digit or hyphen; a name under the server's own ends in [server]
     const start = '(^|\\\\[nrt]|[^\\w-])';
     // A one-word name can be a folder's or container's name too, so it is taken out of URLs only
     const before = /[.:]/.test(name) ? start : '(//(?:[^\\s/"@]*@)?)';

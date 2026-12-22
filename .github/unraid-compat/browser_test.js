@@ -168,7 +168,9 @@ function testHelpers() {
     };
     // Whether two elements' boxes overlap by more than a rounding pixel
     const over = (a, b) => !!a && !!b && a.top < b.bottom - 1 && a.bottom > b.top + 1 && a.left < b.right && a.right > b.left;
-    window.fv3Test = { events, seen, over, name, dashboardNames, members, tableRows, banners, scroller };
+    // The first match's box on the page, null when it is missing or cannot be seen
+    const box = (sel) => { const el = document.querySelector(sel); return el && seen(el) ? el.getBoundingClientRect() : null; };
+    window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw

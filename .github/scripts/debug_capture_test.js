@@ -111,6 +111,8 @@ const four = ({ version, fv3Settings, unraidSettings, serverErrorLog }) => ({ ve
             want(`opened at ${host}: the address is [server] in a log too`, log, '[server] is down\n[server]\nno answer from [server].');
         }
     }
+    const under = await captured('docker', 'DOCKER', {}, (w) => { w.fv3DebugPayloads.DOCKER = JSON.stringify({ url: 'http://plex.tower.local:32400/web' }); });
+    want("a name under the server's own does not give its address away", under.DOCKER.url, 'http://plex.[server]:32400/web');
     // By another name than the page's: a container's WebUI link has the server's own IP
     const lan = (text) => captured('docker', 'DOCKER', {}, (w) => { w.fv3DebugPayloads.DOCKER = JSON.stringify({ text }); }).then((file) => file.DOCKER.text);
     want('private IPv4 addresses are masked, at a line\'s start too', await lan('<a href="http://192.168.1.5:8080">\n10.0.0.5 172.16.0.1 172.31.255.9'), '<a href="http://x.x.x.x:8080">\nx.x.x.x x.x.x.x x.x.x.x');

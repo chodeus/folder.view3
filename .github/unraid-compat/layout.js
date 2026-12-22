@@ -55,8 +55,7 @@ function layoutState(page) {
 // The rows between the title bar and the column headers. crowded: what the incognito button covers, '' when nothing; off: how far Unraid's
 // view switch is below the title bar's middle, px, where it is on the title bar (7.0 and 7.1's Docker page), else null
 function headerRows(list) {
-    const { seen, over } = window.fv3Test;
-    const box = (sel) => { const el = document.querySelector(sel); return el && seen(el) ? el.getBoundingClientRect() : null; };
+    const { over, box } = window.fv3Test;
     const title = box('div.title'), head = document.querySelector(list).closest('table').tHead.getBoundingClientRect();
     const button = box('#fv3-incognito-btn'), knob = box('.advancedview ~ .switch-button-background');
     const crowded = [!button && 'cannot be seen', over(button, title) && 'covers the title bar', over(button, head) && 'covers the column headers'].filter(Boolean).join(' and ');
@@ -65,24 +64,27 @@ function headerRows(list) {
 
 // What overlaps an FV3 banner above the list, '' when nothing: shown with the incognito button in place, then before the button is added
 async function bannerOverlaps(list) {
-    const { over, banners } = window.fv3Test, shown = banners.length, log = console.error, problems = [];
-    const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+    const { over, box, banners } = window.fv3Test, shown = banners.length, log = console.error, problems = [], text = 'A banner of the test';
     // FV3 logs each banner as an error, which would fail the view
-    console.error = () => {};
-    for (const early of [false, true]) {
-        const button = document.querySelector('#fv3-incognito-btn');
-        if (early) (button.closest('.fv3-incognito-bar') || button).remove();
-        window.fv3ShowBanner('A banner of the test', 'error');
-        if (early) window.fv3IncognitoRefresh();
-        const banner = box('.fv3-banner');
-        const on = Object.entries({ 'title bar': box('div.title'), 'incognito button': box('#fv3-incognito-btn'), 'column headers': document.querySelector(list).closest('table').tHead.getBoundingClientRect() })
-            .filter(([, part]) => over(banner, part)).map(([part]) => part);
-        if (on.length) problems.push(`shown ${early ? 'before' : 'after'} the incognito button, it overlaps the ${on.join(' and the ')}`);
-        window.fv3HideBanner('A banner of the test');
-        // The list of banners shown is filled after this script yields
-        await new Promise((done) => setTimeout(done));
+    console.error = (...args) => { if (!args.includes(text)) log.apply(console, args); };
+    try {
+        for (const early of [false, true]) {
+            const bar = document.querySelector('.fv3-incognito-bar') || document.querySelector('#fv3-incognito-btn');
+            if (early) bar.remove();
+            window.fv3ShowBanner(text, 'error');
+            if (early) window.fv3IncognitoRefresh();
+            const banner = box('.fv3-banner'), button = box('#fv3-incognito-btn');
+            const on = Object.entries({ 'title bar': box('div.title'), 'incognito button': button, 'column headers': document.querySelector(list).closest('table').tHead.getBoundingClientRect() })
+                .filter(([, part]) => over(banner, part)).map(([part]) => part);
+            const wrong = [!banner && 'it cannot be seen', !button && 'the button cannot be seen', on.length && `it overlaps the ${on.join(' and the ')}`].filter(Boolean);
+            if (wrong.length) problems.push(`shown ${early ? 'before' : 'after'} the incognito button, ${wrong.join(' and ')}`);
+            window.fv3HideBanner(text);
+            // The list of banners shown is filled after this script yields
+            await new Promise((done) => setTimeout(done));
+        }
+    } finally {
+        console.error = log;
     }
-    console.error = log;
     banners.splice(shown);
     return problems.join('; ');
 }
