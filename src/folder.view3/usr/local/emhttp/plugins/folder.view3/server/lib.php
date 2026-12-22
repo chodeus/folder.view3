@@ -405,14 +405,17 @@
     // `folder.view3: <name>` label claims keyed by container name — getDockerContainers()
     // carries no Labels, so read the same raw endpoint readInfo() uses. Returns null on a
     // failed/partial/unnamed read so callers fail closed rather than treat label-assigned
-    // containers as unassigned (#214 class).
-    function fv3_read_container_labels(DockerClient $dockerClient, array $allContainerNames): ?array {
+    // containers as unassigned (#214 class). $facts gets what a folder's Match reads of each (fv3_match_facts).
+    function fv3_read_container_labels(DockerClient $dockerClient, array $allContainerNames, ?array &$facts = null): ?array {
         $ctLabels = [];
+        $facts = [];
         $rawCts = fv3_docker_quiet(fn() => $dockerClient->getDockerJSON("/containers/json?all=1"));
         if (!is_array($rawCts)) {
             fv3_debug_log("fv3_read_container_labels: read unavailable");
             return null;
         }
+        // The image each was created from, as Unraid lists it (inspect; cached by the name read before this one)
+        $created = array_column(fv3_docker_quiet(fn() => $dockerClient->getDockerContainers()) ?: [], 'Image', 'Name');
         $answered = [];
         foreach ($rawCts as $rc) {
             $rcRaw = is_array($rc) ? ($rc['Names'][0] ?? '') : '';
@@ -423,6 +426,7 @@
             }
             $rcName = ltrim($rcRaw, '/');
             $answered[$rcName] = true;
+            $facts[$rcName] = fv3_match_facts(is_string($created[$rcName] ?? null) ? array_replace_recursive($rc, ['info' => ['Config' => ['Image' => $created[$rcName]]]]) : $rc);
             $rcLabel = $rc['Labels']['folder.view3'] ?? '';
             if (is_string($rcLabel) && $rcLabel !== '') { $ctLabels[$rcName] = $rcLabel; }
         }
@@ -627,6 +631,8 @@
     require_once(__DIR__ . '/lib.folders.php');
     // Docker and VM order: userprefs.cfg, the autostart file, folder membership and the page order
     require_once(__DIR__ . '/lib.order.php');
+    // A folder's regex with its Match and Ignore case, for membership and the foreign import
+    require_once(__DIR__ . '/lib.match.php');
 
     function exportAll() : array {
         global $configDir;
@@ -1045,6 +1051,27 @@
         return $updated === true && strpos($ct['Image'] ?? '', 'sha256:') === 0 ? false : $updated;
     }
 
+    // Whether addRoute() (Unraid's Docker Helpers.php) has a WireGuard network to route br0 containers to; an unreadable config counts as one
+    function fv3_wireguard_route(string $configs = '/etc/wireguard/wg*.cfg'): bool {
+        foreach (glob($configs) ?: [] as $file) {
+            $config = @file_get_contents($file);
+            if ($config === false || preg_match('/^Network:0="[^"]/m', $config)) return true;
+        }
+        return false;
+    }
+
+    // The actions Unraid's own buttons run differently from its API for this container (unraid/api 2175 and 2176, and Events.php's
+    // Tailscale check): shared.js sends these to Unraid's handler. $ct is Docker's list entry with its details in 'info'
+    function fv3_unraid_only_actions(array $ct, string $stopTimeout, bool $wireguardRoute): array {
+        $route = $wireguardRoute && array_key_first($ct['NetworkSettings']['Networks'] ?? []) === 'br0';
+        $tailscaleOnHost = ($ct['HostConfig']['NetworkMode'] ?? '') === 'host' && ($ct['Command'] ?? '') === '/opt/unraid/tailscale';
+        return array_keys(array_filter([
+            'start' => $route || $tailscaleOnHost,
+            'stop' => $stopTimeout !== '10',
+            'restart' => $route || ($ct['info']['Config']['StopTimeout'] ?? 10) !== 10,
+        ]));
+    }
+
     // Template text read back as Unraid's xml_decode() does (dynamix.docker.manager Helpers.php): most fields are stored encoded twice
     function fv3_xml_decode(string $raw): string {
         return trim(html_entity_decode($raw, ENT_XML1, 'UTF-8'));
@@ -1087,7 +1114,7 @@
         $info = [];
         if ($type == "docker") {
             global $dockerManPaths, $documentRoot;
-            global $driver, $host; 
+            global $driver, $host, $dockercfg;
             if (!isset($driver) || !is_array($driver)) { $driver = DockerUtil::driver(); fv3_debug_log("Initialized \$driver: " . json_encode($driver)); }
             // DockerUtil::host() only exists on Unraid 7.1.0+; fall back to the request's server address on 7.0.0/7.0.1
             if (!isset($host)) { $host = method_exists('DockerUtil', 'host') ? DockerUtil::host() : ($_SERVER['SERVER_ADDR'] ?? ''); fv3_debug_log("Initialized \$host: " . $host); }
@@ -1148,6 +1175,9 @@
             }
             unset($doc);
 
+            $stopTimeout = (string)($dockercfg['DOCKER_TIMEOUT'] ?? 10);
+            $wireguardRoute = fv3_wireguard_route();
+
             foreach ($cts as $key => &$ct) {
                 $ct['info'] = $dockerClient->getContainerDetails($ct['Id']);
                 if (empty($ct['info'])) { fv3_debug_log("Skipped container due to empty details: ID " . ($ct['Id'] ?? 'N/A')); continue; }
@@ -1160,6 +1190,7 @@
                 $ct['info']['Config']['Image'] = DockerUtil::ensureImageTag($ct['info']['Config']['Image']);
                 $ct['info']['State']['Updated'] = fv3_container_update_status($ct, $containerName, $dockerInfoCache, $DockerUpdate);
                 $ct['info']['State']['manager'] = $ct['Labels']['net.unraid.docker.managed'] ?? false;
+                $ct['info']['State']['UnraidActions'] = fv3_unraid_only_actions($ct, $stopTimeout, $wireguardRoute);
                 $ct['shortId'] = substr(str_replace('sha256:', '', $ct['Id']), 0, 12);
                 $ct['shortImageId'] = substr(str_replace('sha256:', '', $ct['ImageID']), 0, 12);
                 $ct['info']['State']['WebUi'] = ''; $ct['info']['State']['TSWebUi'] = '';

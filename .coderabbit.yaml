@@ -232,10 +232,54 @@ reviews:
           pages in Chromium and Firefox and checks what the user sees (rows,
           tiles, an opened folder, the advanced preview's layout) against
           values written by hand. A failed request or console error passes
-          only for a service the fake does not run (ABSENT) or for Unraid's
-          own unload handler. Clicks are a user's; only where an element of
-          Unraid's page frame named in FRAME covers the target is the click
-          dispatched instead.
+          only for a service the fake does not run (ABSENT), for Unraid's
+          own unload handler, or for a request already in flight when the
+          test navigates that the navigation cuts off (Firefox reports
+          those). Clicks are a user's; only where an element of Unraid's
+          page frame named in FRAME covers the target is the click
+          dispatched instead. In one Chromium view of Docker and of VMs,
+          3 list reloads must each draw the list as it was; after the third,
+          no row of the first list may be left in memory (Docker from Unraid
+          7.2: before it, Unraid's own readmore keeps old rows) and no
+          listener may be added to document, window or the list's table (CDP
+          forces the garbage collection). In both browsers at 768 px, with
+          Docker's and VMs' list scrolled to its end, 3 reloads must leave the
+          same row in view at the same offset, read once FV3 has let go of the
+          held place: the page's scroll, and on Unraid 7.0-7.1 the list's own
+          with the fixed table header; a scroll made while FV3 waits for its
+          folder data must stay after the draw.
+          The folder editor's regex error must sit under its field.
+          Docker's header, in Basic and in Advanced view, with Media shut and
+          open, at every 40 px of window width from 1000 to 1600: no label,
+          nor a shown container's value from Network to Volume Mappings,
+          may run past its own column. With every container in a folder
+          (app-d saved into Media; tool-c stays in Tools, measured shut),
+          Media opened after the window narrowed from 1600 to 1000 px with
+          every folder shut must be as wide as Docker's columns measure with
+          it open. With every container in a folder at 1440 px, the columns
+          drawn with every folder shut must hold through the widest stats
+          (Advanced view), Media opened and shut, a resize with Media open
+          and a list reload, with no CPU & Memory text wrapped or past its
+          column. With Media open they must be the widths Docker's columns
+          measure with it open, and where FV3 sized them to fit the list,
+          only Uptime may take Volume Mappings' width. In Advanced view, in
+          the narrowest window too narrow for CPU & Memory's widest text, the
+          list must fit without scrolling sideways with the stats shown at the
+          draw; the widest stats must then leave each line inside its column
+          after at most one more measurement, and the list may then scroll
+          sideways: that window is too narrow for both. With each shown VM's details opened by its name link (each
+          must open, or the check fails), and again with the first shut: each
+          shown list row but a details row must differ in colour from the row
+          above it and keep the colour it had before any opened, the gap under
+          each opened details must show its table's colour, and a details
+          table's rows keep the colour Unraid's styles give them.
+          Under each FV3 toggle style (flat, rounded, material, pill), in the
+          gray theme at 1440 px, with Docker's Media and VMs' Lab open: each
+          shown autostart label must sit beside its switch and inside its
+          cell; Media, mixed, must show the style's off track with the knob
+          in its Mix label's colour; app-b's hidden On, made longer than any
+          shown label, must count in Docker's Autostart width as it does once
+          shown. The CSS tool's config is put back after.
           fake_logs.php holds the log checks both tests run. package.json
           pins playwright-core to the image's version, which
           browser_test.sh checks.
@@ -259,8 +303,14 @@ reviews:
         CI tests and helpers; nothing here ships in the plugin.
         - Tests load the shipped source (folderview3.js, lib.php, the page
           scripts under jsdom) and run it. Flag a test that copies the logic it
-          claims to check. Stubs are for Unraid's side only: HTTP, WebSocket,
-          Nchan, timers, and the two webGui PHP files lib.php requires.
+          claims to check. Stubs are only for what FV3 does not own. Unraid's
+          side: HTTP, WebSocket, Nchan, timers, the two webGui PHP files
+          lib.php requires, and Unraid's own page code FV3 calls:
+          switchButton, Tooltipster, jQuery UI's tabs, $.cookie, swal,
+          loadlist, listview and resetSorting. The browser's layout, which
+          jsdom lacks: element and range sizes (getBoundingClientRect) and
+          scroll positions and sizes (scrollY, scrollTop, scrollHeight). The
+          compat browser test runs Unraid's real pages and layout.
         - A stub must not hide the behaviour under test: a test of a save,
           import or update path must reach the real function that does it.
         - New fixtures hold synthetic names, ids and hosts only. The FolderView

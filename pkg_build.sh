@@ -3,20 +3,20 @@ set -euo pipefail
 
 # Platform detection — macOS vs Linux (Unraid)
 if [[ "$(uname)" == "Darwin" ]]; then
-    SED_I=(sed -i'')
     MD5CMD() { md5 -q "$1"; }
     CP_PARENTS() {
         rsync -aR --files-from=<(find . -type f ! \( -iname "pkg_build.sh" -o -iname "sftp-config.json" \)) . "$1/"
     }
     MAKE_TAR() { COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname root -cJf "$1" *; }
 else
-    SED_I=(sed -i)
     MD5CMD() { md5sum "$1" | awk '{print $1}'; }
     CP_PARENTS() {
         find . -type f ! \( -iname "pkg_build.sh" -o -iname "sftp-config.json" \) -print0 | xargs -0 -r cp --parents -f -t "$1/"
     }
     MAKE_TAR() { tar --owner=0 --group=0 --no-xattrs -cJf "$1" *; }
 fi
+# By the sed itself, not the OS: a Mac can have GNU sed first on PATH, and GNU sed reads -i '' as the script
+if sed --version >/dev/null 2>&1; then SED_I=(sed -i); else SED_I=(sed -i ''); fi
 
 CWD=`pwd`
 tmpbase="$CWD/tmp"

@@ -1,7 +1,7 @@
-// node .github/scripts/list_reload_test.js — list reloads that overlap on the Docker, VMs and Dashboard pages: every list Unraid renders
-// gets its folders, once, from the newest folder data (npm ci in this folder first)
+// node .github/scripts/list_reload_test.js — list reloads on the Docker, VMs and Dashboard pages: every list Unraid renders gets its
+// folders, once, from the newest folder data, before the browser paints it when that data is in; the API's update marks (npm ci first)
 'use strict';
-const { makePage, drawDocker, check, done } = require('./preview_pages_harness.js');
+const { makePage, drawDocker, check, done, flush } = require('./preview_pages_harness.js');
 
 const folder = (name, containers) => ({ name, containers, regex: '' });
 // The page's draw record; a page from before it has none, and the checks on it then fail
@@ -12,7 +12,8 @@ const FOLDERS = { f: folder('F', ['m']), g: folder('G', ['x']) };
 
 // The Docker page with Unraid's side of a reload held by the test: land(i) renders list i and calls listview(), as Unraid's
 // loadlist callback does. read.php answers are held too when `hold` is set: answer(i, folders) gives request i its answer
-const docker = async ({ hold = false, setup = { folders: FOLDERS, containers: ['a', 'm', 'x'], prefs: ['folder-f', 'm', 'folder-g', 'x', 'a'] } } = {}) => {
+const SETUP = { folders: FOLDERS, containers: ['a', 'm', 'x'], prefs: ['folder-f', 'm', 'folder-g', 'x', 'a'] };
+const docker = async ({ hold = false, setup = SETUP } = {}) => {
     const page = await drawDocker(setup);
     const { p } = page;
     const lists = [];
@@ -36,6 +37,10 @@ const docker = async ({ hold = false, setup = { folders: FOLDERS, containers: ['
         reload: () => p.g('loadlist()'),
         // A list the page never asked for cannot land: the checks after it then fail
         land: async (i) => { if (lists[i]) lists[i](); await p.tick(300); },
+        // List i lands and only the work it queues without a timer runs: what the browser does before it paints
+        landNow: async (i) => { if (lists[i]) lists[i](); await flush(); },
+        // What a folder's update column says
+        mark: (id) => p.$(`tr.folder-id-${id} > td.updatecolumn .folder-update-text`).text().trim(),
         // A request the page never sent has no answer to give: the checks after it then fail
         answer: async (i, set) => {
             if (!reads[i]) return;
@@ -43,6 +48,23 @@ const docker = async ({ hold = false, setup = { folders: FOLDERS, containers: ['
             await p.tick(300);
         },
     };
+};
+
+// Unraid's API as timed live: containerUpdateStatuses lands after the list, the containers' fields before it, looking up the image
+// Docker lists (no status for an image ID). updates: name => [isUpdateAvailable, isRebuildReady] of its tag; at.p: the page
+const apiAnswers = (updates, at, raw = {}) => (query) => {
+    const rows = Object.entries(updates);
+    if (query.includes('containerUpdateStatuses')) {
+        const status = ([up, rebuild]) => (rebuild ? 'REBUILD_READY' : up === null ? 'UNKNOWN' : up ? 'UPDATE_AVAILABLE' : 'UP_TO_DATE');
+        const answer = { data: { docker: { containerUpdateStatuses: rows.map(([name, u]) => ({ name: `/${name}`, updateStatus: status(u) })) } } };
+        return new Promise((resolve) => at.p.w.setTimeout(() => resolve(answer), 1000));
+    }
+    if (query.includes('isUpdateAvailable')) {
+        const listed = (name) => String(raw[name]?.Image || '');
+        const containers = rows.map(([name, [up, rebuild]]) => ({ names: [`/${name}`], isUpdateAvailable: listed(name).startsWith('sha256:') ? null : up, isRebuildReady: rebuild }));
+        return { data: { docker: { containers: containers.concat({ names: [], isUpdateAvailable: true, isRebuildReady: false }) } } };
+    }
+    return undefined;
 };
 
 // The VMs page with Unraid's own list request sent through jQuery's ajax (the page draws from that request): land(i) lands
@@ -101,11 +123,11 @@ const DASH_FOLDERS = { apps: { name: 'Apps', icon: '', regex: '', containers: ['
 // Unraid's Docker tile row (DashboardApps.php), cut to what dashboard.js reads
 const dashRow = (n) => `<tr class="updated" data-list="${n}"><td><span class="outer solid apps started"><span id="aaaaaaaaaaaa" class="hand"><img class="img" src=""></span>` +
     '<span class="inner"><span>web</span><br><i class="fa fa-play started green-text"></i><span class="state">started</span></span></span></td></tr>';
-const dashboard = async ({ hold = false, empty = false } = {}) => {
+const dashboard = async ({ hold = false, empty = false, holdSettings = false } = {}) => {
     const info = {};
     const p = await makePage({ page: 'dashboard', api: false, answers: {
         'read.php': () => JSON.stringify(DASH_FOLDERS), 'read_order.php': () => '[]', 'read_unraid_order.php': () => JSON.stringify(['web']),
-        'read_info.php': () => JSON.stringify(info), 'docker_load.php': () => '',
+        'read_info.php': () => JSON.stringify(info), 'docker_load.php': () => '', ...(holdSettings ? { 'read_settings.php': 'manual' } : {}),
     } });
     info.web = p.ct('aaaaaaaaaaaa', 'web');
     const sent = [];
@@ -138,6 +160,8 @@ const dashboard = async ({ hold = false, empty = false } = {}) => {
     return {
         p, draws, folders, sent,
         reload: () => p.g('loadlist()'),
+        // Answers the Dashboard settings read the page sent as it loaded (holdSettings)
+        settings: (json) => p.gets.find((r) => r.url.includes('read_settings.php'))?.d.resolve(json),
         land: (i) => { if (sent[i]) { Object.assign(sent[i], { status: 200, statusText: 'OK', responseText: 'rows', readyState: 4 }); sent[i].onload(); } },
         answer: async (i, set) => {
             if (!reads[i]) return;
@@ -529,6 +553,79 @@ const dashboard = async ({ hold = false, empty = false } = {}) => {
         t.land(1);
         await t.p.tick(300);
         check('VMs, both lists land together: the list on the page is drawn once, with its folder', t.draws.join() === 'list 2' && t.folders() === 'lab:vm-x', { draws: t.draws, folders: t.folders() });
+    }
+    {
+        // Each list is drawn in the task it lands in once this reload's folder data is in: a timer in between lets the browser
+        // paint Unraid's list without its folders
+        const t = await docker();
+        t.reload();
+        await t.landNow(0);
+        check('Docker, folder data answered just before the list: drawn before the next paint', t.folders() === 'f,g', t.folders());
+        const v = await vms();
+        v.reload();
+        await v.p.tick(300);
+        v.land(0);
+        await flush();
+        check('VMs, a reload whose folder data is in: drawn before the next paint', v.folders() === 'lab:vm-x', v.folders());
+        const b = await dashboard();
+        b.reload();
+        await b.p.tick(300);
+        b.land(0);
+        await flush();
+        check('Dashboard, a reload whose folder data is in: the tile is drawn before the next paint', b.folders() === 'apps:web', b.folders());
+        const f = await dashboard({ holdSettings: true });
+        f.reload();
+        await f.p.tick(300);
+        f.settings('{}');
+        f.land(0);
+        await flush();
+        check('Dashboard, its settings answered just before the first list: the tile is drawn before the next paint', f.folders() === 'apps:web', f.folders());
+        check('Docker, VMs, Dashboard drawn before the next paint: no page errors', ![t, v, b, f].some((x) => x.p.errors.length), [t, v, b, f].map((x) => x.p.errors));
+    }
+    {
+        // The Dashboard settings read fails: the tile is still drawn, and the banner says so
+        const f = await dashboard({ holdSettings: true });
+        f.p.gets.find((r) => r.url.includes('read_settings.php')).d.reject({ status: 500 });
+        f.reload();
+        await f.p.tick(300);
+        f.land(0);
+        await f.p.tick(300);
+        const banner = f.p.errors.filter((e) => /Banner: Could not load Dashboard settings/.test(e)).length;
+        check('Dashboard, its settings read fails: the tile is drawn, with the banner', f.folders() === 'apps:web' && banner === 1, { folders: f.folders(), errors: f.p.errors });
+    }
+    {
+        // The draw waits for the API's update check, which answers before Unraid's list: the old query answers after it, and fails here
+        const at = {};
+        const t = await docker({ setup: { ...SETUP, api: true, graphql: apiAnswers({ m: [true, false], x: [false, false] }, at) } });
+        at.p = t.p;
+        t.reload();
+        await t.p.tick(300);
+        await t.landNow(0);
+        check("Docker with the API: the update check is in when the list lands, so a reload is drawn before the next paint", t.folders() === 'f,g', t.folders());
+        await t.p.tick(2000);
+        check("Docker with the API: the API's update marks its folder", t.mark('f') === 'update-ready' && t.mark('g') === 'up-to-date', { f: t.mark('f'), g: t.mark('g') });
+    }
+    {
+        // Each answer the API gives for a container, over FV3's own status (PHP: an update for each of them)
+        const one = (name) => folder(name.toUpperCase(), [name]);
+        const names = ['u', 'r', 'k', 'n', 's'];
+        const raw = Object.fromEntries(names.map((n) => [n, { info: { State: { Updated: false } } }]));
+        // Docker lists a container by its image ID once its tag has moved to a newer image: lib.php shows the tag's up to date as an update
+        raw.s.Image = 'sha256:' + 'b'.repeat(64);
+        const at = {};
+        const updates = { u: [true, false], r: [false, true], k: [null, false], n: [false, false], s: [false, false] };
+        const t = await docker({ setup: { folders: Object.fromEntries(names.map((n) => [n, one(n)])), containers: names, prefs: names.map((n) => `folder-${n}`),
+            api: true, graphql: apiAnswers(updates, at, raw), raw } });
+        at.p = t.p;
+        t.reload();
+        await t.land(0);
+        await t.p.tick(2000);
+        const marks = Object.fromEntries(names.map((n) => [n, t.mark(n)]));
+        check('Docker with the API: an update available or a rebuild ready marks the folder', marks.u === 'update-ready' && marks.r === 'update-ready', marks);
+        check("Docker with the API: no answer for a container leaves FV3's own status", marks.k === 'update-ready', marks);
+        check("Docker with the API: up to date wins over FV3's own status", marks.n === 'up-to-date', marks);
+        check('Docker with the API: up to date for a tag that has moved to a newer image still shows the update', marks.s === 'update-ready', marks);
+        check('Docker with the API: no page errors', t.p.errors.length === 0, t.p.errors);
     }
     done();
 })();

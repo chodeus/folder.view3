@@ -20,6 +20,16 @@ div.folder-preview img.img {
     white-space: nowrap;
 }
 
+/* CSS Tool row colours. Even rows: Unraid 7.1+ draws its stripe from this variable (7.0 hardcodes it).
+   Odd rows: :where() keeps the specificity at 0, so a theme's or custom CSS rule on the rows still wins */
+#docker_containers {
+    --dynamix-tablesorter-tbody-row-alt-bg-color: var(--fv3-row-alt-bg);
+}
+
+:where(#docker_list > tr:nth-child(odd)) {
+    background-color: var(--fv3-row-bg);
+}
+
 div.folder-preview-4 span.outer {
     display: flex;
     flex-direction: column;

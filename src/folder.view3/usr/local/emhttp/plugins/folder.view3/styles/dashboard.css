@@ -209,6 +209,70 @@
     width: calc(25% - 5px);
 }
 
+/* A container's or VM's name ends inside its tile; dashboard.js fv3NameLines titles it whole. 42px: Unraid's img.img and its margin */
+tbody#docker_view span.outer:not(.folder-docker) > span.inner,
+tbody#vm_view span.outer:not(.folder-vm) > span.inner {
+    max-width: calc(100% - 42px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* A loose accordion tile has its row to itself; contain keeps a long name from widening the card */
+.fv3-layout-accordion > span.outer:not(.folder-docker):not(.folder-vm) {
+    contain: inline-size;
+}
+
+.fv3-layout-accordion > span.outer:not(.folder-docker):not(.folder-vm) > span.inner {
+    width: auto;
+}
+
+/* The name gives way first: a VM's warning icons after it stay in sight */
+.fv3-name-line {
+    display: inline-flex;
+    max-width: 100%;
+}
+
+.fv3-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fv3-name-line > i {
+    flex: none;
+}
+
+/* An open tab's folder name, and any accordion tab's, ends in an ellipsis inside the card; contain keeps it from widening the card */
+.fv3-layout-accordion .folder-showcase-outer,
+.fv3-layout-inset .folder-showcase-outer[expanded="true"],
+.fv3-layout-embossed .folder-showcase-outer[expanded="true"] {
+    contain: inline-size;
+}
+
+.fv3-layout-inset .folder-showcase-outer[expanded="true"] > span.outer,
+.fv3-layout-embossed .folder-showcase-outer[expanded="true"] > span.outer {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.fv3-layout-accordion .folder-showcase-outer > span.outer > span.fv3-folder-inner,
+.fv3-layout-inset .folder-showcase-outer[expanded="true"] > span.outer > span.fv3-folder-inner,
+.fv3-layout-embossed .folder-showcase-outer[expanded="true"] > span.outer > span.fv3-folder-inner {
+    max-width: calc(100% - 42px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Grows from Unraid's 143px; with a collapse button, dashboard.js fits it to the name instead */
+.fv3-layout-accordion .folder-showcase-outer > span.outer:not(.fv3-expanded-tab) > span.fv3-folder-inner,
+.fv3-layout-inset .folder-showcase-outer[expanded="true"] > span.outer:not(.fv3-expanded-tab) > span.fv3-folder-inner,
+.fv3-layout-embossed .folder-showcase-outer[expanded="true"] > span.outer:not(.fv3-expanded-tab) > span.fv3-folder-inner {
+    width: auto;
+    min-width: 143px;
+}
+
 /* ===== Dashboard Layout: Embossed ===== */
 .fv3-layout-embossed {
     display: flex;
@@ -271,7 +335,7 @@
     display: inline-block;
     max-width: var(--fv3-appname-max-width, 120px);
     overflow: hidden;
-    text-overflow: clip;
+    text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: middle;
 }
@@ -358,7 +422,7 @@ td.fv3-layout-classic {
     display: inline-block;
     max-width: calc(100% - 30px);
     overflow: hidden;
-    text-overflow: clip;
+    text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: middle;
 }
@@ -367,7 +431,7 @@ td.fv3-layout-classic {
     display: inline-block;
     max-width: var(--fv3-appname-max-width, 120px);
     overflow: hidden;
-    text-overflow: clip;
+    text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: middle;
 }
@@ -376,7 +440,7 @@ td.fv3-layout-classic {
     display: inline-block;
     max-width: var(--fv3-appname-max-width, 120px);
     overflow: hidden;
-    text-overflow: clip;
+    text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: middle;
 }

@@ -60,6 +60,31 @@
         if (window.fv3RecordFailure) fv3RecordFailure('POST', resp.url, resp.status, 'not answered by the plugin', '');
         return new Response(JSON.stringify(fv3DroppedAnswer()), { status: 403 });
     };
+    // A folder's regex with its Match and Ignore case, mirrored from server/lib.match.php; folder_match_test.js runs both.
+    // What Match reads of one container: read_info.php's entry (Docker's list fields plus `info`), the image as Unraid lists it
+    window.fv3MatchFacts = (ct) => {
+        const nets = ct?.NetworkSettings?.Networks;
+        const networks = nets && typeof nets === 'object' && !Array.isArray(nets) ? Object.keys(nets) : [];
+        const mode = ct?.HostConfig?.NetworkMode;
+        if (typeof mode === 'string' && mode !== '') networks.push(mode);
+        const image = ct?.info?.Config?.Image;
+        const compose = ct?.Labels?.['com.docker.compose.project'];
+        return { image: typeof image === 'string' ? image : '', compose: typeof compose === 'string' ? compose : '', networks: [...new Set(networks)] };
+    };
+    // The Match a folder's regex reads: a VM folder (docker false) and an unknown value read the name
+    window.fv3MatchSource = (folder, docker = true) => (docker && ['image', 'network', 'compose'].includes(folder?.regexMatch) ? folder.regexMatch : 'name');
+    // fn(name, facts) for a folder; null for a blank regex, and throws on one that does not compile. A VM folder (docker false) matches names
+    window.fv3FolderMatcher = (folder, docker = true) => {
+        if (typeof folder?.regex !== 'string' || folder.regex.trim() === '') return null;
+        const re = new RegExp(folder.regex, folder.regexIgnoreCase === true ? 'i' : '');
+        // A container with no such value (no Compose project, say) is not matched, whatever the regex
+        const test = (v) => typeof v === 'string' && v !== '' && re.test(v);
+        const source = fv3MatchSource(folder, docker);
+        if (source === 'image') return (name, facts) => test(facts?.image);
+        if (source === 'compose') return (name, facts) => test(facts?.compose);
+        if (source === 'network') return (name, facts) => (Array.isArray(facts?.networks) ? facts.networks : []).some(test);
+        return (name) => re.test(name);
+    };
     // switchButton labels in the pack's words, upper-cased like the English OFF/ON
     window.fv3SwitchLabels = () => ({ off_label: fv3I18nOr('off', 'Off').toUpperCase(), on_label: fv3I18nOr('on', 'On').toUpperCase() });
     if(typeof folderi18n === 'undefined' ) {

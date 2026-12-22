@@ -1,7 +1,9 @@
-# Caller for one test build of a pull request per press of the test-build label; replace PLUGIN.plg below. Needs
-# "PR publish", "PR cleanup" and a repo label named test-build. Mechanics: .github/workflows/unraid-plugin-pr-build.yml.
+# Caller that test-builds a pull request each time the test-build label is added; a newer press replaces a waiting one.
+# Needs "PR publish" and "PR cleanup". Mechanics: .github/workflows/unraid-plugin-pr-build.yml.
 
 name: PR build
+# PR publish reads the pull request from this name
+run-name: 'PR build #${{ github.event.pull_request.number }}'
 
 on:
   pull_request:
@@ -10,16 +12,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pr-build-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
-
 jobs:
   build:
     # Only the label press builds; the pull request's own build script runs with a read-only token.
     if: github.event.label.name == 'test-build'
     # Pin to a reviewed chodeus-ops commit.
-    uses: chodeus/chodeus-ops/.github/workflows/unraid-plugin-pr-build.yml@65484add1113c1bbc00827af7237ebe7a1837bbb # main
+    uses: chodeus/chodeus-ops/.github/workflows/unraid-plugin-pr-build.yml@e4835c3f4745517885687153b442fd2597d2ceec # main
     with:
       plg_file: folder.view3.plg
       pr_number: ${{ github.event.pull_request.number }}

@@ -34,7 +34,7 @@
         exit;
     }
     $allContainerNames = $ctNames['names'];
-    $ctLabels = fv3_read_container_labels($dockerClient, $allContainerNames);
+    $ctLabels = fv3_read_container_labels($dockerClient, $allContainerNames, $ctFacts);
     // Fail closed — the client keeps its explicit-only fallback rather than render half a map
     if ($ctLabels === null) {
         http_response_code(503);
@@ -42,7 +42,7 @@
         exit;
     }
     // The saved order as the page reads it (readUserPrefs: unreadable = nothing saved) decides who gets a container two folders' regexes match
-    $m = fv3_compute_folder_membership($folders, $allContainerNames, $ctLabels, fv3_docker_prefs() ?? []);
+    $m = fv3_compute_folder_membership($folders, $allContainerNames, $ctLabels, fv3_docker_prefs() ?? [], $ctFacts);
     $out = [];
     foreach ($m['containers'] as $placeholder => $members) {
         foreach ($members as $ct) { $out[$ct] = $m['names'][$placeholder]; }
