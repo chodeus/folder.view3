@@ -462,6 +462,17 @@
         return json_encode(fv3_normalize_settings($data), JSON_FORCE_OBJECT);
     }
 
+    // Unraid's settings that change how its Docker, VMs and Dashboard pages draw, for the debug file: these keys alone, null for a file not read
+    function fv3_unraid_settings(): array {
+        $pick = fn($cfg, array $keys): ?array => is_array($cfg) ? array_intersect_key($cfg, array_flip($keys)) : null;
+        return [
+            'version' => $pick(@parse_ini_file('/etc/unraid-version'), ['version'])['version'] ?? null,
+            'display' => $pick(parse_plugin_cfg('dynamix', true)['display'] ?? null, ['width', 'font', 'resize', 'tabs', 'theme', 'locale', 'rtl']),
+            'docker' => $pick(@parse_ini_file('/boot/config/docker.cfg'), ['DOCKER_ENABLED', 'DOCKER_READMORE']),
+            'vm' => $pick(@parse_ini_file('/boot/config/domain.cfg'), ['SERVICE', 'USAGE']),
+        ];
+    }
+
     // The one place that knows which settings exist and what each accepts
     function fv3_settings_rules(): array {
         return [

@@ -867,7 +867,6 @@ window.fv3SanitizeContainersInfo = (containersInfo) => {
 };
 
 window.fv3CollectEnv = () => {
-    const getCookie = (n) => { try { return (typeof $ !== 'undefined' && $.cookie) ? $.cookie(n) : null; } catch (_) { return null; } };
     const sample = (sel) => {
         const el = document.querySelector(sel);
         if (!el) return null;
@@ -1092,9 +1091,9 @@ window.fv3CollectEnv = () => {
         return out;
     };
     // Table + ancestor widths — to spot a container/table forcing an unexpected width, or a
-    // duplicate/nested #docker_containers table that the folder rows might land in.
+    // duplicate/nested list table that the folder rows might land in.
     const collectTableGeom = () => {
-        const t = document.getElementById('docker_containers');
+        const t = document.querySelector('#docker_containers, #kvm_table');
         if (!t) return null;
         const cs = getComputedStyle(t);
         const chain = [];
@@ -1155,7 +1154,7 @@ window.fv3CollectEnv = () => {
             });
         });
         return {
-            count: document.querySelectorAll('#docker_containers').length,
+            count: document.querySelectorAll(`#${t.id}`).length,
             nestedTables: t.querySelectorAll('table').length,
             tableLayout: cs.tableLayout, width: cs.width, minWidth: cs.minWidth,
             offsetWidth: t.offsetWidth, clientWidth: t.clientWidth, chain, overflow,
@@ -1198,18 +1197,18 @@ window.fv3CollectEnv = () => {
             };
         } catch (e) { return { error: String(e) }; }
     };
-    // Foreign inline <style> blocks (not FV3's own) that touch the docker table / layout / preview —
+    // Foreign inline <style> blocks (not FV3's own) that touch the lists, the Dashboard's tiles or the preview —
     // collectForeignStylesheets only sees <link>s, so an inline community-CSS override was invisible.
     const collectForeignInlineStyles = () => {
-        // Require a docker-table-specific selector; a bare `width:`/`nth-child` matched unrelated
+        // Require a selector of the lists' or tiles'; a bare `width:`/`nth-child` matched unrelated
         // libraries (Vaul drawer, readmore.js) and produced misleading "touchesTable" noise.
-        const re = /docker_containers|table-layout|folder-preview|\.folder\b|colspan/i;
+        const re = /docker_containers|docker_list|kvm_table|kvm_list|docker_view|vm_view|table\.dashboard|table-layout|folder-preview|\.folder\b|colspan/i;
         return [...document.querySelectorAll('style')]
             .filter(s => !(s.id && s.id.indexOf('fv3-') === 0) && !(typeof s.className === 'string' && s.className.indexOf('fv3-') === 0))
             .map(s => {
                 const txt = s.textContent || '';
-                const hit = re.test(txt);
-                return { id: s.id || '', len: txt.length, touchesTable: hit, snippet: hit ? txt.replace(/\s+/g, ' ').slice(0, 300) : '' };
+                const at = txt.search(re), hit = at >= 0;
+                return { id: s.id || '', len: txt.length, touchesTable: hit, snippet: hit ? txt.slice(Math.max(0, at - 60)).replace(/\s+/g, ' ').slice(0, 300) : '' };
             })
             .filter(x => x.touchesTable)
             .slice(0, 8);
@@ -1232,8 +1231,8 @@ window.fv3CollectEnv = () => {
         path: location.pathname,
         unraidTheme: window.fv3UnraidTheme,
         graphqlAvailable: window.fv3ApiAvailable,
-        advancedViewDocker: getCookie('display') === 'advanced',
-        advancedViewVM: getCookie('display_vm') === 'advanced',
+        advancedViewDocker: fv3CurrentDockerView() === 'advanced',
+        pageState: fv3CollectPageState(),
         bodyFv3Attrs: {
             unraid: document.body.getAttribute('data-fv3-unraid'),
             preset: document.body.getAttribute('data-fv3-preset'),
@@ -1250,6 +1249,7 @@ window.fv3CollectEnv = () => {
         },
         tables: { docker: tableSize('docker_containers'), vm: tableSize('kvm_table') },
         unraidRelease: window.fv3UnraidRelease || null,
+        misaligned: fv3ListMisfits(),
         tableLayout: collectTableLayout(),
         tableGeom: collectTableGeom(),
         foldersRendered: collectFolders(),
