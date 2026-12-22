@@ -2,6 +2,11 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: size a preset's name pill in the same refit
+- fix: fit folder previews before the frame is painted
+
 ## 2026.12.22.1 (beta)
 
 - Stopping a VM folder no longer cuts a VM's power when shutting down takes over 10 seconds
