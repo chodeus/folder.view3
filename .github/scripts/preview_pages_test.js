@@ -1,6 +1,6 @@
 // node .github/scripts/preview_pages_test.js — the advanced preview's CPU/MEM on the Docker page and the Dashboard, through the real page scripts in jsdom (npm ci in this folder first)
 'use strict';
-const { makePage, check, done, read } = require('./preview_pages_harness.js');
+const { makePage, drawVms, check, done, read } = require('./preview_pages_harness.js');
 
 const A = 'a0a0a0a0a0a0';
 const B = 'b0b0b0b0b0b0';
@@ -212,6 +212,57 @@ const addRow = (p, id) => p.$(`<table><tr><td><span class="cpu-${id}">0%</span><
         const kept = p.g("[typeof fv3CpuCores === 'undefined' ? null : fv3CpuCores, typeof cpus === 'undefined' ? null : cpus]");
         check('Docker, API: fv3CpuCores and cpus are still there for extensions', kept[0] === 14 && kept[1] === 20, kept);
         tip.close();
+    }
+
+    // The start-up check: one small request, shared, and the slow CPU details hold nothing up
+    {
+        const asked = [];
+        const p = await makePage({ page: 'docker', api: true, graphql: (query) => { asked.push(query); return /cpu/.test(query) ? new Promise(() => {}) : undefined; } });
+        p.g('fv3DetectApi(); fv3DetectApi()');
+        await p.tick(0);
+        const probes = asked.filter((q) => /versions|release/.test(q));
+        check('Docker, API: one start-up check for the page and all its callers', probes.length === 1, asked);
+        check('Docker, API: the start-up check does not ask for the CPU', probes.every((q) => !/cpu/.test(q)), probes);
+        check('Docker, API: live stats start while the CPU details are still out', p.sockets.length === 1 && p.g('fv3CpuCores') === null, p.sockets.length);
+        const about = p.g('[window.fv3UnraidRelease, window.fv3UnraidTheme, fv3IsDarkTheme()]');
+        check('Docker, API: release and theme come with the start-up check', about.join() === '7.3.4,black,true', about);
+        check('Docker, API: no page errors', p.errors.length === 0, p.errors);
+    }
+
+    // An answer later than the 4 s limit: nothing waits for it, and it still counts
+    {
+        let answer;
+        const p = await makePage({ page: 'docker', api: true, graphql: () => new Promise((resolve) => { answer = resolve; }) });
+        const feeds = () => p.nchan[0].h.message.length;
+        const own = feeds();
+        await p.tick(3900);
+        check('/graphql slow: before the limit the Docker page waits', feeds() === own, feeds());
+        await p.tick(200);
+        check("/graphql slow: past the limit the Docker page listens to Unraid's own stats feed", feeds() === own + 1, feeds());
+        let told;
+        p.w.fv3DetectApi().then((v) => { told = v; });
+        await p.tick(0);
+        check('/graphql slow: a caller past the limit is told at once, without a second wait', told === null, told);
+        answer();
+        await p.tick(0);
+        check('/graphql slow: the late answer counts', p.g('fv3ApiAvailable') === true, p.g('fv3ApiAvailable'));
+        check('/graphql slow: no page errors', p.errors.length === 0, p.errors);
+    }
+
+    // The VMs page asks only once, so a late answer is its only way to the API's Reset
+    {
+        let answer;
+        const folder = { name: 'Lab', icon: '', regex: '', containers: ['vm-a'], settings: { preview: 1 }, actions: [] };
+        const p = await drawVms({ folders: { lab: folder }, names: ['vm-a'], prefs: ['folder-lab', 'vm-a'], states: { 'vm-a': 'running' }, api: true, graphql: () => new Promise((resolve) => { answer = resolve; }) });
+        const menu = () => { let texts = []; p.w.context = { settings() {}, destroy() {}, attach: (_, items) => { texts = items.map((i) => i.text); } }; p.g("addVMFolderContext('lab')"); return texts; };
+        await p.tick(6000);
+        const before = menu();
+        check('VMs page, /graphql slow: no Reset in the folder menu while the API has not answered', before.includes('stop') && !before.includes('reset'), before);
+        answer();
+        await p.tick(0);
+        const after = menu();
+        check('VMs page, /graphql slow: an answer after 6 s brings Reset to the folder menu', after.includes('reset'), after);
+        check('VMs page, /graphql slow: no page errors', p.errors.length === 0, p.errors);
     }
 
     // Hybrid CPU (6P+8E: Unraid divides by 28, the CPU has 20 threads): the popup's text agrees with its graph, not with Unraid's row

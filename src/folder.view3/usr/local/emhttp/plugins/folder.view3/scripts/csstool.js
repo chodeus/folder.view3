@@ -692,12 +692,13 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': typeof csrf_token !== 'undefined' ? csrf_token : '' },
                 credentials: 'same-origin',
-                body: JSON.stringify({ query: '{ display { theme } }' })
+                body: JSON.stringify({ query: '{ info { display { theme } } }' })
             });
             if (resp.ok) {
                 const json = await resp.json();
-                if (json.data && json.data.display && json.data.display.theme) {
-                    fv3ThemeName = json.data.display.theme;
+                const theme = json.data?.info?.display?.theme;
+                if (theme) {
+                    fv3ThemeName = theme;
                     window.fv3UnraidTheme = fv3ThemeName;
                 }
             }

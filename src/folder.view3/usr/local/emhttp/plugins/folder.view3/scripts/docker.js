@@ -1161,7 +1161,7 @@ const fv3InitSSEStats = () => {
 };
 
 // Await both: the API check decides WebSocket vs SSE, and samples need the thread count. Both settle on failure.
-Promise.all([fv3DetectApiWithin(), fv3LoadCpuThreads()]).then(() => {
+Promise.all([fv3DetectApi(), fv3LoadCpuThreads()]).then(() => {
     if (fv3ApiAvailable) {
         fv3Debug('init', 'Trying WebSocket stats.');
         fv3ConnectStats(

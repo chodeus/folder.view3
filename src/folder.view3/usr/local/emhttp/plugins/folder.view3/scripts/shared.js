@@ -1372,37 +1372,26 @@ window.fv3ApiAvailable = null;
 window.fv3CpuCores = null;
 window.fv3UnraidTheme = null;
 
-window.fv3DetectApi = async (signal) => {
-    if (fv3ApiAvailable !== null) return fv3ApiAvailable;
+// The folders and live stats wait for this answer: ask only for what the API has at hand (the CPU's details take it 100 ms or more)
+const fv3ProbeApi = async () => {
     try {
-        const resp = await fetch('/graphql', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': typeof csrf_token !== 'undefined' ? csrf_token : '' },
-            credentials: 'same-origin',
-            signal: signal,
-            body: JSON.stringify({ query: '{ info { os { release } cpu { cores } } }' })
-        });
-        if (resp.ok) {
-            const json = await resp.json();
-            if (json.errors && json.errors.length) { fv3ApiAvailable = false; fv3Debug('API', 'GraphQL returned error:', json.errors[0].message); return fv3ApiAvailable; }
-            fv3ApiAvailable = !!(json && json.data && json.data.info && json.data.info.os && json.data.info.os.release);
-            if (fv3ApiAvailable) {
-                window.fv3UnraidRelease = json.data.info.os.release;
-                fv3Debug('API', 'Unraid GraphQL API detected, release:', json.data.info.os.release);
-                if (json.data.info.cpu && json.data.info.cpu.cores) {
-                    fv3CpuCores = json.data.info.cpu.cores;
-                    fv3Debug('API', 'CPU cores from API:', fv3CpuCores);
-                }
-            }
-        } else {
-            fv3ApiAvailable = false;
-        }
+        const { info } = await fv3GraphQL('{ info { versions { core { unraid } } display { theme } } }');
+        fv3ApiAvailable = !!info.versions.core.unraid;
+        window.fv3UnraidRelease = info.versions.core.unraid;
+        window.fv3UnraidTheme = info.display.theme;
+        fv3Debug('API', 'Unraid GraphQL API detected, Unraid:', window.fv3UnraidRelease, 'theme:', window.fv3UnraidTheme);
+        // Kept for extensions; nothing in FV3 waits for it
+        fv3GraphQL('{ info { cpu { cores } } }').then((data) => { fv3CpuCores = data.info.cpu.cores; }).catch((e) => fv3Debug('API', 'No CPU cores:', e.message));
     } catch (e) {
-        // an aborted probe proves nothing — leave fv3ApiAvailable unset so the next call retries
-        if (e && e.name === 'AbortError') return null;
         fv3ApiAvailable = false;
+        fv3Debug('API', 'GraphQL not available, using PHP fallback:', e.message);
     }
-    if (!fv3ApiAvailable) fv3Debug('API', 'GraphQL not available, using PHP fallback');
+};
+// One request per page, shared by every caller. They wait for it until 4 s after it was sent; a later answer still counts
+let fv3ApiProbe = null;
+window.fv3DetectApi = async () => {
+    fv3ApiProbe = fv3ApiProbe || Promise.race([fv3ProbeApi(), new Promise((resolve) => setTimeout(resolve, 4000))]);
+    await fv3ApiProbe;
     return fv3ApiAvailable;
 };
 
@@ -1418,19 +1407,6 @@ window.fv3GraphQL = async (query, variables, signal) => {
     const json = await resp.json();
     if (json.errors && json.errors.length) throw new Error(json.errors[0].message);
     return json.data;
-};
-
-window.fv3DetectTheme = async () => {
-    if (window.fv3UnraidTheme !== null) return;
-    window.fv3UnraidTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-    if (!fv3ApiAvailable) return;
-    try {
-        const data = await fv3GraphQL('{ display { theme } }');
-        if (data && data.display && data.display.theme) {
-            window.fv3UnraidTheme = data.display.theme;
-            fv3Debug('API', 'Unraid theme:', window.fv3UnraidTheme);
-        }
-    } catch (e) {}
 };
 
 window.fv3IsDarkTheme = () => {
@@ -1525,14 +1501,14 @@ window.fv3VmAction = (action, uuid) => {
     return phpFallback();
 };
 
-// Neither fv3DetectApi nor fv3GraphQL has a timeout, so a hung /graphql would stall the
+// fv3GraphQL has no timeout, so a hung /graphql would stall the
 // render this feeds. Cap it and fall through to the PHP value instead.
 window.fv3CheckUpdates = async (timeoutMs = 4000) => {
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer;
     var bail = new Promise(resolve => { timer = setTimeout(() => { if (ctl) ctl.abort(); resolve('__fv3_timeout'); }, timeoutMs); });
     var work = (async () => {
-        if (!await fv3DetectApi(ctl && ctl.signal)) return {};
+        if (!await fv3DetectApi()) return {};
         // Not containerUpdateStatuses: it re-runs Unraid's list script, so it lands about when the list does and the draw waits (a flash).
         // These look up the image Docker lists: one listed by image ID (its tag moved on) gets null, so lib.php's status for it stands
         var data = await fv3GraphQL('{ docker { containers { names isUpdateAvailable isRebuildReady } } }', undefined, ctl && ctl.signal);
@@ -1733,12 +1709,6 @@ window.fv3LoadCpuThreads = () => fv3CpuThreadsReq || (fv3CpuThreadsReq = $.ajax(
     window.fv3CpuThreads = n;
     fv3Debug('init', `CPU threads: ${window.fv3CpuThreads}`);
 }, fv3RetryCpuThreads));
-// fv3DetectApi has no timeout of its own: a hung /graphql must not hold up live stats. Aborted reads as no API
-window.fv3DetectApiWithin = (ms = 4000) => {
-    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = setTimeout(() => { if (ctl) ctl.abort(); }, ms);
-    return fv3DetectApi(ctl && ctl.signal).finally(() => clearTimeout(timer));
-};
 // A container's share of the whole CPU: the API sends a number, docker stats text like "12.5%", or "--" when it has no reading
 window.fv3CpuShare = (cpu) => {
     const share = (typeof cpu === 'number' ? cpu : parseFloat(String(cpu).replace('%', ''))) / window.fv3CpuThreads;
@@ -1858,7 +1828,7 @@ window.fv3DisconnectStats = () => {
 
 fv3Cleanups.push(fv3DisconnectStats);
 
-fv3DetectApi().then(() => fv3DetectTheme());
+fv3DetectApi();
 
 // Preview mode setup (overflow: expand / overflow: scroll)
 window.fv3SetupPreviewMode = (folder, id, globalFolders) => {

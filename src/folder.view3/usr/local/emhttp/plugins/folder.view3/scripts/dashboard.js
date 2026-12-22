@@ -1416,7 +1416,7 @@ const fv3InitDashboardStats = () => {
     if (dashboardStatsInitialized) return;
     dashboardStatsInitialized = true;
     const poll = () => { fv3DashboardPolls = true; fv3PollDockerLoad(); };
-    Promise.all([fv3DetectApiWithin(), fv3LoadCpuThreads()]).then(() => {
+    Promise.all([fv3DetectApi(), fv3LoadCpuThreads()]).then(() => {
         if (!fv3ApiAvailable || typeof fv3ConnectStats !== 'function') { poll(); return; }
         fv3ConnectStats((stat) => {
             window.fv3UsingWebSocket = true;
