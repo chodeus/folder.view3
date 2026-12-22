@@ -432,9 +432,22 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     display: none;
 }
 
-#docker_containers tr.folder > td:nth-child(3),
-#kvm_table tr.folder > td:nth-child(3) {
+/* A folder's preview, whichever column it starts in, never widens the list */
+#docker_containers tr.folder > td[colspan],
+#kvm_table tr.folder > td[colspan] {
     max-width: 0;
+}
+
+/* "Listing height: fixed": the list's scrollbar keeps its room, shown or not, and fv3PinRows ends the rows there */
+#docker_containers > tbody.fixed,
+#kvm_table > tbody.fixed {
+    scrollbar-gutter: stable;
+}
+
+/* The header, then a table of its own, keeps the widths set on it when a label needs more */
+#docker_containers > thead.fixed,
+#kvm_table > thead.fixed {
+    table-layout: fixed;
 }
 
 .folder-preview {

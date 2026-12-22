@@ -1208,7 +1208,8 @@ $(document).on('change', '.advancedview', function () {
     try { if (typeof $ !== 'undefined') $('#docker_containers .advanced').finish(); } catch (e) {}
     // Replay this view's snapshot (a→b→a lands byte-identical); measure without one for the current list width (fv3HasWidthSnapshot)
     try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('viewToggle', e.message); }
-    if (tbl && ths.length) {
+    // Not under "Listing height: fixed": its rows are a table of their own, and only the header would glide
+    if (tbl && ths.length && fv3ListGutter(tbl) === null) {
         const lastW = ths.map(th => th.getBoundingClientRect().width);
         ths.forEach((th, i) => { th.style.transition = 'none'; th.style.width = firstW[i] + 'px'; });
         void tbl.offsetHeight;
