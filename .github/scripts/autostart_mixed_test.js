@@ -5,9 +5,8 @@ const { drawDocker, drawVms, fakeSwitchButton, check, done, read, FOLDER_SETTING
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Three folders by default: some, all and none of their members autostart; the id my-some has a '-'. On Docker, app-g runs under
-// Compose and has no autostart switch. before(p): runs on the Docker page before it is drawn. labels: the members' On and Off. loose:
-// Docker containers in no folder. settings: each Docker folder's own
+// Three folders by default: some, all and none of their members autostart (app-g, Docker only, runs under Compose: no switch). before(p)
+// runs before the Docker page is drawn. labels: the members' On and Off. loose: containers in no folder. settings: each Docker folder's
 const open = async (kind, { members, autostart, before, labels = { on: 'On', off: 'Off' }, loose = [], settings } = {}) => {
     const docker = kind === 'docker';
     members = members || { 'my-some': ['app-a', 'app-b', 'app-c'], all: ['app-d', 'app-e', ...(docker ? ['app-g'] : [])], none: ['app-f'] };

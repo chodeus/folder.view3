@@ -735,7 +735,7 @@ const FILL = {
     Docker: { type: 'docker', id: MEDIA, folder: 'Media', loose: ['app-d'], prefs: 'dynamix.docker.manager' },
     VMs: { type: 'vm', id: LAB, folder: 'Lab', loose: ['Home Assistant', 'Windows 11'], prefs: 'dynamix.vm.manager' },
 };
-async function everyEntryInAFolder(v, page, body) {
+async function everyEntryInAFolder(tab, v, page, body) {
     const { type, id, folder, loose, prefs } = FILL[page];
     const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=${type}`);
     const kept = saved.ok() ? (await saved.json())[id] : undefined;
@@ -746,10 +746,16 @@ async function everyEntryInAFolder(v, page, body) {
     if (!check(order.length, `${v.where}: no saved ${page} order to put back after the check: status ${ordered.status()}`)) return;
     const save = (content, what) => post(admin, '/plugins/folder.view3/server/update.php', { type, id, csrf_token: fakeToken, content: JSON.stringify(content) }, what);
     try {
+        // Orphan images left out: no folder holds one, and its row keeps the list at an open folder's wider columns
+        await tab.route(LIST_URL.Docker, async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({ response, body: (await response.text()).replace(/<tr class='advanced'>.*?<\/tr>/gs, '') });
+        });
         const filled = { ...kept, containers: [...kept.containers, ...loose] };
         await save(filled, `${loose.join(' and ')} saved into ${folder}`);
         await body((settings, what) => save({ ...filled, settings: { ...filled.settings, ...settings } }, what));
     } finally {
+        await tab.unroute(LIST_URL.Docker);
         // Each put back on its own, a failure a failed check: the check's own error stays the one thrown
         const restores = [() => save(kept, `${folder} saved back`), () => post(admin, `/plugins/${prefs}/include/UserPrefs.php`,
             { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, `Unraid's saved ${page} order put back`)];
@@ -777,7 +783,7 @@ async function widthsAfterNarrowing(tab, v) {
     const table = () => Math.round(document.querySelector('#docker_containers').getBoundingClientRect().width);
     const [, opened, open] = OPEN.Docker;
     const resize = (width) => resizeTo(tab, width);
-    await everyEntryInAFolder(v, 'Docker', async () => {
+    await everyEntryInAFolder(tab, v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
         await tab.setViewportSize({ width: 1600, height: SIZES[0][1] });
         await load(tab, v);
@@ -816,7 +822,7 @@ async function widestStats(tab, v) {
 // Every container in a folder, every folder shut, in the narrowest window under SIZES[0] too narrow for CPU & Memory's widest text: the
 // list still fits it, and the first stats too wide for that column move the columns at most once, to where each line fits
 async function statsTight(tab, v) {
-    await everyEntryInAFolder(v, 'Docker', async () => {
+    await everyEntryInAFolder(tab, v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
         await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
         await load(tab, v);
@@ -917,9 +923,8 @@ async function narrowedBox(tab, table) {
     return frames;
 }
 
-// Every container in a folder (app-b's long image tag in Media is the widest Version): the columns drawn with every folder shut hold
-// through the widest stats (Advanced view), Media opened and shut, a resize with Media open, and a list reload. Also under "Listing
-// height: fixed" (v.fixed): there each row sits under its headers through all of it, in tight windows and in each frame of a view switch
+// Every container in a folder: the columns drawn with every folder shut hold through the widest stats, Media opened and shut, a resize
+// with it open and a list reload, each row under its headers. "Listing height: fixed" (v.fixed) adds tight windows and view switches
 async function widthsHold(tab, v) {
     const mode = HEADER_VIEWS[v.theme];
     const [, opened, open] = OPEN.Docker;
@@ -928,7 +933,7 @@ async function widthsHold(tab, v) {
         const off = await settled(tab, rowsOffHeaders, rows);
         check(!off, `${v.where}: in ${mode} view, ${after}, ${off}`);
     };
-    await everyEntryInAFolder(v, 'Docker', async () => {
+    await everyEntryInAFolder(tab, v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
         await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
         await load(tab, v);
@@ -982,7 +987,7 @@ async function widthsHold(tab, v) {
         await reloadList(tab, 'Docker', 0);
         await held('a list reload');
         // Drawn with every container stopped (no network, address or ports), then the list reloaded with them running
-        await tab.evaluate((list) => document.querySelectorAll(`${list} tr:not(.folder, .advanced)`).forEach((tr) => [2, 3, 4, 5].forEach((i) => { tr.cells[i].textContent = ''; })), rows[1]);
+        await tab.evaluate((list) => document.querySelectorAll(`${list} tr:not(.folder)`).forEach((tr) => [2, 3, 4, 5].forEach((i) => { tr.cells[i].textContent = ''; })), rows[1]);
         await resizeTo(tab, SIZES[0][0] + 1);
         await resizeTo(tab, SIZES[0][0]);
         await reloadList(tab, 'Docker', 0);
@@ -1008,8 +1013,14 @@ async function widthsHold(tab, v) {
             await resizeTo(tab, width);
             await lined(`in a ${width} px window with Media open`);
         }
+        await tab.evaluate(longerList, rows[1]);
+        await resizeTo(tab, SIZES[0][0]);
+        await lined('with 40 more rows');
+        await followsWindow(tab, v, rows[1]);
         if (mode === 'advanced') {
-            // Uptime wider than CPU & Memory: an orphan image's last cell sits under the one from Unraid 7.4, under the other before it
+            // An orphan image listed again, and Uptime wider than CPU & Memory: its last cell sits under Uptime from Unraid 7.4, under the other before
+            await tab.unroute(LIST_URL.Docker);
+            await reloadList(tab, 'Docker', 0);
             const orphans = await tab.evaluate((list) => {
                 document.querySelector(`${list} > tr:not(.folder, .advanced) > td:last-child > div`).firstChild.data = 'Uptime: About a minute (health: starting)';
                 return [...document.querySelectorAll(`${list} > tr.advanced`)].filter((tr) => tr.getClientRects().length).length;
@@ -1018,10 +1029,6 @@ async function widthsHold(tab, v) {
             await resizeTo(tab, SIZES[0][0] + 1);
             await lined('with an orphan image and a container in its health check');
         }
-        await tab.evaluate(longerList, rows[1]);
-        await resizeTo(tab, SIZES[0][0]);
-        await lined('with 40 more rows');
-        await followsWindow(tab, v, rows[1]);
     });
 }
 
@@ -1078,7 +1085,7 @@ function pressedFrames(id) {
 
 // With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does
 async function previewsFitAtOnce(tab, v) {
-    await withCssTool(v, (saveStyle) => everyEntryInAFolder(v, 'Docker', async (saveSettings) => {
+    await withCssTool(v, (saveStyle) => everyEntryInAFolder(tab, v, 'Docker', async (saveSettings) => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
         for (const [mode, { settings, style = {}, ...want }] of Object.entries(PREVIEW_MODES)) {
             const where = `${v.where}: Media's preview ${mode}`;
@@ -1206,7 +1213,7 @@ async function vmWidthsHold(tab, v) {
     await reloadList(tab, 'VMs', 0);
     await held("after a list reload with each VM's details shut");
     // Lab's row alone: its middle cell spans the columns no VM's row sizes
-    await everyEntryInAFolder(v, 'VMs', async () => {
+    await everyEntryInAFolder(tab, v, 'VMs', async () => {
         await reloadList(tab, 'VMs', 0);
         if (!(await allInFolder(tab, 'VMs', where))) return;
         await lined(`with every VM in ${folder} and ${folder} shut`);
