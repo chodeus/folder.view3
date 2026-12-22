@@ -2,6 +2,20 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Stopping a VM folder no longer cuts a VM's power when shutting down takes over 10 seconds
+- Restarting a VM folder also works for VMs that take over 10 seconds to shut down
+- A VM folder's custom Resume and Restart actions now resume and restart its VMs
+- A custom Resume action also wakes hibernated VMs
+- Stopping a Docker folder gives its containers the time set in Docker Stop Timeout
+- Restarting a Docker folder uses a container's own stop timeout, if it has one
+- Containers on br0 stay reachable over WireGuard after their folder starts or restarts them
+- A folder's custom action that Unraid refuses now shows the reason
+- A container stop that takes over 60 seconds now says it may still finish
+- Folders on the Docker tab show sooner when the page loads
+- A mixed folder's autostart switch now uses the same colours as an On switch
+
 ## 2026.12.19.1 (beta)
 
 - Long names on the Dashboard end in "…" and show in full when you hover over them
