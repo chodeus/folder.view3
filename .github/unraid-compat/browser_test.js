@@ -968,7 +968,7 @@ async function exportsSave(tab, v) {
 }
 
 // The debug file on a list whose settings Unraid's own controls change: it tells each one, finds every row under its headers, and names
-// a header moved off its column
+// a header moved off its column and one hidden
 async function debugTells(tab, v) {
     const source = v.page === 'Docker' ? 'DOCKER' : 'VM', table = v.page === 'Docker' ? 'docker_containers' : 'kvm_table';
     await load(tab, v);
@@ -1028,9 +1028,9 @@ async function debugTellsTiles(tab, v) {
         const got = await read();
         check(same(got, expected), `${v.where}: ${what}, the debug file has Started only for apps and VMs, the Docker tile shown and open, the VM tile shown and open as ${got.join(', ')}, not ${expected.join(', ')}`);
     }
-    for (const column of ['db_box1', 'db_box2']) {
-        const { docker, vm } = await tab.evaluate((id) => { $('#' + id).prepend($('#vm_view')); return window.fv3CollectEnv().pageState.tiles; }, column);
-        check(vm.column === column && vm.place === 1 && !(docker.column === column && docker.place === 1), `${v.where}: with the VM tile moved to the top of ${column}, the debug file puts it at ${vm.column} ${vm.place}, the Docker tile at ${docker.column} ${docker.place}`);
+    for (const n of [0, 1]) {
+        const [column, { docker, vm }] = await tab.evaluate((at) => { const table = $('table.dashboard').eq(at).prepend($('#vm_view')); return [table.attr('id'), window.fv3CollectEnv().pageState.tiles]; }, n);
+        check(column && vm.column === column && vm.place === 1 && !(docker.column === column && docker.place === 1), `${v.where}: with the VM tile moved to the top of ${column}, the debug file puts it at ${vm.column} ${vm.place}, the Docker tile at ${docker.column} ${docker.place}`);
     }
 }
 
