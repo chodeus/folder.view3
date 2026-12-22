@@ -983,12 +983,16 @@ async function debugTells(tab, v) {
     check(env.tableGeom?.overflow, `${v.where}: the debug file has no width measurements of the list`);
     const own = env.foreignInlineStyles.filter((style) => style.snippet.includes('fv3-'));
     check(!own.length, `${v.where}: the debug file lists FV3's own styles as another plugin's: ${JSON.stringify(own)}`);
-    const locks = await tab.evaluate(() => [0, 1, 2].map((n) => { if (n) LockButton(); return window.fv3CollectEnv().pageState.unlocked; }));
+    const locks = [];
+    for (const n of [0, 1, 2]) {
+        if (n) await press(tab.locator('.nav-item.LockButton a'), "Unraid's lock button");
+        locks.push(await tab.evaluate(() => window.fv3CollectEnv().pageState.unlocked));
+    }
     check(same(locks, [false, true, false]), `${v.where}: with the list locked, unlocked and locked again, the debug file says unlocked ${locks.join(', ')}`);
     if (v.page === 'Docker') {
         // Unraid's own view switch, there and back: the file must follow the column it shows
         for (const n of [0, 1, 2]) {
-            if (n) await tab.evaluate(() => document.querySelector('.advancedview').click());
+            if (n) await press(tab.locator('.advancedview ~ .switch-button-background'), "Unraid's view switch");
             const [told, shown] = await settled(tab, () => [window.fv3CollectEnv().advancedViewDocker, !!document.querySelector('#docker_containers th.advanced').getClientRects().length]);
             check(told === shown && shown === ((HEADER_VIEWS[v.theme] === 'advanced') !== (n === 1)), `${v.where}: the CPU & Memory column is ${shown ? 'shown' : 'hidden'} after ${n} presses of the view switch, and the debug file says advanced view is ${told}`);
         }
@@ -1018,13 +1022,13 @@ async function debugTells(tab, v) {
 // tile settings hide it, and a tile moved to the top of another column
 async function debugTellsTiles(tab, v) {
     const read = () => settled(tab, () => { const s = window.fv3CollectEnv().pageState; return [s.startedOnly.apps, s.startedOnly.vms, s.tiles.docker.shown, s.tiles.docker.open, s.tiles.vm.shown, s.tiles.vm.open]; });
-    const press = { started: () => document.querySelector('#apps').click(), tile: () => openClose($('#docker_view .fa-chevron-up, #docker_view .fa-chevron-down').first()),
-        hide: () => $('#vm_view').hide(), show: () => $('#vm_view').show() };
+    const acts = { started: () => press(tab.locator('#apps ~ .switch-button-background'), 'the Started only switch'), tile: () => press(tab.locator('#docker_view .openclose'), "the Docker tile's chevron"),
+        hide: () => tab.evaluate(() => $('#vm_view').hide()), show: () => tab.evaluate(() => $('#vm_view').show()) };
     for (const [what, act, expected] of [['as drawn', null, [false, false, true, true, true, true]], ['with Started only on', 'started', [true, false, true, true, true, true]],
         ['with Started only off again', 'started', [false, false, true, true, true, true]], ['with the Docker tile closed', 'tile', [false, false, true, false, true, true]],
         ['with the Docker tile open again', 'tile', [false, false, true, true, true, true]], ['with the VM tile hidden', 'hide', [false, false, true, true, false, false]],
         ['with the VM tile shown again', 'show', [false, false, true, true, true, true]]]) {
-        if (act) await tab.evaluate(press[act]);
+        if (act) await acts[act]();
         const got = await read();
         check(same(got, expected), `${v.where}: ${what}, the debug file has Started only for apps and VMs, the Docker tile shown and open, the VM tile shown and open as ${got.join(', ')}, not ${expected.join(', ')}`);
     }
