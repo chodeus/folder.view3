@@ -16,10 +16,10 @@ const stub = (p, answer) => {
         const a = answer(data);
         return a instanceof Error ? p.$.Deferred().reject({ status: 500, statusText: a.message }) : p.$.Deferred().resolve(a);
     };
-    p.w.swal = (o) => {
+    p.w.swal = (o, onClose) => {
         const box = p.w.document.createElement('div');
         box.innerHTML = String(o.text);
-        dialogs.push({ title: o.title, lines: box.innerHTML.split('<br>').map((part) => { box.innerHTML = part; return box.textContent; }) });
+        dialogs.push({ title: o.title, lines: box.innerHTML.split('<br>').map((part) => { box.innerHTML = part; return box.textContent; }), close: () => onClose && onClose(true) });
     };
     p.w.swal.close = () => {};
     return { posts, dialogs };
@@ -200,6 +200,8 @@ const act = async (p, call) => {
             await act(p, `${customAction}('d', 0)`);
             check(`${name}: a custom action that the API and Unraid's handler both fail shows the API's reason, and the list reloads`,
                 dialogs.length === 1 && dialogs[0].title === 'exec-error' && same(dialogs[0].lines, ['container web: permission denied']) && reloads === 1, { dialogs, reloads, errors: p.errors });
+            dialogs[0]?.close();
+            check(`${name}: closing that dialog reloads the list again`, reloads === 2, { reloads });
         }
     }
     const STATES = { 'vm-a': 'running', 'vm-b': 'paused' };

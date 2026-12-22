@@ -1457,7 +1457,7 @@ window.fv3NoteUnraidActions = (containersInfo) => {
     fv3UnraidOnlyActions = Object.fromEntries(Object.values(containersInfo || {}).map(ct => [ct.Id, ct.info?.State?.UnraidActions || []]));
 };
 
-// The action that gets a paused or hibernated VM running again; none for any other state
+// The action that gets a VM running again from paused, unknown or hibernated (pmsuspended); undefined for any other state
 window.fv3VmResumeAction = (state) => ({ paused: 'domain-resume', unknown: 'domain-resume', pmsuspended: 'domain-pmwakeup' })[state];
 
 // Unraid's answer to a container or VM action in the shape the folder actions read: a refusal's reason is in `success` (Events.php)
