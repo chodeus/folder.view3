@@ -2054,6 +2054,15 @@ window.fv3WatchListBox = (box, lock) => {
     fv3Cleanups.push(() => observer.disconnect());
 };
 
+// Unraid keeps a dragged row inside the list, so a folder held by its handle stops short of the middle of a shorter first or last row
+// and cannot take its place: the row may go out as far as the pointer needs to reach either end
+$(document).on('sortstart', '#docker_list, #kvm_list', (e) => {
+    const drag = $(e.currentTarget).sortable('instance');
+    if (!drag.containment) return;
+    drag.containment[1] -= drag.offset.click.top;
+    drag.containment[3] += drag.helperProportions.height - drag.offset.click.top;
+});
+
 // The rows' widest autostart switch line, a folder's or a member's: the cell's padding, then the track and its labels with their margins
 // (FV3's toggle styles add some). Its widest label counts, shown or not: a switch flipped later shows another, and nothing re-measures
 window.fv3WidestSwitchLine = (rows) => {

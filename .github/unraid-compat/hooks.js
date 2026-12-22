@@ -49,6 +49,7 @@ const HOOKS = [
     { page: D, js: 'openTerminal', file: 'scripts/docker.js', loses: 'the console and log buttons do nothing' },
     { page: D, js: 'dockerload.addEventListener', file: 'scripts/docker.js', loses: 'no CPU and memory stats without the Unraid API' },
     { page: V, js: 'loadlist', file: 'scripts/vm.js', loses: 'folders never draw' },
+    { page: V, js: 'sortableHelper', file: 'scripts/vm.js', loses: 'dragging a VM folder hides the VM or folder after it, and it skips a place' },
     { page: ALL, js: 'context.attach', file: 'scripts/docker.js', loses: 'folders have no menus' },
     { page: ALL, js: 'swal', file: 'scripts/shared.js', loses: 'no confirm or error dialogs' },
     { page: ALL, js: 'csrf_token', type: 'string', file: 'scripts/include/customEvents.js', loses: "every FV3 save is refused" },

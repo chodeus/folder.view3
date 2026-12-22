@@ -831,7 +831,15 @@ window.loadlist = (x) => {
     if (typeof window.loadlist_original === 'function') { loadlist_original(x); }
 };
 
-// A drag hides the row after the dragged one as its VM's details (Unraid's sortableHelper): after a folder, that is the next VM
+// Unraid hides the row after a dragged one as its VM's details. After a folder that is the next VM or folder: shown again here,
+// before the sortable measures how far the folder may move
+const unraidSortableHelper = window.sortableHelper;
+window.sortableHelper = (e, $row) => {
+    const helper = unraidSortableHelper(e, $row);
+    if ($row.hasClass('folder')) $row.next('.unhide').removeClass('unhide').show();
+    return helper;
+};
+// A VM let go in its own place gets its open details back: Unraid shows them again only when the order changes
 $(document).on('sortstop', '#kvm_list', () => $('.unhide').removeClass('unhide').show());
 
 fv3SetupResizeListeners(() => globalFolders, 'vm_listview_mode');

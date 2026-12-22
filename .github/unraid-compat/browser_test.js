@@ -243,6 +243,8 @@ const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // Docker's folder previews as a folder opens and shuts: the same theme and width
 const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
+// Folders dragged to other places: the same theme at its second width. The window is the first width's
+const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[1][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
@@ -691,6 +693,7 @@ async function fv3Steps(tab, v) {
     if (vmFixedView(v)) await underFixedHeight(v, (fixed) => vmWidthsHold(tab, fixed));
     if (toggleView(v)) await toggleStyles(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
+    if (dragView(v)) await foldersDrag(tab, v);
 }
 
 // Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column
@@ -735,15 +738,25 @@ const FILL = {
     Docker: { type: 'docker', id: MEDIA, folder: 'Media', loose: ['app-d'], prefs: 'dynamix.docker.manager' },
     VMs: { type: 'vm', id: LAB, folder: 'Lab', loose: ['Home Assistant', 'Windows 11'], prefs: 'dynamix.vm.manager' },
 };
+
+// Unraid's saved order of a page's list, as a function that saves it back; null, a failed check, where none is saved
+async function savedOrder(v, page) {
+    const { type, prefs } = FILL[page];
+    const ordered = await admin.get(`${base}/plugins/folder.view3/server/read_order.php?type=${type}`);
+    const order = ordered.ok() ? Object.values(await ordered.json()) : [];
+    if (!check(order.length, `${v.where}: no saved ${page} order to put back after the check: status ${ordered.status()}`)) return null;
+    return () => post(admin, `/plugins/${prefs}/include/UserPrefs.php`,
+        { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, `Unraid's saved ${page} order put back`);
+}
+
 async function everyEntryInAFolder(tab, v, page, body) {
-    const { type, id, folder, loose, prefs } = FILL[page];
+    const { type, id, folder, loose } = FILL[page];
     const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=${type}`);
     const kept = saved.ok() ? (await saved.json())[id] : undefined;
     if (!check(kept, `${v.where}: no ${folder} folder to save ${loose.join(' and ')} into: status ${saved.status()}`)) return;
     // An entry that joins a folder moves into its block of Unraid's saved order and stays there when it leaves: saved back too
-    const ordered = await admin.get(`${base}/plugins/folder.view3/server/read_order.php?type=${type}`);
-    const order = ordered.ok() ? Object.values(await ordered.json()) : [];
-    if (!check(order.length, `${v.where}: no saved ${page} order to put back after the check: status ${ordered.status()}`)) return;
+    const reorder = await savedOrder(v, page);
+    if (!reorder) return;
     const save = (content, what) => post(admin, '/plugins/folder.view3/server/update.php', { type, id, csrf_token: fakeToken, content: JSON.stringify(content) }, what);
     try {
         // Orphan images left out: no folder holds one, and its row keeps the list at an open folder's wider columns
@@ -757,9 +770,7 @@ async function everyEntryInAFolder(tab, v, page, body) {
     } finally {
         await tab.unroute(LIST_URL.Docker);
         // Each put back on its own, a failure a failed check: the check's own error stays the one thrown
-        const restores = [() => save(kept, `${folder} saved back`), () => post(admin, `/plugins/${prefs}/include/UserPrefs.php`,
-            { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, `Unraid's saved ${page} order put back`)];
-        for (const restore of restores) await restore().catch((e) => check(false, `${v.where}: ${e.message}`));
+        for (const restore of [() => save(kept, `${folder} saved back`), reorder]) await restore().catch((e) => check(false, `${v.where}: ${e.message}`));
     }
 }
 
@@ -885,18 +896,24 @@ function longerList(list) {
     body.append(...Array.from({ length: 40 }, () => row.cloneNode(true)));
 }
 
-// A row dragged a little by its handle and let go in its own place, so no new order is saved: lined checks it and the others while it is held
-async function draggedRow(tab, row, lined, what) {
+// A row dragged by its handle until the pointer is at the height `to` gives, then let go; held runs before that. With no `to` it moves
+// 6 px and is let go in its own place, so no new order is saved
+async function draggedRow(tab, row, held, to) {
     await tab.evaluate(() => window.LockButton());
     const grip = tab.locator(`${row} .mover`).first();
     await grip.hover();
-    const at = await grip.boundingBox();
+    const at = await grip.boundingBox(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+    const end = to ? await to() : y + 6;
     await tab.mouse.down();
     // Unraid's drag starts 100 ms after the press
     await tab.waitForTimeout(150);
-    for (const y of [3, 6]) await tab.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + y);
+    // In steps, as a hand moves it: the sortable measures its rows again after each place the row passes
+    for (let i = 1, steps = Math.ceil(Math.abs(end - y) / 6) + 1; i <= steps; i++) {
+        await tab.mouse.move(x, y + (end - y) * i / steps);
+        await tab.waitForTimeout(10);
+    }
     await tab.waitForSelector('tr.ui-sortable-placeholder', { state: 'attached', timeout: 5000 });
-    await lined(what);
+    await held();
     await tab.mouse.up();
     await tab.waitForSelector('tr.ui-sortable-placeholder', { state: 'detached', timeout: 5000 });
     await tab.evaluate(() => window.LockButton());
@@ -946,7 +963,7 @@ async function widthsHold(tab, v) {
             await lined(`after ${after}`);
         };
         await lined('with every folder shut');
-        if (v.fixed) await draggedRow(tab, `${rows[1]} > tr.folder`, lined, 'with a folder dragged');
+        if (v.fixed) await draggedRow(tab, `${rows[1]} > tr.folder`, () => lined('with a folder dragged'));
         if (mode === 'advanced') {
             if (!await widestStats(tab, v)) return;
             // Wait 3.5 s: a re-measure timed after the first draw that moves a column shows in the widths read next
@@ -1150,7 +1167,7 @@ async function vmWidthsHold(tab, v) {
         where = `${v.where}, ${width} px`;
         drawn = await settled(tab, headerWidths, table);
         await lined(`with ${folder} shut`);
-        if (v.fixed) await draggedRow(tab, `${LIST.VMs} > tr.folder`, lined, `with ${folder} dragged`);
+        if (v.fixed) await draggedRow(tab, `${LIST.VMs} > tr.folder`, () => lined(`with ${folder} dragged`));
         await open(tab);
         await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
         const rows = (await settled(tab, READ.VMs)).rows;
@@ -1217,6 +1234,66 @@ async function vmWidthsHold(tab, v) {
         await reloadList(tab, 'VMs', 0);
         if (!(await allInFolder(tab, 'VMs', where))) return;
         await lined(`with every VM in ${folder} and ${folder} shut`);
+    });
+}
+
+// A folder taller than the row it passes, dragged by its handle: Lab a place down, to the end and back to the top; Media, its preview on
+// more lines, to the top and back. After each the page draws that order, no row missing, and again once loaded anew
+async function foldersDrag(tab, v) {
+    const { page } = v, list = LIST[page], id = FILL[page].id, row = `${list} > tr.folder-id-${id}`;
+    const entries = tab.locator(`${list} > tr.sortable:visible`);
+    const names = () => tab.evaluate(([l, c]) => window.fv3Test.tableRows(l, c), page === 'Docker' ? ['docker_list', 'ct-name'] : ['kvm_list', 'vm-name']);
+    const drawn = async () => {
+        await load(tab, v);
+        await waitEvents(tab, DRAWN[page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[page].join(', ')})`); });
+        return settled(tab, READ[page]);
+    };
+    // Past the second entry's middle, or 15 px past the list's first or last
+    const second = async () => { const b = await entries.nth(1).boundingBox(); return b.y + b.height * 0.75; };
+    const top = async () => (await entries.first().boundingBox()).y - 15;
+    const end = async () => { const b = await entries.last().boundingBox(); return b.y + b.height + 15; };
+    const order = (rows) => (page === 'VMs' ? { rows, details: WANT.VMs.shut.details } : rows);
+    const move = async (what, to, rows) => {
+        // Unraid saves the order, then FV3 its copy of it
+        const saved = tab.waitForResponse((r) => r.url().includes('/update_order.php'), { timeout: 10000 }).catch(() => null);
+        let held;
+        await draggedRow(tab, row, async () => { held = await names(); }, to);
+        check(held.length === rows.length, `${v.where}: ${what}, held there, the list shows ${JSON.stringify(held)}, not all ${rows.length} of its entries`);
+        const got = await settled(tab, READ[page]);
+        if (!check(same(got, order(rows)), `${v.where}: ${what}, the list is ${JSON.stringify(got)}, not ${JSON.stringify(order(rows))}`)) return false;
+        if (!check(await saved, `${v.where}: ${what}, no new order was saved within 10 s`)) return false;
+        const again = await drawn();
+        return check(same(again, order(rows)), `${v.where}: ${what}, the page loaded anew lists ${JSON.stringify(again)}, not ${JSON.stringify(order(rows))}`);
+    };
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+    if (page === 'VMs') {
+        const [lab, ha, win] = WANT.VMs.shut.rows;
+        const reorder = await savedOrder(v, page);
+        if (!reorder) return;
+        try {
+            await drawn();
+            if (!await move('Lab dragged a place down', second, [ha, lab, win])) return;
+            if (!await move('Lab dragged past the last VM', end, [ha, win, lab])) return;
+            if (!await move('Lab dragged past the first VM', top, [lab, ha, win])) return;
+            const open = (l) => [...document.querySelectorAll(`${l} > tr[child-id] table`)].filter((t) => t.getClientRects().length).length;
+            await press(entries.nth(1).locator('a[onclick*="toggle_id"]').first(), `${ha}'s name`);
+            if (!check(await settled(tab, open, list) === 1, `${v.where}: ${ha}'s name did not open its details`)) return;
+            // Unraid hides a dragged VM's own details while it is held
+            await draggedRow(tab, `${list} > tr.sortable:not(.folder)`, async () => check(await tab.evaluate(open, list) === 0, `${v.where}: ${ha}'s open details stay behind while it is dragged`));
+            check(await settled(tab, open, list) === 1, `${v.where}: ${ha} let go in its own place lost its open details`);
+        } finally {
+            await reorder().catch((e) => check(false, `${v.where}: ${e.message}`));
+        }
+        return;
+    }
+    await everyEntryInAFolder(tab, v, page, async (saveSettings) => {
+        await saveSettings({ preview_overflow: 1, preview_text_width: '400px' }, "Media's preview on more lines");
+        const [spare, media, tools] = FILLED.Docker;
+        await drawn();
+        const [first, tall] = [await entries.first().boundingBox(), await tab.locator(row).boundingBox()];
+        if (!check(tall.height > first.height * 1.5, `${v.where}: Media's row is ${tall.height} px tall, not well over the first row's ${first.height} px`)) return;
+        if (!await move('Media dragged past the first folder', top, [media, spare, tools])) return;
+        await move('Media dragged a place down', second, [spare, media, tools]);
     });
 }
 
