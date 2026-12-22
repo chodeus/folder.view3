@@ -123,6 +123,13 @@ body[data-fv3-unraid="modern"] div.title {
 }
 
 /* --- General Folder Styles --- */
+/* fv3HoldPlace: a list that scrolls itself keeps its scroll range while Unraid reloads it, so its reader is not moved */
+.fv3-held-list::after {
+    content: '';
+    display: block;
+    height: var(--fv3-held-list);
+}
+
 @media (hover: hover) {
     .hover:hover div.folder-preview div {
         visibility: visible;
@@ -396,6 +403,24 @@ body[data-fv3-toggle="material"] .switch-button-background .switch-button-button
 body[data-fv3-toggle] .switch-button-label {
     margin-left: 6px;
     padding-right: 2px;
+}
+
+/* One line for an autostart switch and its label, in a mixed folder and under an FV3 toggle style: Unraid floats both, so a label the
+   cell cannot hold drops below the track. nowrap too: a line may break between two inline-blocks. shared.js sizes Docker's column to it */
+td.fv3-autostart-mixed,
+body[data-fv3-toggle] #docker_list td:has(> .switch-button-background),
+body[data-fv3-toggle] #kvm_list td:has(> .switch-button-background) {
+    white-space: nowrap;
+}
+td.fv3-autostart-mixed .switch-button-background,
+td.fv3-autostart-mixed .fv3-autostart-mixed-label,
+body[data-fv3-toggle] #docker_list td > .switch-button-background,
+body[data-fv3-toggle] #docker_list td > .switch-button-label,
+body[data-fv3-toggle] #kvm_list td > .switch-button-background,
+body[data-fv3-toggle] #kvm_list td > .switch-button-label {
+    float: none;
+    display: inline-block;
+    vertical-align: middle;
 }
 
 body[data-fv3-toggle] tr.folder .switch-button-label + div[style*="clear"],
@@ -682,4 +707,37 @@ tr[data-fv3-preview-status="symbol"] .fv3-status-line { display: inline; }
 /* Grayscale stopped: desaturate the entire preview span (icon + action buttons) for stopped containers */
 tr[data-fv3-preview-status="grayscale"] .folder-preview-wrapper > span[data-fv3-state="stopped"] {
     filter: grayscale(100%);
+}
+
+/* Folder autostart switch, mixed: some members autostart and some do not (fv3MarkAutostartMixed in shared.js).
+   The left half in Unraid's own On colour over the theme's own off track */
+td.fv3-autostart-mixed .switch-button-background {
+    background-image: linear-gradient(90deg, #486dba 50%, transparent 50%);
+}
+/* !important: switchButton sets the knob's left inline */
+td.fv3-autostart-mixed .switch-button-button {
+    left: 50% !important;
+    transform: translateX(-50%);
+}
+/* !important: switchButton shows and hides its labels inline */
+td.fv3-autostart-mixed .switch-button-label.off,
+td.fv3-autostart-mixed .switch-button-label.on {
+    display: none !important;
+}
+/* Unraid's own On label colour */
+td.fv3-autostart-mixed .fv3-autostart-mixed-label {
+    color: #0088cc;
+}
+/* Under an FV3 toggle style: the style's own off track, the knob in the style's On colour */
+body[data-fv3-toggle] td.fv3-autostart-mixed .switch-button-background {
+    background-image: none;
+}
+body[data-fv3-toggle] td.fv3-autostart-mixed .switch-button-button {
+    background: #f0a30a;
+}
+body[data-fv3-toggle="flat"] td.fv3-autostart-mixed .switch-button-button {
+    background: #5cb85c;
+}
+body[data-fv3-preset][data-fv3-toggle] td.fv3-autostart-mixed .switch-button-button {
+    background: var(--fv3-accent-color, #f0a30a);
 }

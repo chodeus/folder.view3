@@ -31,6 +31,7 @@ const createFolders = async () => {
 
     // Must run before the render loop — every update surface reads ct.info.State.Updated
     fv3ApplyUpdateStatuses(containersInfo, prom[4]);
+    fv3NoteUnraidActions(containersInfo);
 
     fv3ResolveRenamedContainers(folders, containersInfo, 'docker');
     Object.values(folders).forEach(f => fv3ApplyDefaults(f));
@@ -83,13 +84,9 @@ const createFolders = async () => {
     fv3Debug('createFolders', 'Initialized foldersDone', foldersDone);
 
 
-    if(folderobserver) {
-        fv3Debug('createFolders', 'Disconnecting existing folderobserver.');
-        folderobserver.disconnect();
-        folderobserver = undefined;
-    }
-
-    folderobserver = new MutationObserver((mutationList, observer) => {
+    // The last draw's observers stop here; draws never overlap (fv3ListDrawer)
+    fv3NewDraw();
+    folderobserver = fv3DrawObserver(new MutationObserver((mutationList, observer) => {
         fv3Debug('folderobserver', 'Mutation observed', mutationList);
         for (const mutation of mutationList) {
             if(/^load-/.test(mutation.target.id)) {
@@ -97,9 +94,10 @@ const createFolders = async () => {
                 $('i#folder-' + mutation.target.id).attr('class', mutation.target.className)
             }
         }
-    });
+    }));
     fv3Debug('createFolders', 'New folderobserver created.');
 
+    const restoreScroll = fv3KeepScroll();
     fv3Debug('createFolders', 'Dispatching docker-pre-folders-creation event.');
     folderEvents.dispatchEvent(new CustomEvent('docker-pre-folders-creation', {detail: {
         folders: folders,
@@ -183,6 +181,8 @@ const createFolders = async () => {
 
     try { $('#docker_list').sortable('refresh'); } catch(e) {}
 
+    restoreScroll();
+
     fv3Debug('createFolders', 'Dispatching docker-post-folders-creation event.');
     folderEvents.dispatchEvent(new CustomEvent('docker-post-folders-creation', {detail: {
         folders: folders,
@@ -190,30 +190,14 @@ const createFolders = async () => {
         containersInfo: containersInfo
     }}));
 
-    // The page rebuilds this list every ~3s. Replay the cached snapshot if we have one (re-measuring
-    // every refresh makes Volume snap); only measure on the first build. Genuine changes re-measure via
-    // their own triggers (toggle, resize, first expansion).
+    // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs: replay the view's snapshot
+    // (re-measuring makes Volume snap), measuring only without one for this list width (fv3HasWidthSnapshot)
     try {
         if (fv3RemeasureWidths) {
             fv3RemeasureWidths = false;
             fv3ResetWidthSnapshots();
         }
-        if (fv3HasWidthSnapshot()) {
-            fv3ApplyCachedWidths();
-        } else {
-            fv3InstallDockerTableWidthFix();
-            // First measurement can run before icons/stats load; re-measure once content settles (only
-            // while all folders are collapsed, to keep a stable reference).
-            [1200, 3000].forEach(delay => setTimeout(() => {
-                try {
-                    const tbl = document.querySelector('#docker_containers');
-                    if (!tbl) return;
-                    const anyOpen = Array.from(tbl.querySelectorAll('tr.folder .folder-dropdown'))
-                        .some(d => d.getAttribute('active') === 'true');
-                    if (!anyOpen) fv3ScheduleWidthFix();
-                } catch (e) { fv3DebugWarn('createFolders', 'settle re-measure failed:', e.message); }
-            }, delay));
-        }
+        fv3ReplayOrMeasureWidths();
     } catch(e) { fv3DebugWarn('createFolders', 'WidthFix failed:', e.message); }
     if (window.fv3Mark) window.fv3Mark('createFolders-end');
 
@@ -252,6 +236,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     let started = 0;
     let paused = 0;
     let autostart = 0;
+    let autostartable = 0;
     let autostartStarted = 0;
     let managed = 0;
     let managerTypes = new Set();
@@ -268,8 +253,8 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     if (folder.regex && typeof folder.regex === 'string' && folder.regex.trim() !== "") {
         fv3Debug('createFolder', id, `Regex defined: '${folder.regex}'. Filtering orderSnapshotAtFolderStart.`);
         try {
-            const re = new RegExp(folder.regex);
-            const regexMatches = orderSnapshotAtFolderStart.filter(el => containersInfo[el] && re.test(el) && !combinedContainers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el));
+            const matches = fv3FolderMatcher(folder);
+            const regexMatches = orderSnapshotAtFolderStart.filter(el => containersInfo[el] && matches(el, fv3MatchFacts(containersInfo[el])) && !combinedContainers.includes(el) && !(folder.fv3AssignedElsewhere || []).includes(el));
             regexMatches.forEach(match => combinedContainers.push(match));
             fv3Debug('createFolder', id, 'Regex matches added:', regexMatches, "Combined containers after regex:", [...combinedContainers]);
         } catch (e) {
@@ -587,6 +572,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
             paused += newFolder[container_name_in_folder].pause ? 1 : 0;
             const isDockerMan = ct.info.State.manager === 'dockerman';
             autostart += (isDockerMan && !(ct.info.State.Autostart === false)) ? 1 : 0;
+            autostartable += isDockerMan ? 1 : 0;
             autostartStarted += (isDockerMan && !(ct.info.State.Autostart === false) && newFolder[container_name_in_folder].state) ? 1 : 0;
             managed += newFolder[container_name_in_folder].managed ? 1 : 0;
             managerTypes.add(ct.info.State.manager);
@@ -627,7 +613,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     fv3Debug('createFolder', id, 'Attached folderobserver to .folder-storage span.outer elements.');
     $(`tr.folder-id-${id} div.folder-preview > span`).wrap('<div class="folder-preview-wrapper"></div>');
     fv3Debug('createFolder', id, 'Wrapped preview spans with .folder-preview-wrapper.');
-    fv3SetupPreviewMode(folder, id, globalFolders);
+    fv3SetupPreviewMode(folder, id);
     if(folder.settings.preview_vertical_bars) {
         const barsColor = folder.settings.preview_vertical_bars_color || folder.settings.preview_border_color || '';
         let barStyle = '';
@@ -692,9 +678,11 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
         $(`tr.folder-id-${id} td.folder-autostart`).empty();
         fv3Debug('createFolder', id, 'No dockerman containers — removed autostart toggle.');
     } else {
-        const folderHasAutostart = autostart > 0;
+        // On only when every Unraid-managed container autostarts (Compose and 3rd-party ones have no switch); some is mixed
+        const folderHasAutostart = autostart === autostartable;
         $(`#folder-${id}-auto`).switchButton({ labels_placement: 'right', off_label: $.i18n('off'), on_label: $.i18n('on'), checked: folderHasAutostart });
-        fv3Debug('createFolder', id, `Initialized autostart switchButton with checked=${folderHasAutostart}. Autostart count: ${autostart}`);
+        fv3MarkAutostartMixed(id, autostart > 0 && autostart < autostartable);
+        fv3Debug('createFolder', id, `Initialized autostart switchButton with checked=${folderHasAutostart}. Autostart count: ${autostart}/${autostartable}`);
         $(`#folder-${id}-auto`).off("change", folderAutostart).on("change", folderAutostart);
         fv3Debug('createFolder', id, 'Attached change event to folder autostart switch.');
     }
@@ -728,35 +716,26 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
 
 // hideAllTips() and advancedAutostart() moved to advanced-preview.js (window globals)
 
-// Folder autostart toggle — sync each container's autostart to the folder's new state.
-const folderAutostart = async (el) => {
-    fv3Debug('folderAutostart', 'Entry. Event target:', el.target);
-    const status = el.target.checked;
-    // Element id is folder-<id>-auto and ids may contain '-', so strip the ends rather than split
-    const id = el.target.id.slice('folder-'.length, -'-auto'.length);
+// Folder autostart toggle — sync each container's autostart to the folder's new state, one save at a time.
+const folderAutostart = (el) => fv3FolderAutostartChange(el, dockerMemberAutostartBoxes, async (id, status) => {
     fv3Debug('folderAutostart', `Folder ID: ${id}, New Status: ${status}`);
-    const containers = $(`.folder-${id}-element`);
-    fv3Debug('folderAutostart', `Found ${containers.length} containers in folder ${id}.`);
-    for (const container of containers) {
-        const switchTd = $(container).children('td.advanced').next();
-        const containerAutostartCheckbox = $(switchTd).find('input.autostart')[0];
-        if (containerAutostartCheckbox) {
-            const cstatus = containerAutostartCheckbox.checked;
-            fv3Debug('folderAutostart', `Container ${$(container).find('.appname a').text().trim() || 'N/A'}: current autostart=${cstatus}. Folder target status=${status}`);
-            if (status !== cstatus) {
-                fv3Debug('folderAutostart', 'Clicking autostart switch for container.');
-                $(switchTd).children('.switch-button-background').click();
-                await new Promise(resolve => {
-                    const timeout = setTimeout(resolve, 3000);
-                    $(document).one('ajaxComplete', () => { clearTimeout(timeout); resolve(); });
-                });
-            }
-        } else {
-            fv3DebugWarn('folderAutostart', `Could not find autostart checkbox for a container in folder ${id}. TD element:`, switchTd[0]);
-        }
+    const boxes = dockerMemberAutostartBoxes(id);
+    fv3Debug('folderAutostart', `Found ${boxes.length} autostart switches in folder ${id}.`);
+    for (const box of boxes) {
+        fv3Debug('folderAutostart', `Container ${$(box).attr('container') || 'N/A'}: current autostart=${box.checked}. Folder target status=${status}`);
+        if (box.checked === status) continue;
+        $(box).siblings('.switch-button-background').click();
+        await new Promise(resolve => {
+            const timeout = setTimeout(resolve, 3000);
+            $(document).one('ajaxComplete', () => { clearTimeout(timeout); resolve(); });
+        });
     }
     fv3Debug('folderAutostart', id, 'Exit.');
-};
+});
+
+// The autostart checkboxes of a folder's containers (only Unraid-managed containers have one)
+const dockerMemberAutostartBoxes = (id) => $(`.folder-${id}-element`).map((i, row) => $(row).children('td.advanced').next().find('input.autostart')[0]);
+fv3WatchMemberAutostart(dockerMemberAutostartBoxes);
 
 // Folder controls (dropdown, autostart, edit, remove, force-update)
 const dropDownButton = (id) => fv3DropDownButton('docker', globalFolders, id);
@@ -795,8 +774,7 @@ const actionFolder = async (id, action) => {
         return;
     }
     const cts = Object.keys(folder.containers);
-    let proms = [];
-    let errors;
+    const proms = [];
 
     fv3Debug('actionFolder', id, 'Folder data:', {...folder}, "Containers to act on:", cts);
 
@@ -843,27 +821,7 @@ const actionFolder = async (id, action) => {
     }
 
     fv3Debug('actionFolder', id, `Awaiting ${proms.length} promises.`);
-    const settled = await Promise.allSettled(proms);
-    const results = settled.map(s => s.status === 'fulfilled' ? s.value : { success: false, text: (s.reason && (s.reason.statusText || s.reason.message)) || fv3I18nOr('request-failed', 'Request failed') });
-    fv3Debug('actionFolder', id, 'Promises resolved. Results:', results);
-
-    errors = results.filter(e => e.success !== true);
-    fv3Debug('actionFolder', id, 'Filtered errors:', errors);
-
-    if(errors.length > 0) {
-        const errorMessages = errors.map(e => escapeHtml(e.text || JSON.stringify(e)));
-        fv3DebugWarn('actionFolder', id, 'Execution errors occurred:', errorMessages);
-        swal({
-            title: $.i18n('exec-error'),
-            text:errorMessages.join('<br>'),
-            type:'error',
-            html:true,
-            confirmButtonText: fv3I18nOr('ok', 'Ok')
-        }, loadlist);
-    } else {
-        fv3Debug('actionFolder', id, 'No errors. Reloading list.');
-        loadlist();
-    }
+    await fv3FinishActions(proms);
     $('div.spinner.fixed').hide('slow');
     fv3Debug('actionFolder', id, 'Exit.');
 };
@@ -955,10 +913,7 @@ const folderCustomAction = async (id, actionIndex) => {
     }
 
     fv3Debug('folderCustomAction', id, `Awaiting ${prom.length} promises for custom action.`);
-    await Promise.allSettled(prom);
-    fv3Debug('folderCustomAction', id, 'All promises resolved. Reloading list.');
-
-    loadlist();
+    await fv3FinishActions(prom);
     $('div.spinner.fixed').hide('slow');
     fv3Debug('folderCustomAction', id, 'Exit.');
 };
@@ -1135,7 +1090,7 @@ window.loadlist = () => {
     fv3Debug('Patched loadlist', 'Entry.');
 
     fv3OrganizerSyncDone = false;
-    fv3DrawList.reload();
+    fv3DrawList.reload('#docker_list');
     folderReq = fv3Folders.ask((ifLast) => {
         const failed = (key, text) => ifLast(() => fv3ShowBanner(fv3I18nOr(key, text), 'error'));
         return [
@@ -1180,10 +1135,11 @@ const fv3UpdateFolderStats = (load) => {
         const allLimited = hostMemB > 0 && limits.length > 0 && limits.every(l => l > 0 && l < hostMemB);
         const totalMemB = allLimited ? limits.reduce((a, b) => a + b, 0) : Math.max(0, ...limits);
 
-        $(`span.mem-folder-${id}`).text(`${bToMem(loadMemB)} / ${bToMem(totalMemB)}`);
-        $(`span.cpu-folder-${id}`).text(fv3Decimal(`${loadCpu.toFixed(2)}%`));
+        $(`span.mem-folder-${id}`).text(fv3MemText(loadMemB, totalMemB));
+        $(`span.cpu-folder-${id}`).text(fv3CpuText(loadCpu));
         $(`span#cpu-folder-${id}`).css('width', `${Math.min(100, loadCpu).toFixed(2)}%`);
     }
+    fv3RefitStatsWidths();
 };
 
 // WebSocket stats state (fv3UsingWebSocket lives in advanced-preview.js as window global)
@@ -1205,7 +1161,7 @@ const fv3InitSSEStats = () => {
 };
 
 // Await both: the API check decides WebSocket vs SSE, and samples need the thread count. Both settle on failure.
-Promise.all([fv3DetectApiWithin(), fv3LoadCpuThreads()]).then(() => {
+Promise.all([fv3DetectApi(), fv3LoadCpuThreads()]).then(() => {
     if (fv3ApiAvailable) {
         fv3Debug('init', 'Trying WebSocket stats.');
         fv3ConnectStats(
@@ -1250,11 +1206,8 @@ $(document).on('change', '.advancedview', function () {
     // old→new so the table re-flows smoothly in one motion instead of the native slide-then-snap.
     const firstW = ths.map(th => th.getBoundingClientRect().width);
     try { if (typeof $ !== 'undefined') $('#docker_containers .advanced').finish(); } catch (e) {}
-    // Replay the cached snapshot (byte-identical a→b→a, no round-trip drift); measure only if unmeasured.
-    try {
-        if (fv3HasWidthSnapshot()) fv3ApplyCachedWidths();
-        else fv3InstallDockerTableWidthFix();
-    } catch (e) { fv3DebugWarn('viewToggle', e.message); }
+    // Replay this view's snapshot (a→b→a lands byte-identical); measure without one for the current list width (fv3HasWidthSnapshot)
+    try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('viewToggle', e.message); }
     if (tbl && ths.length) {
         const lastW = ths.map(th => th.getBoundingClientRect().width);
         ths.forEach((th, i) => { th.style.transition = 'none'; th.style.width = firstW[i] + 'px'; });

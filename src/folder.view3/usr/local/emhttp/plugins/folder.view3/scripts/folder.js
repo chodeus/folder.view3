@@ -102,7 +102,8 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
                 'Name': e.info.Name,
                 'Icon': e.info.Config?.Labels?.['net.unraid.docker.icon'],
                 'Label': e.info.Config?.Labels?.['folder.view3'],
-                'Image': e.info.Config?.Image || ''
+                'Image': e.info.Config?.Image || '',
+                'Facts': fv3MatchFacts(e)
             }
         };
     } else if (type === 'vm') {
@@ -118,6 +119,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
     choose = Object.values(fv3SafeParse(await $.get(`/plugins/folder.view3/server/read_info.php?type=${type}`).promise(), {})).map(typeFilter);
     const allNames = choose.map(e => e.Name);
+    const factsOf = Object.fromEntries(choose.map(e => [e.Name, e.Facts]));
 
     if (isEdit) {
         const currFolder = folders[folderId];
@@ -161,6 +163,8 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         form.expand_tab.checked = currFolder.settings.expand_tab;
         form.override_default_actions.checked = currFolder.settings.override_default_actions;
         form.expand_dashboard.checked = currFolder.settings.expand_dashboard;
+        form.regex_match.value = currFolder.regexMatch || 'name';
+        form.regex_ignore_case.checked = currFolder.regexIgnoreCase === true;
         form.regex.value = currFolder.regex;
         for (const ct of currFolder.containers) {
             const index = choose.findIndex((e) => e.Name === ct);
@@ -267,7 +271,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         }
     }
     // folders no longer holds the folder being edited
-    regexHeld = fv3RegexHeld(Object.values(folders), allNames);
+    regexHeld = fv3RegexHeld(Object.values(folders), allNames, factsOf, type === 'docker');
 
     choose.sort((a, b) => a.Name.localeCompare(b.Name));
 
@@ -305,27 +309,41 @@ const updateIcon = (e) => {
     e.previousElementSibling.src = e.value;
 };
 
-// Re-partition choose/selectedRegex by matching the regex field against container names.
+// The browser's error for a regex that doesn't compile, else ''
+const fv3RegexError = (value) => {
+    try { new RegExp(value); return ''; } catch (err) { return err.message; }
+};
+
+// Shows the field's compile error under it, or hides the warning; submitForm refuses to save while there is one
+const fv3ShowRegexError = (value) => {
+    const error = fv3RegexError(value);
+    const warning = document.getElementById('fv3-regex-warning');
+    warning.textContent = error ? fv3I18nOr('regex-invalid', "The folder can't be saved until the regex is fixed: $1", error) : '';
+    warning.style.display = error ? 'block' : 'none';
+    return error;
+};
+
+// Re-partition choose/selectedRegex by matching the regex field, as Match and Ignore case read it, against the containers.
 const updateRegex = (e) => {
     choose = choose.concat(selectedRegex);
     const fldName = $('[name="name"]')[0].value;
     // A label claim is void for containers explicitly assigned to another folder (issue #55)
     selectedRegex = choose.filter(el => el.Label === fldName && !otherExplicitMembers.has(el.Name));
     choose = choose.filter(el => el.Label !== fldName || otherExplicitMembers.has(el.Name));
-    if (e.value) {
-        try {
-            const regex = new RegExp(e.value);
-            for (let i = 0; i < choose.length; i++) {
-                // Containers label-claimed or explicitly assigned elsewhere can't be regex-captured (matches render, issues #46/#55)
-                if (regex.test(choose[i].Name) && !(choose[i].Label && labelFolderNames.has(choose[i].Label)) && !otherExplicitMembers.has(choose[i].Name)) {
-                    const tmpSel = choose.splice(i, 1)[0];
-                    if(!selectedRegex.includes(tmpSel)) {
-                        selectedRegex.push(tmpSel);
-                    }
-                    i--;
+    const regexError = fv3ShowRegexError(e.value);
+    // The Match select and Ignore case box re-run this on change
+    const matches = regexError ? null : fv3FolderMatcher({ regex: e.value, regexMatch: e.form.regex_match.value, regexIgnoreCase: e.form.regex_ignore_case.checked }, type === 'docker');
+    if (matches) {
+        for (let i = 0; i < choose.length; i++) {
+            // Containers label-claimed or explicitly assigned elsewhere can't be regex-captured (matches render, issues #46/#55)
+            if (matches(choose[i].Name, choose[i].Facts) && !(choose[i].Label && labelFolderNames.has(choose[i].Label)) && !otherExplicitMembers.has(choose[i].Name)) {
+                const tmpSel = choose.splice(i, 1)[0];
+                if(!selectedRegex.includes(tmpSel)) {
+                    selectedRegex.push(tmpSel);
                 }
+                i--;
             }
-        } catch (e) { console.error('[FV3] Invalid regex:', e); }
+        }
     }
     updateList();
 };
@@ -372,15 +390,17 @@ const updateForm = () => {
     }
 };
 
-// Container name -> the other folders whose specific regex matches it. A catch-all (it matches even a NUL name: ^, .*, ^(?!x)) is left out, so its members stay pickable (issue #46)
-window.fv3RegexHeld = (folders, names) => {
+// Container name -> the other folders whose specific regex matches it, read through each folder's Match (factsOf: fv3MatchFacts by name; docker
+// false: names only). A catch-all (it matches even a NUL value: ^, .*, ^(?!x)) is left out, so its members stay pickable (issue #46)
+window.fv3RegexHeld = (folders, names, factsOf = {}, docker = false) => {
     const held = new Map();
+    const nul = { image: '\u0000', compose: '\u0000', networks: ['\u0000'] };
     for (const f of folders) {
-        if (typeof f.regex !== 'string' || f.regex.trim() === '') continue;
-        let re;
-        try { re = new RegExp(f.regex); } catch (e) { continue; }
-        if (re.test('\u0000')) continue;
-        for (const n of names.filter(n => re.test(n))) held.set(n, [...(held.get(n) || []), { name: f.name, regex: f.regex }]);
+        let matches;
+        try { matches = fv3FolderMatcher(f, docker); } catch (e) { continue; }
+        if (!matches || matches('\u0000', nul)) continue;
+        const holder = { name: f.name, regex: f.regex, match: fv3MatchSource(f, docker), ignoreCase: f.regexIgnoreCase === true };
+        for (const n of names.filter(n => matches(n, factsOf[n]))) held.set(n, [...(held.get(n) || []), holder]);
     }
     return held;
 };
@@ -394,7 +414,14 @@ window.fv3RegexRowHolders = (el, fldName, held, labelFolders) => {
 // No tick box shows everything; a row ticked here, even if a regex edit has since reset it, stays visible
 window.fv3RegexRowVisible = (toggle, ticked, tickedBefore) => !toggle || toggle.checked || ticked || tickedBefore;
 
-const fv3RegexHeldTag = (holders, cls, icon, text, title) => `<span class="${cls}" title="${escapeHtml(title + holders.map(h => `\n${h.name}: ${h.regex}`).join(''))}"><i class="fa ${icon}" aria-hidden="true"></i> ${escapeHtml(text + holders.map(h => h.name).join(', '))}</span>`;
+// " (Network, Ignore case)" after a holder's regex, in the form's own labels (their colon dropped); nothing for a Name match
+const fv3RegexHow = (h) => {
+    const how = [h.match === 'name' ? '' : fv3I18nOr(`regex-match-${h.match}`, { image: 'Image', network: 'Network', compose: 'Compose project' }[h.match]),
+        h.ignoreCase ? fv3I18nOr('regex-ignore-case', 'Ignore case:').replace(/\s*[:：]\s*$/, '') : ''].filter(Boolean);
+    return how.length ? ` (${how.join(', ')})` : '';
+};
+
+const fv3RegexHeldTag = (holders, cls, icon, text, title) => `<span class="${cls}" title="${escapeHtml(title + holders.map(h => `\n${h.name}: ${h.regex}${fv3RegexHow(h)}`).join(''))}"><i class="fa ${icon}" aria-hidden="true"></i> ${escapeHtml(text + holders.map(h => h.name).join(', '))}</span>`;
 
 const fv3ApplyRegexHeld = () => {
     const toggle = document.querySelector('.fv3-regex-held-toggle input');
@@ -530,6 +557,11 @@ const submitForm = async (e) => {
         swal({ title: fv3I18nOr('reserved-name', 'Reserved Name'), text: fv3I18nOr('reserved-name-root', "'root' is reserved by Unraid's Docker organizer — please pick another folder name."), type: 'error' });
         return;
     }
+    const regexError = fv3RegexError(e.regex.value.toString());
+    if (regexError) {
+        swal({ title: fv3I18nOr('regex-invalid-title', 'Regex Error'), text: fv3I18nOr('regex-invalid', "The folder can't be saved until the regex is fixed: $1", regexError), type: 'error' });
+        return false;
+    }
     const actions = $('input[name*="custom_action"]').map((i, e) => fv3SafeParse($(e).val(), {})).get();
     const folder = {
         name: e.name.value.toString(),
@@ -567,6 +599,8 @@ const submitForm = async (e) => {
             expand_dashboard: e.expand_dashboard.checked,
         },
         regex: e.regex.value.toString(),
+        regexMatch: type === 'docker' ? e.regex_match.value : 'name',
+        regexIgnoreCase: e.regex_ignore_case.checked,
         containers: [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())],
         containerIds: type === 'vm' ? (() => {
             const ids = {};

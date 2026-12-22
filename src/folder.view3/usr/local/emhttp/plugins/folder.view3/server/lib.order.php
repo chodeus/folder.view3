@@ -272,8 +272,9 @@
     }
 
     // Membership, explicit > label > regex (#46/#55), for syncContainerOrder and read_membership.php alike (#61). $prefs orders regex
-    // and label members as the page lists them (fv3_live_order), and folders as it draws them: of two regex matches, the first drawn wins
-    function fv3_compute_folder_membership(array $folders, array $allContainerNames, array $ctLabels, array $prefs = []): array {
+    // and label members as the page lists them (fv3_live_order), and folders as it draws them: of two regex matches, the first drawn wins.
+    // $ctFacts: fv3_match_facts() by name; without them a Match other than name matches nothing
+    function fv3_compute_folder_membership(array $folders, array $allContainerNames, array $ctLabels, array $prefs = [], array $ctFacts = []): array {
         $live = fv3_live_order($allContainerNames, $prefs);
         // One malformed entry is dropped or filled in, not allowed to abort every folder's sync
         $folders = fv3_normalize_folders($folders);
@@ -295,12 +296,10 @@
         foreach (fv3_folder_walk_order($folders, $prefs) as $folderId) {
             $folder = $folders[$folderId];
             $members = $folder['containers'] ?? [];
-            // is_string + trim, not empty(): empty("0") is true, so a regex of "0" was dropped while docker.js applied it; the type
-            // check mirrors docker.js and keeps a non-string regex from fataling trim()
-            if (is_string($folder['regex'] ?? null) && trim($folder['regex']) !== '') {
-                $regex = '/' . str_replace('/', '\/', $folder['regex']) . '/';
+            $matches = fv3_folder_matcher($folder);
+            if ($matches) {
                 foreach ($live as $name) {
-                    if (@preg_match($regex, $name) && !in_array($name, $members, true) && !in_array($name, $explicitAssigned, true)) {
+                    if ($matches($name, $ctFacts[$name] ?? []) && !in_array($name, $members, true) && !in_array($name, $explicitAssigned, true)) {
                         $members[] = $name;
                     }
                 }
@@ -503,13 +502,13 @@
         // Corrupt folder config must not be read as no folders
         if ($folders === null) { return $stop('the folder config could not be read'); }
 
-        $ctLabels = fv3_read_container_labels($dockerClient, $allContainerNames);
+        $ctLabels = fv3_read_container_labels($dockerClient, $allContainerNames, $ctFacts);
         // Fail closed: without label claims, label-assigned containers would be written back out as unassigned
         if ($ctLabels === null) { return $stop('the container labels could not be read'); }
         $prefs = fv3_docker_prefs();
         // The page's order cannot be worked out then, so both files stay as they are
         if ($prefs === null) { return $stop("Unraid's saved Docker order (userprefs.cfg) could not be read"); }
-        $membership = fv3_compute_folder_membership($folders, $allContainerNames, $ctLabels, $prefs);
+        $membership = fv3_compute_folder_membership($folders, $allContainerNames, $ctLabels, $prefs, $ctFacts);
         // Each file is put in order on its own: one that fails does not hold the other back
         return array_values(array_filter([
             fv3_sync_user_prefs($prefs, $membership),
@@ -547,10 +546,10 @@
         $names = $ctNames['names'];
         $folders = fv3_read_json_strict("$configDir/docker.json");
         if ($folders === null) return 'the folder config could not be read';
-        $labels = fv3_read_container_labels($dockerClient, $names);
+        $labels = fv3_read_container_labels($dockerClient, $names, $facts);
         if ($labels === null) return 'the container labels could not be read';
         // A restore's order copy names containers too: regex and label members keep its order, the rest Docker's list order (A-Z with none)
-        $membership = fv3_compute_folder_membership($folders, $names, $labels, array_values(array_filter($first, fn($e) => is_string($e) && in_array($e, $names, true))));
+        $membership = fv3_compute_folder_membership($folders, $names, $labels, array_values(array_filter($first, fn($e) => is_string($e) && in_array($e, $names, true))), $facts);
         // Each folder after its members, as the page lists them; the rest as the page draws it with nothing saved (A-Z)
         $out = [];
         foreach ($first as $entry) {

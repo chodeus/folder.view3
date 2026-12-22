@@ -4,8 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
-const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks } = require('./hooks');
-const { widths, layoutState } = require('./layout');
+const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
+const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -142,16 +142,31 @@ function testHelpers() {
         for (const node of outer.querySelector('.inner').childNodes) { if (node.nodeName === 'BR') break; before.push(node.textContent); }
         return before.join('').trim();
     };
+    // A Dashboard tile's name as a text node: a folder tile's in its name element, a container's or VM's first in .inner
+    const nameText = (outer) => {
+        const walker = document.createTreeWalker(outer.querySelector(':scope > .inner .fv3-folder-appname') || outer.querySelector(':scope > .inner'), NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.nodeValue.trim()) return node;
+        return null;
+    };
+    // The Dashboard's container, VM and folder tiles in sight, each as [tile, its name's text node]
+    const dashboardNames = () => [...document.querySelectorAll('tbody#docker_view span.outer, tbody#vm_view span.outer')]
+        .filter((tile) => tile.querySelector(':scope > .inner') && seen(tile)).map((tile) => [tile, nameText(tile)]).filter(([, text]) => text);
     // A Dashboard folder's member tiles wherever its layout puts them: in the folder, or the fullwidth layout's panel in its row
     const members = (folder) => {
         const named = folder.querySelector('.folder-showcase')?.dataset.folderName;
         const panel = [...folder.parentElement.querySelectorAll(':scope > .fv3-fullwidth-panel')].find((p) => p.dataset.folderName === named);
         return [...folder.querySelectorAll('.folder-storage > span.outer, .folder-showcase > span.outer'), ...(panel?.querySelectorAll(':scope > span.outer') || [])];
     };
-    const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr`)].filter(seen).map((row) => row.classList.contains('folder')
+    // A VM's open details (child-id) are not a list entry
+    const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr:not([child-id])`)].filter(seen).map((row) => row.classList.contains('folder')
         ? `${row.querySelector('.folder-appname').innerText.trim()} [${[...row.querySelectorAll('.folder-preview span.outer')].filter(seen).map(name).join(', ')}]`
         : name(row.querySelector(`td.${nameCell} span.outer`)));
-    window.fv3Test = { events, seen, name, members, tableRows, banners };
+    // What scrolls a list: the list itself where it scrolls on its own (7.0-7.1's fixed table header), else the page
+    const scroller = (list) => {
+        const el = document.querySelector(list);
+        return /auto|scroll/.test(getComputedStyle(el).overflowY) ? el : document.scrollingElement;
+    };
+    window.fv3Test = { events, seen, name, dashboardNames, members, tableRows, banners, scroller };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw
@@ -206,6 +221,263 @@ async function press(locator, what) {
 
 const waitEvents = (page, names) => page.waitForFunction((names) => names.every((n) => window.fv3Test.events.includes(n)), names, { timeout: 20000 });
 
+// The lists a reload must leave nothing behind for, checked in one view: Chromium (its CDP forces a garbage collection), first theme and width
+const LIST = { Docker: '#docker_list', VMs: '#kvm_list' };
+const memoryView = (v) => LIST[v.page] && v.kind === 'chromium' && v.theme === THEMES[0] && v.width === SIZES[0][0];
+// The reader's place through list reloads in each browser at the first theme's second width; the folder editor in the first theme at every width
+const placeView = (v) => LIST[v.page] && v.theme === THEMES[0] && v.width === SIZES[1][0];
+const editorView = (v) => LIST[v.page] && v.theme === THEMES[0];
+// Docker's columns across window widths: Basic view at the second theme's first width, Advanced at the third's
+const HEADER_VIEWS = { [THEMES[1]]: 'basic', [THEMES[2]]: 'advanced' };
+const headerView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width === SIZES[0][0];
+// The VM list's columns: the second theme at its first width
+const vmHeaderView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[0][0];
+// The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
+const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width === SIZES[0][0];
+// FV3's own toggle styles, and the part of each one's switch that carries its On colour
+const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track' };
+// As the CSS tool saves them: Docker and VMs in one theme and width
+const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
+// Docker's folder previews as a folder opens and shuts: the same theme and width
+const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
+const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
+// List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
+const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
+// Unraid's list request on each page
+const LIST_URL = { Docker: '**/DockerContainers.php*', VMs: '**/VMMachines.php*', Dashboard: '**/DashboardApps.php*' };
+// Each list's rows that Unraid draws, and FV3's folders in that list
+const BARE = {
+    Docker: [['#docker_list > tr', '#docker_list > tr.folder']],
+    VMs: [['#kvm_list > tr', '#kvm_list > tr.folder']],
+    Dashboard: [['tbody#docker_view > tr.updated', 'tbody#docker_view .folder-showcase-outer'], ['tbody#vm_view > tr.updated', 'tbody#vm_view .folder-showcase-outer']],
+};
+
+// One reload of Unraid's list, until FV3 has drawn each list on the page (the Dashboard's two tiles draw apart)
+async function reloadList(tab, page, i) {
+    const count = (names) => names.map((name) => window.fv3Test.events.filter((e) => e === name).length);
+    const before = await tab.evaluate(count, DRAWN[page]);
+    await tab.evaluate(() => window.loadlist());
+    await tab.waitForFunction(([names, was]) => names.every((name, k) => window.fv3Test.events.filter((e) => e === name).length > was[k]), [DRAWN[page], before], { timeout: 20000 })
+        .catch(() => { throw new Error(`FV3 did not draw the list Unraid reloaded within 20 s (reload ${i + 1} of 3)`); });
+}
+
+// 3 list reloads, each held 50 ms in the task its rows land in, so a frame falls due before any timer FV3 could wait for: no frame
+// shows Unraid's rows without FV3's folders
+async function reloadsPaintFolders(tab, { where, page }) {
+    await tab.evaluate((lists) => {
+        const bare = () => lists.filter(([rows, folders]) => document.querySelector(rows) && !document.querySelector(folders)).map(([rows]) => rows.split(' ')[0]);
+        const t = window.fv3Test;
+        t.bareFrames = 0;
+        // A failure's timeline: when each list landed bare, each bare frame, and (from fv3DrawLog) each draw outcome
+        t.flashLog = [];
+        t.flashFrom = Date.now();
+        let held = false;
+        t.flashWatch = new MutationObserver(() => {
+            const at = bare();
+            if (!at.length) { held = false; return; }
+            if (held) return;
+            held = true;
+            t.flashLog.push([Date.now(), `landed bare ${at}`]);
+            const end = performance.now() + 50;
+            while (performance.now() < end);
+        });
+        t.flashWatch.observe(document.body, { childList: true, subtree: true });
+        const frame = () => {
+            if (!t.flashWatch) return;
+            const at = bare();
+            if (at.length) { t.bareFrames++; t.flashLog.push([Date.now(), `frame bare ${at}`]); }
+            requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+    }, BARE[page]);
+    // Unraid's list answers once every read FV3 sent for the reload has (10 s at most): a list that lands first waits for FV3's data, by design
+    const pending = new Set();
+    const ours = (r) => /\/plugins\/folder\.view3\/server\/read|\/graphql$/.test(r.url());
+    const sent = (r) => { if (ours(r)) pending.add(r); };
+    const ended = (r) => pending.delete(r);
+    tab.on('request', sent);
+    tab.on('requestfinished', ended);
+    tab.on('requestfailed', ended);
+    await tab.route(LIST_URL[page], async (route) => {
+        const held = pending.size;
+        for (let i = 0; pending.size && i < 200; i++) await new Promise((r) => setTimeout(r, 50));
+        await tab.evaluate(([n, left]) => window.fv3Test.flashLog.push([Date.now(), `list held for ${n} reads, sent with ${left} out`]), [held, pending.size]).catch(() => {});
+        await route.continue();
+    });
+    let bare;
+    let timeline;
+    try {
+        for (let i = 0; i < 3; i++) {
+            await tab.evaluate((n) => window.fv3Test.flashLog.push([Date.now(), `reload ${n}`]), i + 1);
+            await reloadList(tab, page, i);
+            const got = await settled(tab, READ[page]);
+            check(same(got, WANT[page].open), `${where}: after list reload ${i + 1} of 3 (held for FV3's reads), drawn as ${JSON.stringify(got)}, not ${JSON.stringify(WANT[page].open)}`);
+        }
+        await tab.waitForTimeout(200);
+    } finally {
+        await tab.unroute(LIST_URL[page]);
+        tab.off('request', sent);
+        tab.off('requestfinished', ended);
+        tab.off('requestfailed', ended);
+        [bare, timeline] = await tab.evaluate(() => {
+            const t = window.fv3Test;
+            t.flashWatch.disconnect();
+            t.flashWatch = null;
+            const draws = (window.fv3DrawLog || []).filter((d) => d.t >= t.flashFrom).map((d) => [d.t, `${d.list.split(' ')[0]} ${d.outcome} ${d.rows}/${d.folders}`]);
+            const lines = t.flashLog.concat(draws).sort((a, b) => a[0] - b[0]).map(([at, what]) => `+${at - t.flashFrom} ${what}`);
+            return [t.bareFrames, lines.join('; ')];
+        });
+    }
+    check(bare === 0, `${where}: over 3 list reloads, ${bare} frames showed Unraid's rows without FV3's folders (${timeline})`);
+}
+
+// FV3 holds a reloaded list's place until a second after it draws the list (fv3HoldPlace): a place is read once it lets go
+async function released(tab, page) {
+    await tab.waitForFunction((list) => !document.documentElement.style.minHeight && !document.querySelector(list)?.classList.contains('fv3-held-list'), LIST[page], { timeout: 5000 })
+        .catch(() => { throw new Error('FV3 still held the page 5 s after it drew the list'); });
+}
+
+// 3 list reloads: each drawn as the list was, then no row of the first list in memory and no listener added to document,
+// window or the list's table
+async function reloadsKeepNothing(tab, { where, page }) {
+    const cdp = await tab.context().newCDPSession(tab);
+    const listeners = async () => {
+        const counts = {};
+        for (const [name, expression] of [['document', 'document'], ['window', 'window'], ["the list's table", `document.querySelector('${LIST[page]}').closest('table')`]]) {
+            const { result } = await cdp.send('Runtime.evaluate', { expression });
+            for (const { type } of (await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId })).listeners) counts[`${name} ${type}`] = (counts[`${name} ${type}`] || 0) + 1;
+            await cdp.send('Runtime.releaseObject', { objectId: result.objectId });
+        }
+        return counts;
+    };
+    const had = await listeners();
+    const rows = await tab.evaluate((list) => (window.fv3TestOld = [...document.querySelectorAll(`${list} tr`)].map((r) => new WeakRef(r))).length, LIST[page]);
+    for (let i = 0; i < 3; i++) {
+        await reloadList(tab, page, i);
+        const got = await settled(tab, READ[page]);
+        check(same(got, WANT[page].open), `${where}: after Unraid's list reload ${i + 1} of 3, drawn as ${JSON.stringify(got)}, not ${JSON.stringify(WANT[page].open)}`);
+    }
+    // Tooltipster keeps a tip's element until its own cleanup, every 20 s
+    await tab.waitForTimeout(21000);
+    for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
+    const kept = await tab.evaluate(() => window.fv3TestOld.filter((r) => r.deref()).length);
+    // Unraid 7.0 and 7.1's readmore, on by default, keeps every old Docker row through a window resize handler, Unraid alone too
+    if (page !== 'Docker' || !older(version, '7.2')) check(!kept, `${where}: ${kept} of the ${rows} rows of the list first drawn are still in memory after Unraid reloaded it 3 times: a reload must free the list it replaces`);
+    const added = Object.entries(await listeners()).filter(([k, n]) => n > (had[k] || 0)).map(([k, n]) => `${k} ${had[k] || 0} -> ${n}`);
+    check(!added.length, `${where}: Unraid's 3 list reloads added listeners to what a reload keeps: ${added.join(', ')}`);
+}
+
+// Where what scrolls the list (fv3Test.scroller) stands, after it is taken to `top` when one is given ('end' for its end)
+function listScroll([list, top]) {
+    const scroller = window.fv3Test.scroller(list);
+    if (top !== undefined) scroller.scrollTop = top === 'end' ? scroller.scrollHeight : top;
+    return scroller.scrollTop;
+}
+
+// The first row in view at the top of what scrolls the list, named, and how far below that top it sits
+function placeState(list) {
+    const el = document.querySelector(list);
+    const scroller = window.fv3Test.scroller(list);
+    const page = scroller === document.scrollingElement;
+    const edge = page ? 0 : scroller.getBoundingClientRect().top;
+    const bottom = page ? innerHeight : scroller.getBoundingClientRect().bottom;
+    const rows = [...el.children].filter((r) => r.getClientRects().length);
+    const i = rows.findIndex((r) => r.getBoundingClientRect().top >= edge - 0.5 && r.getBoundingClientRect().top < bottom);
+    if (i < 0) return 'no row in view';
+    const outer = rows[i].querySelector('span.outer:has(.inner)');
+    const named = rows[i].querySelector('.folder-appname')?.innerText.trim() || (outer && window.fv3Test.name(outer)) || rows[i].id || 'a row with no name';
+    return `row ${i + 1} of ${rows.length} (${named}), ${Math.round(rows[i].getBoundingClientRect().top - edge)} px below the top`;
+}
+
+// 3 list reloads with `what` scrolled to its end: the list Unraid lands before FV3 draws its folders is shorter, and must not move it
+async function placeKept(tab, where, page, what) {
+    // The page's own first draw holds it too
+    await released(tab, page);
+    if (!check(await tab.evaluate(listScroll, [LIST[page], 'end']) > 0, `${where}: ${what} does not scroll, so the place a reload keeps was not tested`)) return;
+    const was = await settled(tab, placeState, LIST[page]);
+    if (!check(was !== 'no row in view', `${where}: with ${what} scrolled to its end no row of the list is in view, so the place a reload keeps was not tested`)) return;
+    for (let i = 0; i < 3; i++) {
+        await reloadList(tab, page, i);
+        await released(tab, page);
+        const now = await settled(tab, placeState, LIST[page]);
+        check(now === was, `${where}: with ${what} scrolled to its end, Unraid's list reload ${i + 1} of 3 left ${now} in view, not ${was} as before`);
+    }
+    // A reload whose folder data is slow: the reader scrolls once Unraid's list is in, and the draw leaves them there
+    let answer;
+    const slow = new Promise((resolve) => { answer = resolve; });
+    const info = '**/plugins/folder.view3/server/read_info.php*';
+    await tab.route(info, async (route) => { await slow; await route.continue(); });
+    try {
+        const before = await tab.evaluate((name) => window.fv3Test.events.filter((e) => e === name).length, DRAWN[page][0]);
+        await tab.evaluate(() => window.loadlist());
+        await tab.waitForFunction((list) => document.querySelector(list).children.length && !document.querySelector(`${list} > tr.folder`), LIST[page], { timeout: 20000 })
+            .catch(() => { throw new Error("Unraid's reloaded list did not land within 20 s"); });
+        const to = await tab.evaluate(listScroll, [LIST[page], 20]);
+        await tab.waitForTimeout(200);
+        answer();
+        await tab.waitForFunction(([name, n]) => window.fv3Test.events.filter((e) => e === name).length > n, [DRAWN[page][0], before], { timeout: 20000 })
+            .catch(() => { throw new Error('FV3 did not draw the reloaded list within 20 s of its folder data'); });
+        await released(tab, page);
+        const at = await settled(tab, listScroll, [LIST[page]]);
+        check(Math.abs(at - to) <= 1, `${where}: the reader scrolled ${what} to ${to} while FV3 waited for its folder data, and the draw moved it to ${at}`);
+    } finally {
+        answer();
+        await tab.unroute(info);
+    }
+}
+
+// The page freshly drawn, its folder opened as a user opens it
+async function openFresh(tab, v) {
+    await load(tab, v);
+    await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+    const [folder, opened, open] = OPEN[v.page];
+    await open(tab);
+    await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
+}
+
+// The reader's place through reloads, in a window short enough to scroll; on 7.0-7.1 also with Display Settings' fixed table
+// header, where the list scrolls itself
+async function reloadsKeepPlace(tab, v) {
+    const { where, page } = v;
+    await tab.setViewportSize({ width: v.width, height: 320 });
+    await openFresh(tab, v);
+    await placeKept(tab, where, page, 'the page');
+    if (!older(version, '7.2')) return;
+    await display({ resize: '1' }, 'the fixed table header');
+    try {
+        await openFresh(tab, v);
+        // Unraid sizes the list to the window, and the fake's few rows fit: its resize(), run on every reload, gives a box they overflow
+        const fits = await tab.evaluate((list) => {
+            if (typeof window.resize !== 'function') return false;
+            const unraid = window.resize;
+            window.resize = () => { unraid(); $(list).height(100); };
+            window.resize();
+            return true;
+        }, LIST[page]);
+        if (!fits) throw new Error("Unraid's fixed table header is on, but the page has no resize() to size the list");
+        await placeKept(tab, `${where} (fixed table header)`, page, 'the list');
+    } finally {
+        await display({ resize: '0' }, "Unraid's own table header back");
+    }
+}
+
+// The folder editor's regex error, on its own line under the Regex field and lined up with it: beside it, it squeezes the field
+async function regexErrorUnderField(tab, v) {
+    const { where, page } = v;
+    await load(tab, { ...v, page: EDITOR[page] });
+    const field = tab.locator('input[name="regex"]');
+    await field.waitFor({ timeout: 20000 }).catch(() => { throw new Error("the folder editor's Regex field did not show within 20 s"); });
+    await field.fill('([');
+    const got = await settled(tab, () => {
+        const f = document.querySelector('input[name="regex"]').getBoundingClientRect();
+        const warning = document.getElementById('fv3-regex-warning');
+        const w = warning.getBoundingClientRect();
+        const at = (r) => `${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)}`;
+        return { seen: window.fv3Test.seen(warning), under: w.top >= f.bottom - 1 && Math.abs(w.left - f.left) <= 1, field: at(f), error: at(w) };
+    });
+    check(got.seen && got.under, `${where}: the folder editor's regex error is ${got.seen ? `at ${got.error}` : 'not seen'}, not on its own line under the Regex field (${got.field})`);
+}
+
 // The popup's markup is indented HTML: with each blank text node set to one space nothing may move, as it does where Unraid's
 // tooltip box keeps line breaks (7.4's .tooltipster-content white-space: pre-line) and FV3 does not reset it
 function popupState(name) {
@@ -234,12 +506,36 @@ function popupState(name) {
     };
 }
 
+// A folder's autostart switch and its members' as drawn: each knob's centre from its track's in px (Unraid's switch puts it at an end)
+function autostartState([id, members]) {
+    const { seen } = window.fv3Test;
+    const input = document.getElementById(`folder-${id}-auto`);
+    const cell = input?.closest('td');
+    if (!cell?.querySelector('.switch-button-button')) return { error: 'the folder has no autostart switch' };
+    const box = (el) => el.getBoundingClientRect();
+    const knob = (td) => {
+        const k = box(td.querySelector('.switch-button-button')), t = box(td.querySelector('.switch-button-background'));
+        return Math.round((k.left + k.right - t.left - t.right) / 2);
+    };
+    const track = box(cell.querySelector('.switch-button-background'));
+    const labels = [...cell.querySelectorAll('.switch-button-label')].filter(seen);
+    return {
+        folder: { on: input.checked, mixed: cell.classList.contains('fv3-autostart-mixed'), knob: knob(cell) },
+        label: labels.map((l) => l.textContent.trim()).join(' + '),
+        beside: labels.every((l) => box(l).top < track.bottom && box(l).bottom > track.top),
+        members: Object.fromEntries(members.map((m) => {
+            const sw = document.querySelector(`input.autostart[container="${m}"]`);
+            return [m, sw ? { on: sw.checked, knob: knob(sw.closest('td')) } : 'no switch'];
+        })),
+    };
+}
+
 // A page whose script never yields stalls page.evaluate, which has no timeout: past this the view fails, not the step's time limit
 const VIEW_LIMIT = 90000;
 
 // One page in one browser, theme and width, through one pass's steps; false when it ended before the page drew
 async function view(browser, kind, theme, [width, height], page, steps) {
-    const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, theme, width, page, drew: false };
+    const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, kind, theme, width, page, drew: false };
     const { where, file } = v;
     const errors = [];
     let context, tab, timer;
@@ -250,7 +546,15 @@ async function view(browser, kind, theme, [width, height], page, steps) {
         tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
         tab.on('console', (m) => { if (m.type() === 'error' && !excused(m, page)) errors.push(`console error: ${m.text()} (${m.location()?.url || 'no source'})`); });
         tab.on('response', (r) => { if (r.status() >= 400 && !absent(r.url())) errors.push(`${r.status()} for ${r.url()}`); });
-        tab.on('requestfailed', (r) => { if (!absent(r.url())) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`); });
+        // Requests in flight: a navigation (load) excuses only those it cuts off, the left page's
+        tab.inflight = new Set();
+        tab.on('request', (r) => tab.inflight.add(r));
+        tab.on('requestfinished', (r) => tab.inflight.delete(r));
+        tab.on('requestfailed', (r) => {
+            tab.inflight.delete(r);
+            const cut = tab.left?.has(r) && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
+            if (!absent(r.url()) && !cut) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
+        });
         await Promise.race([steps(tab, v), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`the view took over ${VIEW_LIMIT / 1000} s`)), VIEW_LIMIT); })]);
     } catch (e) {
         check(false, `${where}: ${e.message.split('\n')[0]}`);
@@ -266,6 +570,8 @@ async function view(browser, kind, theme, [width, height], page, steps) {
 
 // The page as the theme's stylesheet draws it, or the view fails
 async function load(tab, { where, page, theme }) {
+    // Firefox reports the left page's requests the navigation cuts off (Unraid's 6 s Report.php post) as failed; they are not
+    tab.left = new Set(tab.inflight);
     const loaded = await tab.goto(`${base}/${page}`);
     if (loaded?.status() !== 200) throw new Error(`/${page} answered ${loaded?.status()}`);
     check(await tab.evaluate((t) => [...document.querySelectorAll('link[rel=stylesheet]')]
@@ -274,6 +580,10 @@ async function load(tab, { where, page, theme }) {
 
 // Unraid alone: its list drawn, the widths FV3's pass compares with, and which of FV3's hooks it lacks
 const measured = {}, lacking = new Map();
+// The setup's requests, for a setting a view changes: they outlive a view whose time ran out
+let admin;
+// Unraid's Display Settings, as its page saves them
+const display = (settings, what) => post(admin, '/update.php', { '#file': 'dynamix/dynamix.cfg', '#section': 'display', ...settings, csrf_token: fakeToken }, what);
 async function aloneSteps(tab, v) {
     await load(tab, v);
     // An FV3 page hook left in place would compare FV3 with itself
@@ -286,9 +596,27 @@ async function aloneSteps(tab, v) {
     for (const i of await settled(tab, missingHooks, hooks)) lacking.set(hooks[i], [...(lacking.get(hooks[i]) || []), v.where]);
 }
 
+// Unraid 7.2+ puts a warning icon after a VM's name on its Dashboard tile when the VM's PCI devices changed: Windows 11 gets one,
+// as DashboardApps.php prints it
+const WARNED = "<span class='inner'>Windows 11";
+const PCI_WARNING = '<i class="fa fa-warning fa-fw orange-text" title="PCI Changed\nStart disabled"></i>';
+async function warnVm(tab, where) {
+    await tab.route(LIST_URL.Dashboard, async (route) => {
+        const answer = await route.fetch();
+        const body = await answer.text();
+        check(body.includes(`${WARNED}<br>`), `${where}: Unraid's Dashboard list has no ${WARNED}<br> to put a PCI warning in`);
+        await route.fulfill({ response: answer, body: body.replace(`${WARNED}<br>`, `${WARNED}${PCI_WARNING}<br>`) });
+    });
+}
+// Longer than any Dashboard tile has room for, short enough for a one-per-row accordion tile at the widest width; spaces and
+// hyphens are where a browser would wrap it
+const LONG_NAME = 'a name-far longer-than any dashboard-tile has room-to show in-full';
+
 // FV3's pass: drawn in the saved order, folders opened as a user opens them, the layout rules, the advanced preview, no banners
 async function fv3Steps(tab, v) {
     const { where, file, page } = v;
+    const warned = page === 'Dashboard' && !older(version, '7.2');
+    if (warned) await warnVm(tab, where);
     await load(tab, v);
     await waitEvents(tab, DRAWN[page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[page].join(', ')})`); });
     v.drew = true;
@@ -305,17 +633,31 @@ async function fv3Steps(tab, v) {
     await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
     got = await settled(tab, READ[page]);
     check(same(got, WANT[page].open), `${where}: with ${folder} open, drawn as ${JSON.stringify(got)}, not ${JSON.stringify(WANT[page].open)}`);
+    // An icon still loading would read as broken: each gets 10 s to load or fail, then layoutState tells the two apart
+    await tab.waitForFunction(() => [...document.querySelectorAll('img.folder-img, img.fv3-folder-icon')].every((i) => i.complete), null, { timeout: 10000 }).catch(() => {});
     const layout = await settled(tab, layoutState, page);
     if (layout.error) throw new Error(layout.error);
     for (const problem of Object.values(layout.rules)) check(!problem, `${where}: ${problem}`);
+    if (page === 'Dashboard') {
+        if (warned) check(await tab.locator('tbody#vm_view i.fa-warning').count() === 1, `${where}: Windows 11's PCI warning is not on the page`);
+        const hover = await settled(tab, namesOnHover);
+        check(!hover, `${where}: ${hover}`);
+        const fit = await settled(tab, namesFit, LONG_NAME);
+        check(!fit, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${fit}`);
+        const outline = await tab.evaluate(insetOutlinesFit, LONG_NAME);
+        check(!outline, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${outline}`);
+    }
+    if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
     // Only where Unraid alone fits: where it already scrolls sideways, FV3 may be wider
     const now = await tab.evaluate(widths), was = measured[where];
     if (was) check((!was.page || now.page) && (was.table !== true || now.table), `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
     else if (Object.keys(measured).length) check(false, `${where}: widths not compared, the Unraid-alone pass did not measure this view`);
+    if (page === 'Docker') await mixedAutostart(tab, where);
     await tab.screenshot({ path: `${file}.png`, fullPage: true });
     if (PREVIEW[page]) {
         await press(tab.locator(PREVIEW[page]).first(), `${PREVIEWED}'s preview icon`);
-        await tab.waitForSelector('.tooltipster-base .preview-outbox', { state: 'visible', timeout: 10000 })
+        // A locator, not waitForSelector: its element handle would keep the popup's folder row in memory (reloadsKeepNothing)
+        await tab.locator('.tooltipster-base .preview-outbox').first().waitFor({ state: 'visible', timeout: 10000 })
             .catch(() => { throw new Error('the advanced preview did not open within 10 s'); });
         // The popup fades in and draws its graph after it opens
         const popup = await settled(tab, popupState, PREVIEWED);
@@ -329,6 +671,505 @@ async function fv3Steps(tab, v) {
     }
     const banners = await tab.evaluate(() => window.fv3Test.banners);
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
+    // On the page as drawn: leaving 7.4.1's Dashboard runs Unraid's beforeunload, which throws without the API (DashStats.page)
+    if (flashView(v)) await reloadsPaintFolders(tab, v);
+    if (memoryView(v)) await reloadsKeepNothing(tab, v);
+    if (placeView(v)) await reloadsKeepPlace(tab, v);
+    if (editorView(v)) await regexErrorUnderField(tab, v);
+    if (headerView(v)) await columnsHoldText(tab, v);
+    if (headerView(v)) await widthsAfterNarrowing(tab, v);
+    if (headerView(v)) await widthsHold(tab, v);
+    if (headerView(v) && HEADER_VIEWS[v.theme] === 'advanced') await statsTight(tab, v);
+    if (stripesView(v)) await vmDetailStripes(tab, v);
+    if (vmHeaderView(v)) {
+        await vmWidthsHold(tab, v);
+        await display({ resize: '1' }, 'the fixed listing height');
+        try {
+            await vmWidthsHold(tab, v, ' (listing height fixed)');
+        } finally {
+            await display({ resize: '0' }, "Unraid's own listing height back");
+        }
+    }
+    if (toggleView(v)) await toggleStyles(tab, v);
+    if (previewView(v)) await previewsFitAtOnce(tab, v);
+}
+
+// Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column
+async function columnsHoldText(tab, v) {
+    const mode = HEADER_VIEWS[v.theme];
+    await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
+    await load(tab, v);
+    await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+    const [folder, opened, open] = OPEN.Docker;
+    for (const state of ['shut', 'open']) {
+        if (state === 'open') {
+            await open(tab);
+            await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
+        }
+        for (let width = 1000; width <= 1600; width += 40) {
+            const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
+            await tab.setViewportSize({ width, height: SIZES[0][1] });
+            // A window resize sizes the columns again 150 ms later (fv3ScheduleWidthFix)
+            await tab.waitForFunction((n) => window.fv3GetWidthState().runs > n, runs, { timeout: 5000 })
+                .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
+            const past = await settled(tab, columnOverruns);
+            check(!past, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${past}`);
+        }
+    }
+}
+
+// Containers shown outside a folder on the Docker page
+// Every entry saved into one folder (everyEntryInAFolder), the folders shut: the list as each page draws it. A folder lists its
+// hand-picked members before its label's (docker.js createFolder)
+const FILLED = { Docker: [`${SPARE} []`, 'Media [app-a, app-d, app-b]', 'Tools [tool-c]'], VMs: ['Lab [Debian 12, Home Assistant, Windows 11]'] };
+async function allInFolder(tab, page, where) {
+    const { folder, loose } = FILL[page];
+    const [list, cell] = page === 'Docker' ? ['docker_list', 'ct-name'] : ['kvm_list', 'vm-name'];
+    const rows = await settled(tab, ([l, c]) => window.fv3Test.tableRows(l, c), [list, cell]);
+    return check(same(rows, FILLED[page]), `${where}: with ${loose.join(' and ')} saved into ${folder}, drawn as ${JSON.stringify(rows)}, not ${JSON.stringify(FILLED[page])}`);
+}
+const shownLoose = (list = '#docker_list') => [...document.querySelectorAll(`${list} > tr:not(.folder)`)].filter((row) => row.getClientRects().length).length;
+
+// Every list entry in a folder for one check: app-d saved into Media, or Home Assistant and Windows 11 into Lab. The folder and Unraid's
+// saved order put back after it. The check gets a function that saves other settings into that folder
+const FILL = {
+    Docker: { type: 'docker', id: MEDIA, folder: 'Media', loose: ['app-d'], prefs: 'dynamix.docker.manager' },
+    VMs: { type: 'vm', id: LAB, folder: 'Lab', loose: ['Home Assistant', 'Windows 11'], prefs: 'dynamix.vm.manager' },
+};
+async function everyEntryInAFolder(v, page, body) {
+    const { type, id, folder, loose, prefs } = FILL[page];
+    const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=${type}`);
+    const kept = saved.ok() ? (await saved.json())[id] : undefined;
+    if (!check(kept, `${v.where}: no ${folder} folder to save ${loose.join(' and ')} into: status ${saved.status()}`)) return;
+    // An entry that joins a folder moves into its block of Unraid's saved order and stays there when it leaves: saved back too
+    const ordered = await admin.get(`${base}/plugins/folder.view3/server/read_order.php?type=${type}`);
+    const order = ordered.ok() ? Object.values(await ordered.json()) : [];
+    if (!check(order.length, `${v.where}: no saved ${page} order to put back after the check: status ${ordered.status()}`)) return;
+    const save = (content, what) => post(admin, '/plugins/folder.view3/server/update.php', { type, id, csrf_token: fakeToken, content: JSON.stringify(content) }, what);
+    try {
+        const filled = { ...kept, containers: [...kept.containers, ...loose] };
+        await save(filled, `${loose.join(' and ')} saved into ${folder}`);
+        await body((settings, what) => save({ ...filled, settings: { ...filled.settings, ...settings } }, what));
+    } finally {
+        // Each put back on its own, a failure a failed check: the check's own error stays the one thrown
+        const restores = [() => save(kept, `${folder} saved back`), () => post(admin, `/plugins/${prefs}/include/UserPrefs.php`,
+            { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, `Unraid's saved ${page} order put back`)];
+        for (const restore of restores) await restore().catch((e) => check(false, `${v.where}: ${e.message}`));
+    }
+}
+
+// A VM name past the Name column's narrowest in Chromium and Firefox (229 px with the fake's fonts), within its 300 px cap
+const LONG = 'Home Assistant OS backup server 01';
+// Where FV3 counts the times it sized a page's columns, and the page's table
+const SIZED = { Docker: ['fv3GetWidthState', "Docker's columns"], VMs: ['fv3GetVmWidthState', "the VM list's columns"] };
+// The window made this wide, once FV3 has sized the page's columns again
+async function resizeTo(tab, width, page = 'Docker') {
+    const [state, what] = SIZED[page];
+    const runs = await tab.evaluate((s) => window[s]().runs, state);
+    await tab.setViewportSize({ width, height: SIZES[0][1] });
+    await tab.waitForFunction(([s, n]) => window[s]().runs > n, [state, runs], { timeout: 5000 })
+        .catch(() => { throw new Error(`FV3 did not size ${what} again within 5 s of the window becoming ${width} px wide`); });
+}
+
+// Every container in a folder: Media opened in a 1600 px window and shut, the window narrowed to 1000 px with every folder shut,
+// Media opened again: the table is as wide as Docker's columns measure with Media open
+async function widthsAfterNarrowing(tab, v) {
+    const mode = HEADER_VIEWS[v.theme];
+    const table = () => Math.round(document.querySelector('#docker_containers').getBoundingClientRect().width);
+    const [, opened, open] = OPEN.Docker;
+    const resize = (width) => resizeTo(tab, width);
+    await everyEntryInAFolder(v, 'Docker', async () => {
+        await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
+        await tab.setViewportSize({ width: 1600, height: SIZES[0][1] });
+        await load(tab, v);
+        await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
+        await settled(tab, table);
+        await open(tab);
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        await resize(1000);
+        await open(tab);
+        const reopened = await settled(tab, table);
+        await resize(1001);
+        await resize(1000);
+        const measured = await settled(tab, table);
+        check(reopened === measured, `${v.where}: in ${mode} view, Media opened after the window narrowed from 1600 to 1000 px with every folder shut is ${reopened} px wide, not the ${measured} px Docker's columns measure with it open`);
+    });
+}
+
+// Each folder's first container takes the most memory a unit shows (1023.99 MiB) and more CPU than all threads, shown as 100%;
+// false when Media and Tools are not the two folders sent
+async function widestStats(tab, v) {
+    const sent = await tab.evaluate(() => {
+        const ids = [...document.querySelectorAll('#docker_list td.advanced > span[class^="cpu-"]')].map((span) => span.className.slice(4))
+            .filter((id) => !id.startsWith('folder-'));
+        const first = new Set([...document.querySelectorAll('#docker_list > tr.folder .folder-storage > tr:first-child td.advanced > span[class^="cpu-"]')]
+            .map((span) => span.className.slice(4)));
+        // With the meta nchan sends each message with: the subscriber's own listener reads its id
+        window.dockerload.emit('message', ids.map((id) => `${id};${first.has(id) ? '100000.00%' : '0.00%'};${first.has(id) ? '1023.99MiB' : '0B'} / 1023.99MiB`).join('\n'), {});
+        return first.size;
+    });
+    return check(sent === 2, `${v.where}: stats sent for ${sent} folders' first containers, not Media's and Tools'`);
+}
+
+// Every container in a folder, every folder shut, in the narrowest window under SIZES[0] too narrow for CPU & Memory's widest text: the
+// list still fits it, and the first stats too wide for that column move the columns at most once, to where each line fits
+async function statsTight(tab, v) {
+    await everyEntryInAFolder(v, 'Docker', async () => {
+        await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await load(tab, v);
+        await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
+        // The narrowest such window, to the pixel: there the column gives way the most
+        let width = 0;
+        for (let w = SIZES[0][0], step = 10; w > SIZES[0][0] - 400; w -= step) {
+            if (w < SIZES[0][0]) await resizeTo(tab, w);
+            if (await tab.evaluate(() => window.fv3GetWidthState().snapshots.statsEased)) width = w;
+            else if (width && step > 1) [w, step] = [width, 1];
+            else if (width) break;
+        }
+        if (!check(width, `${v.where}: no window from ${SIZES[0][0]} to ${SIZES[0][0] - 400} px is too narrow for CPU & Memory's widest text and wide enough for its text now`)) return;
+        if (await tab.evaluate(() => window.innerWidth) !== width) await resizeTo(tab, width);
+        const fit = await settled(tab, widths);
+        check(fit.page && fit.table !== false, `${v.where}: in a ${width} px window with every folder shut, Docker's list scrolls sideways (${fit.sizes})`);
+        let overrun = await settled(tab, statsOverruns);
+        check(!overrun, `${v.where}: in a ${width} px window with every folder shut, ${overrun}`);
+        const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
+        if (!await widestStats(tab, v)) return;
+        await tab.waitForTimeout(1000);
+        const refits = await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs);
+        check(refits <= 1, `${v.where}: in a ${width} px window, stats too wide for CPU & Memory measured Docker's columns ${refits} times, not at most once`);
+        overrun = await settled(tab, statsOverruns);
+        check(!overrun, `${v.where}: in a ${width} px window, after stats too wide for CPU & Memory, ${overrun}`);
+        const drawn = await settled(tab, headerWidths);
+        if (!await widestStats(tab, v)) return;
+        await tab.waitForTimeout(1000);
+        const now = await settled(tab, headerWidths);
+        check(same(now, drawn), `${v.where}: in a ${width} px window, Docker's columns refitted to the widest stats as ${drawn.join(', ')} px are ${now.join(', ')} px after the same stats again`);
+        const measured = await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs);
+        check(measured <= 1, `${v.where}: in a ${width} px window, the widest stats sent twice measured Docker's columns ${measured} times, not at most once`);
+    });
+}
+
+// Every container in a folder (app-b's long image tag in Media is the widest Version): the columns drawn with every folder shut hold
+// through the widest stats (Advanced view), Media opened and shut, a resize with Media open, and a list reload
+async function widthsHold(tab, v) {
+    const mode = HEADER_VIEWS[v.theme];
+    const [, opened, open] = OPEN.Docker;
+    await everyEntryInAFolder(v, 'Docker', async () => {
+        await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await load(tab, v);
+        await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+        if (!(await allInFolder(tab, 'Docker', v.where))) return;
+        const drawn = await settled(tab, headerWidths);
+        const held = async (after) => {
+            const now = await settled(tab, headerWidths);
+            check(same(now, drawn), `${v.where}: in ${mode} view, Docker's columns drawn as ${drawn.join(', ')} px with every folder shut are ${now.join(', ')} px after ${after}`);
+        };
+        if (mode === 'advanced') {
+            if (!await widestStats(tab, v)) return;
+            // Wait 3.5 s: a re-measure timed after the first draw that moves a column shows in the widths read next
+            await tab.waitForTimeout(3500);
+            await held('the first stats');
+            const overrun = await settled(tab, statsOverruns);
+            check(!overrun, `${v.where}: with every folder shut and the widest stats shown, ${overrun}`);
+        }
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
+        // Open, where FV3 sized the open columns to fit the list (shared.js: expanded within targetW): only Uptime (th.five) and Volume
+        // Mappings (6, its volMappingsIdx) differ from the shut widths, Uptime taking what Volume gives. Else the list scrolls
+        const openNow = await settled(tab, headerWidths);
+        const fitsList = await tab.evaluate(() => { const s = window.fv3GetWidthState().snapshots; return s.expanded.reduce((a, w) => a + w, 0) <= s.targetW + 1; });
+        if (fitsList) {
+            const uptime = await tab.evaluate(() => [...document.querySelectorAll('#docker_containers > thead > tr > th')].findIndex((th) => th.classList.contains('five')));
+            const moved = openNow.flatMap((w, i) => (w !== drawn[i] && i !== uptime && i !== 6 ? [i] : []));
+            const total = (ws) => ws.reduce((a, w) => a + w, 0);
+            check(!moved.length && Math.abs(total(openNow) - total(drawn)) <= 1, `${v.where}: in ${mode} view, Docker's columns drawn as ${drawn.join(', ')} px with every folder shut are ${openNow.join(', ')} px with Media open: only Uptime may take Volume Mappings' width`);
+        }
+        if (mode === 'advanced') {
+            const overrun = await settled(tab, statsOverruns);
+            check(!overrun, `${v.where}: with Media open and the widest stats shown, ${overrun}`);
+        }
+        await open(tab);
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        await held('Media opened and shut');
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open again within 20 s (${opened.join(', ')})`); });
+        await resizeTo(tab, SIZES[0][0] + 1);
+        await resizeTo(tab, SIZES[0][0]);
+        const measuredOpen = await settled(tab, headerWidths);
+        check(same(measuredOpen, openNow), `${v.where}: in ${mode} view, Docker's columns with Media open are ${openNow.join(', ')} px, not the ${measuredOpen.join(', ')} px they measure with it open`);
+        await open(tab);
+        if (!check(await settled(tab, shownLoose) === 0, `${v.where}: Media's chevron pressed again left its containers showing`)) return;
+        await held('the window resized with Media open and Media shut');
+        await reloadList(tab, 'Docker', 0);
+        await held('a list reload');
+    });
+}
+
+// The CSS tool's config for one check, which gets a function that saves other keys over it. Put back after it
+async function withCssTool(v, body) {
+    const saved = await admin.get(`${base}/plugins/folder.view3/server/read_css_config.php`);
+    const config = saved.ok() ? await saved.json() : null;
+    if (!check(config && typeof config === 'object' && !Array.isArray(config), `${v.where}: the CSS tool's config could not be read to put back: status ${saved.status()}`)) return;
+    const save = (wanted, what) => post(admin, '/plugins/folder.view3/server/update_css_config.php', { config: JSON.stringify(wanted), csrf_token: fakeToken }, what);
+    try {
+        await body((keys, what) => save({ ...config, ...keys }, what));
+    } finally {
+        await save(config, "the CSS tool's config saved back");
+    }
+}
+
+// A preset saved for Docker as the CSS tool saves one, with a border round each folder's name
+const PRESET = { page_presets: { docker: 'Bordered' }, page_values: { docker: { 'fv3-folder-row-border-width': '1px 4px', 'fv3-folder-row-padding': '8px 6px' } } };
+// Each preview overflow mode's settings, and Media's preview when its three containers fit only the wider of its shut and open widths:
+// the containers on each line, the lines drawn between them, and whether it scrolls
+const PREVIEW_MODES = {
+    'cut to one line': { settings: {}, wide: '3 on a line, 0 separators', narrow: '2 on a line, 0 separators' },
+    'growing, with row separators': { settings: { preview_overflow: 1, preview_row_separator: true }, wide: '3 on a line, 0 separators', narrow: '2+1 on a line, 1 separators' },
+    scrolling: { settings: { preview_overflow: 2 }, wide: '3 on a line, 0 separators', narrow: '3 on a line, 0 separators, scrolls sideways' },
+    'growing, in a preset': { settings: { preview_overflow: 1 }, style: PRESET, wide: '3 on a line, 0 separators', narrow: '2+1 on a line, 0 separators' },
+};
+
+// The folder's chevron pressed, then each frame painted for 0.7 s, past FV3's own 50 and 300 ms timers: its row, name and preview as drawn
+function pressedFrames(id) {
+    const row = document.querySelector(`#docker_list > tr.folder-id-${id}`), preview = row.querySelector('.folder-preview');
+    const read = () => {
+        const top = row.getBoundingClientRect().top, lines = {};
+        for (const w of preview.querySelectorAll('.folder-preview-wrapper')) {
+            if (!w.getClientRects().length) continue;
+            const at = Math.round(w.getBoundingClientRect().top - top);
+            lines[at] = (lines[at] || 0) + 1;
+        }
+        return { holds: `${Object.values(lines).join('+')} on a line, ${preview.querySelectorAll('.fv3-row-separator').length} separators${getComputedStyle(preview).overflowX === 'auto' ? ', scrolls sideways' : ''}`,
+            place: `a ${Math.round(row.getBoundingClientRect().height)} px row, its name ${Math.round(row.querySelector('.folder-name-sub').getBoundingClientRect().height)} px, its lines ${Object.keys(lines).join(' and ')} px down` };
+    };
+    return new Promise((done) => {
+        const frames = [], from = performance.now();
+        // Pressed inside a frame and read in a task queued from it: that frame's layout, resize observers and paint come between
+        const frame = (press) => requestAnimationFrame(() => {
+            if (press) document.querySelector(`.dropDown-${id}`).click();
+            setTimeout(() => {
+                frames.push(read());
+                if (performance.now() - from < 700) frame(); else done(frames);
+            });
+        });
+        frame(true);
+    });
+}
+
+// With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does
+async function previewsFitAtOnce(tab, v) {
+    await withCssTool(v, (saveStyle) => everyEntryInAFolder(v, 'Docker', async (saveSettings) => {
+        await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
+        for (const [mode, { settings, style = {}, ...want }] of Object.entries(PREVIEW_MODES)) {
+            const where = `${v.where}: Media's preview ${mode}`;
+            await saveSettings(settings, `Media's preview ${mode}`);
+            await saveStyle(style, `the page's style with Media's preview ${mode}`);
+            await load(tab, v);
+            await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
+            if (!(await allInFolder(tab, 'Docker', v.where))) return;
+            const preset = await settled(tab, () => document.body.getAttribute('data-fv3-preset') || '');
+            if (!check(preset === (style.page_presets?.docker || ''), `${where} is drawn in ${preset ? `the preset ${preset}` : 'no preset'}`)) return;
+            const width = () => settled(tab, (id) => document.querySelector(`tr.folder-id-${id} .folder-preview`).clientWidth, MEDIA);
+            const shut = await width();
+            await tab.evaluate(pressedFrames, MEDIA);
+            const open = await width();
+            await tab.evaluate(pressedFrames, MEDIA);
+            if (!check(Math.abs(open - shut) > 60, `${where} is ${shut} px wide shut and ${open} px open: too close for a container to fit only one of them`)) return;
+            const [opened, closed] = open < shut ? [want.narrow, want.wide] : [want.wide, want.narrow];
+            // FV3's own spacing variable, set so the three containers take a width halfway between the two
+            await tab.evaluate(([id, total]) => {
+                const wrappers = [...document.querySelectorAll(`tr.folder-id-${id} .folder-preview-wrapper`)];
+                const bare = wrappers.reduce((sum, w) => sum + w.getBoundingClientRect().width, 0);
+                document.documentElement.style.setProperty('--fv3-folder-preview-wrapper-margin', `${(total - bare) / (2 * wrappers.length)}px`);
+            }, [MEDIA, (shut + open) / 2]);
+            for (const [state, holds] of [['open', opened], ['shut', closed], ['open', opened]]) {
+                const frames = await tab.evaluate(pressedFrames, MEDIA), last = frames.at(-1);
+                check(last.holds === holds, `${where}, Media ${state}, holds ${last.holds}, not ${holds}`);
+                const late = frames.filter((f) => !same(f, last));
+                check(!late.length, `${where}, Media ${state}: ${late.length} of ${frames.length} frames painted before it settled, the first with ${late[0]?.holds} in ${late[0]?.place}, not ${last.holds} in ${last.place}`);
+            }
+        }
+    }));
+}
+
+// Lab holds Debian 12, the widest IP Address. At the first width and 1000 px, also under "Listing height: fixed" (how): Name is its
+// longest line, no wider than Unraid's, the columns hold as Lab and each VM's details open and shut, and each row sits under them
+async function vmWidthsHold(tab, v, how = '') {
+    const [folder, opened, open] = OPEN.VMs;
+    const table = '#kvm_table';
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+    await load(tab, v);
+    await waitEvents(tab, DRAWN.VMs).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.VMs.join(', ')})`); });
+    const ip = await tab.evaluate(() => {
+        const col = [...document.querySelectorAll('#kvm_table > thead > tr > th')].findIndex((th) => th.textContent.trim() === 'IP Address');
+        const row = [...document.querySelectorAll('#kvm_list tr')].find((tr) => tr.querySelector(':scope > td.vm-name span.inner a')?.textContent.trim() === 'Debian 12');
+        return row?.cells[col]?.textContent ?? null;
+    });
+    check(ip?.includes('192.168.1.52'), `${v.where}${how}: Debian 12's IP Address reads ${JSON.stringify(ip)}, not 192.168.1.52, so the widest IP is not in the list`);
+    let drawn, where;
+    const lined = async (after) => {
+        const off = await settled(tab, rowsOffHeaders, [table, LIST.VMs]);
+        check(!off, `${where}: ${after}, ${off}`);
+    };
+    const held = async (after) => {
+        const now = await settled(tab, headerWidths, table);
+        check(same(now, drawn), `${where}: the VM list's columns drawn as ${drawn.join(', ')} px with ${folder} shut are ${now.join(', ')} px ${after}`);
+        await lined(after);
+    };
+    for (const width of [SIZES[0][0], 1000]) {
+        if (width !== SIZES[0][0]) await resizeTo(tab, width, 'VMs');
+        where = `${v.where}${how}, ${width} px`;
+        drawn = await settled(tab, headerWidths, table);
+        await lined(`with ${folder} shut`);
+        await open(tab);
+        await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
+        const rows = (await settled(tab, READ.VMs)).rows;
+        if (!check(same(rows, WANT.VMs.open.rows), `${where}: with ${folder} open, drawn as ${JSON.stringify(rows)}, not ${JSON.stringify(WANT.VMs.open.rows)}`)) return;
+        await held(`with ${folder} open`);
+        if (!(await openEachDetails(tab, where))) return;
+        await held(`with ${folder} and each shown VM's details open`);
+        const unraid = await tab.evaluate(unraidVmName);
+        check(drawn[0] <= unraid + 1, `${where}: Name is ${drawn[0]} px wide, wider than the ${unraid} px Unraid's own styles give it`);
+        const names = await settled(tab, vmNameLines, LIST.VMs);
+        check(!names.runs.length || drawn[0] >= Math.min(300, unraid) - 1, `${where}: Name is ${drawn[0]} px, short of its caps, and ${names.runs.join(', ')} wraps or runs past it`);
+        const floor = await tab.evaluate(unraidVmName, true);
+        check(names.spare === null || names.spare <= 12 || drawn[0] <= floor + 1,
+            `${where}: Name is ${drawn[0]} px, above its narrowest ${floor} px, and leaves ${names.spare} px after its longest line, not the 10 px it keeps`);
+        const wrong = await settled(tab, switchLines, [LIST.VMs, null]);
+        check(!wrong, `${where}: with ${folder} open, ${wrong}`);
+        await open(tab);
+        await held(`with ${folder} opened and shut`);
+        if (width !== SIZES[0][0]) continue;
+        // The list's box 17 px narrower with no window resize, as when a folder opening shows the page's scrollbar: each frame drawn fits it.
+        // Read in a task queued from requestAnimationFrame: it runs once that frame's layout, resize observers and paint are done
+        const frames = await tab.evaluate(async ([t, read]) => {
+            const overrun = (0, eval)(`(${read})`);
+            document.querySelector(t).parentElement.style.marginRight = '17px';
+            const out = [];
+            for (let i = 0; i < 3; i++) out.push(await new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(overrun(t))))));
+            return out;
+        }, [table, boxOverrun.toString()]);
+        check(frames.every((o) => o <= 0), `${where}: the first 3 frames drawn after the list's box narrows 17 px run the VM list ${frames.join(', ')} px past it`);
+        await tab.evaluate((t) => { document.querySelector(t).parentElement.style.marginRight = ''; }, table);
+        // A VM named past Name's narrowest: Name grows to its line and its 10 px, no further, then back with the name
+        const rename = async (from, to) => {
+            const runs = await tab.evaluate(() => window.fv3GetVmWidthState().runs);
+            await tab.evaluate(([a, b]) => {
+                [...document.querySelectorAll('#kvm_list td.vm-name span.inner > a')].find((x) => x.textContent.trim() === a).textContent = b;
+                fv3ScheduleVmWidths();
+            }, [from, to]);
+            await tab.waitForFunction((n) => window.fv3GetVmWidthState().runs > n, runs, { timeout: 5000 });
+        };
+        await rename('Home Assistant', LONG);
+        const long = await settled(tab, vmNameLines, LIST.VMs);
+        const named = await settled(tab, headerWidths, table);
+        check(!long.runs.length && named[0] > floor + 1 && long.spare <= 12, `${where}: with a VM named ${LONG}, Name is ${named[0]} px, `
+            + `its lines ${long.runs.length ? `${long.runs.join(', ')} wrapping or running past it` : `${long.spare} px short of its edge`}`);
+        await rename(LONG, 'Home Assistant');
+        await held('with the VM named back');
+    }
+    await reloadList(tab, 'VMs', 0);
+    await held('after a list reload');
+    // Unraid reloads the list with the details its vmshow cookie names open: with none, the same columns
+    await tab.context().clearCookies({ name: 'vmshow' });
+    await reloadList(tab, 'VMs', 0);
+    await held("after a list reload with each VM's details shut");
+    // Lab's row alone: its middle cell spans the columns no VM's row sizes
+    await everyEntryInAFolder(v, 'VMs', async () => {
+        await reloadList(tab, 'VMs', 0);
+        if (!(await allInFolder(tab, 'VMs', where))) return;
+        await lined(`with every VM in ${folder} and ${folder} shut`);
+    });
+}
+
+// Each shown VM's details opened by its name link, one link a VM (a folder's preview repeats its members' links), pressed only where shut:
+// Unraid reopens them on each load (its vmshow cookie). Gives each one's row id and link; null, a failed check, where one stays shut
+async function openEachDetails(tab, where) {
+    const names = tab.locator('#kvm_list a[onclick*="toggle_id"]');
+    const count = await names.count();
+    const rows = [], links = [];
+    for (let i = 0; i < count; i++) {
+        if (!(await names.nth(i).isVisible())) continue;
+        const row = /toggle_id\("([^"]+)"\)/.exec(await names.nth(i).getAttribute('onclick'))?.[1] ?? `VM name ${i + 1}'s row`;
+        if (rows.includes(row)) continue;
+        rows.push(row);
+        links.push(names.nth(i));
+        if (!(await tab.evaluate((id) => !!document.getElementById(id)?.getClientRects().length, row))) await press(names.nth(i), `VM name ${i + 1}'s details link`);
+    }
+    // Every shown VM, not only those whose name link was found: its details row (child-id) follows its row
+    const missed = await tab.evaluate((ids) => [...document.querySelectorAll('#kvm_list > tr:not(.folder):not([child-id])')]
+        .filter((tr) => tr.getClientRects().length && tr.querySelector(':scope > td.vm-name'))
+        .filter((tr) => !(tr.nextElementSibling?.hasAttribute('child-id') && ids.includes(tr.nextElementSibling.id)))
+        .map((tr) => tr.querySelector(':scope > td.vm-name span.inner a')?.textContent.trim() || 'a VM'), rows);
+    if (!check(!missed.length, `${where}: ${missed.join(', ')} had no name link that opens its details`)) return null;
+    const shut = await settled(tab, (ids) => ids.filter((id) => !document.getElementById(id)?.querySelector('table')?.getClientRects().length), rows);
+    return check(!shut.length, `${where}: ${shut.join(', ')} of ${rows.length} VM details did not open from their name links`) ? { rows, links } : null;
+}
+
+// Each shown VM's details opened as a user opens them, by its name, then the first shut again, so the rest move one row: the list
+// keeps its stripes, the gap under each opened details their table's colour, the details' rows Unraid's own
+async function vmDetailStripes(tab, v) {
+    const listColours = () => [...document.querySelectorAll('#kvm_list > tr:not([child-id])')].filter((r) => r.getClientRects().length).map((r) => getComputedStyle(r).backgroundColor);
+    const before = await settled(tab, listColours);
+    const opened = await openEachDetails(tab, v.where);
+    if (!opened) return;
+    const { rows, links } = opened;
+    let stripes = await settled(tab, vmStripes);
+    check(!stripes, `${v.where}: with each shown VM's details open, ${stripes}`);
+    let colours = await settled(tab, listColours);
+    check(same(colours, before), `${v.where}: opening each shown VM's details restriped the list from ${JSON.stringify(before)} to ${JSON.stringify(colours)}`);
+    await press(links[0], `${rows[0]}'s details link again`);
+    if (!check(await settled(tab, (id) => !document.getElementById(id)?.getClientRects().length, rows[0]), `${v.where}: ${rows[0]}'s details did not shut from its name link`)) return;
+    stripes = await settled(tab, vmStripes);
+    check(!stripes, `${v.where}: with ${rows[0]}'s details shut again and the rest open, ${stripes}`);
+    colours = await settled(tab, listColours);
+    check(same(colours, before), `${v.where}: ${rows[0]}'s details shut again restriped the list from ${JSON.stringify(before)} to ${JSON.stringify(colours)}`);
+}
+
+// Each toggle style saved, its folder opened: each shown autostart label beside its switch and in its cell, Docker's Media (mixed)
+// in the style's off track with a knob in its On colour, app-b's hidden On in Autostart's width
+async function toggleStyles(tab, v) {
+    const [folder, opened, open] = OPEN[v.page];
+    await withCssTool(v, async (saveStyle) => {
+        for (const [toggle, onPart] of Object.entries(TOGGLES)) {
+            await saveStyle({ toggle_style: toggle }, `the ${toggle} toggle style`);
+            await load(tab, v);
+            await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+            await open(tab);
+            await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
+            const drawn = await settled(tab, () => document.body.getAttribute('data-fv3-toggle') || '');
+            if (!check(drawn === toggle, `${v.where}: the ${toggle} toggle style is saved, but the page draws ${drawn || "Unraid's own"}`)) continue;
+            const wrong = await settled(tab, switchLines, [LIST[v.page], v.page === 'Docker' ? MEDIA : null, onPart]);
+            check(!wrong, `${v.where}, the ${toggle} toggle style, ${folder} open: ${wrong}`);
+            if (v.page !== 'Docker') continue;
+            const unfit = await tab.evaluate(hiddenLabelFits, 'app-b');
+            check(!unfit, `${v.where}, the ${toggle} toggle style, ${folder} open: ${unfit}`);
+        }
+    });
+}
+
+// Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch
+// turns Media back to mixed. Its knob must sit where Unraid draws an On member's, and in the middle of the track when mixed
+async function mixedAutostart(tab, where) {
+    const read = () => settled(tab, autostartState, [MEDIA, ['app-a', 'app-b']]);
+    const start = await read();
+    if (start.error) throw new Error(`Media: ${start.error}`);
+    const onKnob = start.members['app-a']?.knob, offKnob = start.members['app-b']?.knob;
+    const want = (folder, label, appB) => ({ folder, label, beside: true, members: { 'app-a': { on: true, knob: onKnob }, 'app-b': appB ? { on: true, knob: onKnob } : { on: false, knob: offKnob } } });
+    const mixed = want({ on: false, mixed: true, knob: 0 }, 'Mix', false);
+    if (!check(same(start, mixed) && onKnob !== offKnob, `${where}: Media's autostart switch is drawn as ${JSON.stringify(start)}, not mixed: ${JSON.stringify(mixed)}`)) return;
+    await press(tab.locator(`#folder-${MEDIA}-auto ~ .switch-button-background`), "Media's autostart switch");
+    const all = await read(), allOn = want({ on: true, mixed: false, knob: onKnob }, 'On', true);
+    if (!check(same(all, allOn), `${where}: a click on Media's mixed autostart switch drew ${JSON.stringify(all)}, not ${JSON.stringify(allOn)}`)) return;
+    await press(tab.locator('input.autostart[container="app-b"] ~ .switch-button-background'), "app-b's autostart switch");
+    const back = await read();
+    check(same(back, mixed), `${where}: app-b's autostart switched back off drew Media's as ${JSON.stringify(back)}, not mixed: ${JSON.stringify(mixed)}`);
 }
 
 // A save as the page posts it; anything but a 200, or an FV3 answer without FV3's header, stops the run
@@ -337,7 +1178,7 @@ async function post(request, route, form, what) {
     if (r.status() !== 200 || (route.includes('folder.view3') && !r.headers()['x-fv3-answer'])) throw new Error(`${what}: status ${r.status()}, ${(await r.text()).slice(0, 200)}`);
 }
 
-// FV3's pass starts from: Media and the Dashboard with the advanced preview on, and an empty folder
+// FV3's pass starts from: Media and the Dashboard with the advanced preview on, an empty folder, and the Docker card's collapse buttons
 async function fv3Setup(request, token) {
     // Media as fake_unraid.sh saved it
     const saved = await request.get(`${base}/plugins/folder.view3/server/read.php?type=docker`);
@@ -346,6 +1187,7 @@ async function fv3Setup(request, token) {
     await post(request, '/plugins/folder.view3/server/update.php', { type: 'docker', id: MEDIA, csrf_token: token,
         content: JSON.stringify({ ...media, settings: { ...media.settings, context: 2 } }) }, "Media's advanced preview");
     await post(request, '/plugins/folder.view3/server/update_settings.php', { key: 'dashboard_context', value: '2', csrf_token: token }, "the Dashboard's advanced preview");
+    await post(request, '/plugins/folder.view3/server/update_settings.php', { key: 'dashboard_docker_expand_toggle', value: 'yes', csrf_token: token }, "the Docker card's collapse buttons");
     // Named in characters a page must escape
     await post(request, '/plugins/folder.view3/server/create.php', { type: 'docker', csrf_token: token,
         content: JSON.stringify({ name: SPARE, icon: '', regex: '', containers: [], settings: { preview: 1 }, actions: [] }) }, 'the empty folder');
@@ -375,6 +1217,7 @@ function hookFiles(webgui) {
     const browsers = { chromium: await chromium.launch(), firefox: await firefox.launch() };
     const setup = await browsers.chromium.newContext();
     const tab = await setup.newPage();
+    admin = setup.request;
     const loaded = await tab.goto(`${base}/Docker`);
     if (loaded?.status() !== 200) throw new Error(`/Docker answered ${loaded?.status()}, so the setup could not read Unraid's token`);
     // lib.sh gives every fake this token and a real Unraid never has it, so no real server on this loopback is written to
@@ -389,8 +1232,7 @@ function hookFiles(webgui) {
     let undrawn = 0;
     try {
         for (const [i, theme] of THEMES.entries()) {
-            // As Unraid's Display Settings saves it
-            await post(setup.request, '/update.php', { '#file': 'dynamix/dynamix.cfg', '#section': 'display', theme, csrf_token: token }, `the ${theme} theme`);
+            await display({ theme }, `the ${theme} theme`);
             if (!ALONE) for (const [card, layout] of [['docker', LAYOUTS[i][0]], ['vm', LAYOUTS[i][1]]]) {
                 await post(setup.request, '/plugins/folder.view3/server/update_settings.php', { key: `dashboard_${card}_layout`, value: layout, csrf_token: token }, `the Dashboard's ${layout} ${card} card`);
             }
