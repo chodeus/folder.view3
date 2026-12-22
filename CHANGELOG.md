@@ -2,6 +2,15 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: the mixed autostart switch uses the On colours, not orange
+- refactor: one rule for the action that resumes a VM
+- fix: an action answered by the login page says the request failed, not "OK"
+- fix: a stop longer than 60 seconds says so, and custom Resume wakes a hibernated VM
+- fix: folder actions do what Unraid's own buttons do
+- perf: the start-up check asks Unraid's API less, once
+
 ## 2026.12.19.1 (beta)
 
 - Long names on the Dashboard end in "…" and show in full when you hover over them
