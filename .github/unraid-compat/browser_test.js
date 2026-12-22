@@ -546,9 +546,10 @@ async function view(browser, kind, theme, [width, height], page, steps) {
         tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
         tab.on('console', (m) => { if (m.type() === 'error' && !excused(m, page)) errors.push(`console error: ${m.text()} (${m.location()?.url || 'no source'})`); });
         tab.on('response', (r) => { if (r.status() >= 400 && !absent(r.url())) errors.push(`${r.status()} for ${r.url()}`); });
-        // Requests in flight: a navigation (load) excuses only those it cuts off, the left page's
+        // Requests in flight: a navigation (load) excuses only those it cuts off, the left page's, also when sent while it is being left
         tab.inflight = new Set();
-        tab.on('request', (r) => tab.inflight.add(r));
+        tab.on('request', (r) => { tab.inflight.add(r); if (tab.leaving) tab.left.add(r); });
+        tab.on('framenavigated', (f) => { if (f === tab.mainFrame()) tab.leaving = false; });
         tab.on('requestfinished', (r) => tab.inflight.delete(r));
         tab.on('requestfailed', (r) => {
             tab.inflight.delete(r);
@@ -570,8 +571,9 @@ async function view(browser, kind, theme, [width, height], page, steps) {
 
 // The page as the theme's stylesheet draws it, or the view fails
 async function load(tab, { where, page, theme }) {
-    // Firefox reports the left page's requests the navigation cuts off (Unraid's 6 s Report.php post) as failed; they are not
+    // The browsers report the left page's requests the navigation cuts off (Unraid's 6 s Report.php post) as failed; they are not
     tab.left = new Set(tab.inflight);
+    tab.leaving = true;
     const loaded = await tab.goto(`${base}/${page}`);
     if (loaded?.status() !== 200) throw new Error(`/${page} answered ${loaded?.status()}`);
     check(await tab.evaluate((t) => [...document.querySelectorAll('link[rel=stylesheet]')]
