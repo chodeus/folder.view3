@@ -1978,7 +1978,7 @@ window.fv3ListGutter = (tbl) => {
 let _fv3FittedWidth = 0;
 
 // fit() sizes a list's columns to its box, and again when the box then has another width: columns that make the page taller or shorter show
-// or hide its scrollbar. A second time wider, the narrower fit is kept: the two widths would take turns
+// or hide its scrollbar. The first refit may be to a wider box; wider after that, the narrower fit is kept: the two would take turns
 window.fv3FitToBox = (box, fit) => {
     fit();
     for (let refits = 0; refits < 3 && box.clientWidth && box.clientWidth !== _fv3FittedWidth; refits++) {
@@ -2011,16 +2011,17 @@ window.fv3AsOneTable = (tbl, measure) => {
     }
 };
 
-// A fixed-height list's rows are a table of their own: each cell gets its headers' widths. A cell across columns outside a folder's row
-// (a VM's details, an orphan image, the empty line) or in a cell: unpinned. folderCells: [selector, first column, last column]
-window.fv3PinRows = (tbl, widths, folderCells) => {
+// A fixed-height list's rows are a table of their own: each cell gets its headers' widths. Unpinned: cells across columns outside a
+// folder's row, and a VM's details. ownCells, over the rules before them: [selector, first column, last column]
+window.fv3PinRows = (tbl, widths, ownCells) => {
     let sheet = document.getElementById('fv3-row-widths');
     if (!sheet) {
         sheet = document.createElement('style');
         sheet.id = 'fv3-row-widths';
         document.head.appendChild(sheet);
     }
-    const row = `#${tbl.id} > tbody.fixed > tr`;
+    // jQuery UI's stand-in for a dragged row has a folder's class on the row but none on its cells
+    const rows = `#${tbl.id} > tbody.fixed > tr`, row = `${rows}:not(.ui-sortable-placeholder)`;
     const last = widths.length - 1;
     const rule = ([cell, from, to]) => {
         const w = widths.slice(from, to + 1).reduce((a, b) => a + b, 0);
@@ -2030,11 +2031,15 @@ window.fv3PinRows = (tbl, widths, folderCells) => {
     // First and last cells after the middle ones: an orphan image's last cell is its third
     sheet.textContent = [
         ...widths.slice(1, last).map((w, i) => rule([`:not(.folder) > td:nth-child(${i + 2})`, i + 1, i + 1])),
-        ...folderCells.map(rule),
         rule([' > td:first-child:not([colspan])', 0, 0]),
         rule([' > td:last-child:not([colspan])', last, last]),
         // !important: Unraid's inline pins, and the rules above
         `${row}:not(.folder) > td[colspan], ${row} td td, ${row} td th { width: auto !important; max-width: none !important; }`,
+        // The empty list's line has no other row to widen it. !important: the rule above
+        `${row}:not(.folder) > td[colspan]:only-child { width: ${widths.reduce((a, b) => a + b, 0)}px !important; box-sizing: border-box; }`,
+        ...ownCells.map(rule),
+        // The stand-in draws the cells its view hides too, a column more than the other rows
+        `${rows}.ui-sortable-placeholder > td + td { display: none; }`,
     ].join('\n');
 };
 
@@ -2401,13 +2406,15 @@ window.fv3ResetWidthSnapshots = () => {
     _fv3WidthSnapshots = null;
 };
 
-// A folder row's cells, for fv3PinRows. "Update column" merged: no Version cell, and the preview takes its column (docker.js)
-const FV3_DOCKER_FOLDER_CELLS = [
+// A folder row's cells, for fv3PinRows, and an orphan image's last one up to Unraid 7.3 (later under Uptime, as other rows' last cells).
+// "Update column" merged: no Version cell, and the preview takes its column (docker.js)
+const FV3_DOCKER_OWN_CELLS = [
     ['.folder > td.folder-update', 1, 1],
     ['.folder > td.folder-update + td', 2, 6],
     ['.folder > td:first-child + td:not(.folder-update)', 1, 6],
     ['.folder > td.folder-advanced', 7, 7],
     ['.folder > td.folder-autostart', 8, 8],
+    [':not(.folder) > td[colspan="6"] + td', 7, 7],
 ];
 
 window.fv3ApplyCachedWidths = () => {
@@ -2458,7 +2465,7 @@ window.fv3ApplyCachedWidths = () => {
     // Pin min-width to the snapshot total so the table reaches full width and the container can scroll
     tbl.style.minWidth = widths.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();
-    if (snap.gutter !== null) fv3PinRows(tbl, widths, FV3_DOCKER_FOLDER_CELLS);
+    if (snap.gutter !== null) fv3PinRows(tbl, widths, FV3_DOCKER_OWN_CELLS);
     if (window.fv3SchedulePillSize) window.fv3SchedulePillSize();
 };
 

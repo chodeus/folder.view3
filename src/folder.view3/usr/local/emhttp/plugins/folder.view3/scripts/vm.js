@@ -831,6 +831,9 @@ window.loadlist = (x) => {
     if (typeof window.loadlist_original === 'function') { loadlist_original(x); }
 };
 
+// A drag hides the row after the dragged one as its VM's details (Unraid's sortableHelper): after a folder, that is the next VM
+$(document).on('sortstop', '#kvm_list', () => $('.unhide').removeClass('unhide').show());
+
 fv3SetupResizeListeners(() => globalFolders, 'vm_listview_mode');
 
 const createFolderBtn = () => fv3CreateFolderBtn('vm', '/VMs/Folder');
@@ -872,7 +875,6 @@ $.ajaxPrefilter((options, originalOptions, jqXHR) => {
             // Reorder itself already saved via stock UserPrefs — only the durability copy failed
             console.warn('[FV3] VM order snapshot save failed; layout restore after a reinstall may use an older order.');
         });
-        $('.unhide').show();
     } else if (options.url === "/plugins/dynamix.vm.manager/include/VMMachines.php") {
         fv3OnListLanded(jqXHR, fv3DrawList);
     }

@@ -465,8 +465,10 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         } });
         await t.settle();
         const p = t.p;
-        // An orphan image's row and the empty list's line, as DockerContainers.php writes them, and Unraid's pin on each cell
-        p.$('#docker_list').append('<tr class="advanced"><td>(orphan image)</td><td colspan="8">Image ID</td><td>Created</td></tr>', '<tr><td colspan="10">No Docker containers installed</td></tr>');
+        // An orphan image's row, as DockerContainers.php writes it up to Unraid 7.3 and from 7.4, and the empty list's line; then Unraid's
+        // pin on each cell
+        const orphan = (columns) => `<tr class="advanced"><td>(orphan image)</td><td colspan="${columns}">Image ID</td><td>Created</td></tr>`;
+        p.$('#docker_list').append(orphan(6), orphan(8), '<tr><td colspan="10">No Docker containers installed</td></tr>');
         p.$('#docker_list td').css('width', '50px');
         const px = (el) => p.w.getComputedStyle(el).width;
         const rows = () => {
@@ -477,7 +479,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
                 return [...tr.cells].flatMap((td) => {
                     const from = col;
                     col += td.colSpan;
-                    const spans = td.colSpan > 1 && !tr.classList.contains('folder');
+                    const spans = td.colSpan > 1 && tr.cells.length > 1 && !tr.classList.contains('folder');
                     const want = spans ? 'auto' : `${heads.slice(from, col).reduce((a, b) => a + b, 0) - (col === heads.length ? 8 : 0)}px`;
                     return px(td) === want ? [] : [`${tr.className} cell ${from}: ${px(td)}, not ${want}`];
                 });
@@ -488,8 +490,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
     };
     {
         const two = { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, loose: ['app-c'] };
-        for (const [what, opts, count] of [['folders', two, 5], ['folders whose Version cell is merged into the preview', { ...two, settings: { update_column: true } }, 5],
-            ['no folders', { members: {}, loose: ['app-c', 'app-d'] }, 4]]) {
+        for (const [what, opts, count] of [['folders', two, 6], ['folders whose Version cell is merged into the preview', { ...two, settings: { update_column: true } }, 6],
+            ['no folders', { members: {}, loose: ['app-c', 'app-d'] }, 5]]) {
             const { t, rows } = await fixedRows(opts);
             const at = rows();
             const merged = t.p.$('#docker_list > tr.folder > td.updatecolumn').length;
@@ -607,8 +609,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             + 'Autostart its widest switch (track 25, margins 20, Off 21, padding 26: 92); Description takes the rest (150 + 77 − 32: 195), in fixed layout',
             same(locked, { cols: ['223px', '195px', '92px'], min: '510px', layout: 'fixed', runs: locked.runs }), locked);
         check('vm widths: a folder opened and shut measures nothing and moves no column', same(opened, locked) && same(shut, locked), { opened, shut });
-        check("vm widths, listing height fixed: a VM's cells and a folder's take their headers' widths, the empty list's line its own, not Unraid's pin",
-            same(fixed, { vm: ['223px', '195px', '92px'], folder: ['223px', '195px', '92px'], empty: ['auto'] }), fixed);
+        check("vm widths, listing height fixed: a VM's cells and a folder's take their headers' widths, the empty list's line the whole list's, not Unraid's pin",
+            same(fixed, { vm: ['223px', '195px', '92px'], folder: ['223px', '195px', '92px'], empty: ['510px'] }), fixed);
         check('vm widths: no page errors', errors.length === 0, errors);
     }
     {

@@ -154,7 +154,8 @@ function rowsOffHeaders([table, list]) {
     const body = document.querySelector(list);
     const edge = getComputedStyle(body).overflowY === 'visible' ? Infinity : body.getBoundingClientRect().left + body.clientLeft + body.clientWidth;
     for (const row of document.querySelectorAll(`${list} > tr`)) {
-        if (!row.getClientRects().length) continue;
+        // A dragged row floats over the list, and an unseen stand-in keeps its place
+        if (!row.getClientRects().length || row.matches('.ui-sortable-helper, .ui-sortable-placeholder')) continue;
         const name = row.hasAttribute('child-id') ? `${row.id}'s details` : row.querySelector(':scope > td:first-child a')?.textContent.trim() || 'a row';
         let col = 0;
         for (const td of row.cells) {

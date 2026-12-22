@@ -1086,7 +1086,7 @@ window.listview = () => {
 };
 
 window.loadlist_original = window.loadlist;
-window.loadlist = () => {
+window.loadlist = (init) => {
     fv3Debug('Patched loadlist', 'Entry.');
 
     fv3OrganizerSyncDone = false;
@@ -1104,7 +1104,8 @@ window.loadlist = () => {
     fv3Debug('Patched loadlist', 'folderReq initialized with 5 promises.');
 
     if (typeof window.loadlist_original === 'function') {
-        window.loadlist_original();
+        // init has Unraid's resize() (7.0 and 7.1) keep the list as tall as the window; from 7.2 it only pins every cell on each resize
+        window.loadlist_original(init && typeof window.resize === 'function');
         fv3Debug('Patched loadlist', 'Called original loadlist.');
     } else {
         fv3DebugWarn('Patched loadlist', 'window.loadlist_original is not a function!');
@@ -1206,7 +1207,7 @@ $(document).on('change', '.advancedview', function () {
     // old→new so the table re-flows smoothly in one motion instead of the native slide-then-snap.
     const firstW = ths.map(th => th.getBoundingClientRect().width);
     try { if (typeof $ !== 'undefined') $('#docker_containers .advanced').finish(); } catch (e) {}
-    // Replay this view's snapshot (a→b→a lands byte-identical); measure without one for the current list width (fv3HasWidthSnapshot)
+    // Replay this view's snapshot (a→b→a lands byte-identical), measuring only when none fits (fv3ReplayOrMeasureWidths)
     try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('viewToggle', e.message); }
     // Not under "Listing height: fixed": its rows are a table of their own, and only the header would glide
     if (tbl && ths.length && fv3ListGutter(tbl) === null) {

@@ -157,8 +157,8 @@ function testHelpers() {
         const panel = [...folder.parentElement.querySelectorAll(':scope > .fv3-fullwidth-panel')].find((p) => p.dataset.folderName === named);
         return [...folder.querySelectorAll('.folder-storage > span.outer, .folder-showcase > span.outer'), ...(panel?.querySelectorAll(':scope > span.outer') || [])];
     };
-    // A VM's open details (child-id) are not a list entry
-    const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr:not([child-id])`)].filter(seen).map((row) => row.classList.contains('folder')
+    // Neither a VM's open details (child-id) nor an orphan image (Docker's only tr.advanced) is a list entry
+    const tableRows = (list, nameCell) => [...document.querySelectorAll(`#${list} > tr:not([child-id], .advanced)`)].filter(seen).map((row) => row.classList.contains('folder')
         ? `${row.querySelector('.folder-appname').innerText.trim()} [${[...row.querySelectorAll('.folder-preview span.outer')].filter(seen).map(name).join(', ')}]`
         : name(row.querySelector(`td.${nameCell} span.outer`)));
     // What scrolls a list: the list itself where it scrolls on its own (7.0-7.1's fixed table header), else the page
@@ -727,7 +727,7 @@ async function allInFolder(tab, page, where) {
     const rows = await settled(tab, ([l, c]) => window.fv3Test.tableRows(l, c), [list, cell]);
     return check(same(rows, FILLED[page]), `${where}: with ${loose.join(' and ')} saved into ${folder}, drawn as ${JSON.stringify(rows)}, not ${JSON.stringify(FILLED[page])}`);
 }
-const shownLoose = (list = '#docker_list') => [...document.querySelectorAll(`${list} > tr:not(.folder)`)].filter((row) => row.getClientRects().length).length;
+const shownLoose = (list = '#docker_list') => [...document.querySelectorAll(`${list} > tr:not(.folder, .advanced)`)].filter((row) => row.getClientRects().length).length;
 
 // Every list entry in a folder for one check: app-d saved into Media, or Home Assistant and Windows 11 into Lab. The folder and Unraid's
 // saved order put back after it. The check gets a function that saves other settings into that folder
@@ -879,6 +879,36 @@ function longerList(list) {
     body.append(...Array.from({ length: 40 }, () => row.cloneNode(true)));
 }
 
+// A row dragged a little by its handle and let go in its own place, so no new order is saved: lined checks the others while it is held
+async function draggedRow(tab, row, lined, what) {
+    await tab.evaluate(() => window.LockButton());
+    const grip = tab.locator(`${row} .mover`).first();
+    await grip.hover();
+    const at = await grip.boundingBox();
+    await tab.mouse.down();
+    // Unraid's drag starts 100 ms after the press
+    await tab.waitForTimeout(150);
+    for (const y of [3, 6]) await tab.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + y);
+    await tab.waitForSelector('tr.ui-sortable-placeholder', { state: 'attached', timeout: 5000 });
+    await lined(what);
+    await tab.mouse.up();
+    await tab.waitForSelector('tr.ui-sortable-placeholder', { state: 'detached', timeout: 5000 });
+    await tab.evaluate(() => window.LockButton());
+}
+
+// The window made 200 px shorter, then put back: a fixed-height list gets 200 px shorter with it, down to Unraid's shortest, 330 px
+async function followsWindow(tab, v, list) {
+    const height = () => tab.evaluate((l) => Math.round(document.querySelector(l).getBoundingClientRect().height), list);
+    // 7.2 and later resize the list on a timer: read once it stops
+    await tab.waitForTimeout(500);
+    const tall = await height(), want = Math.max(tall - 200, 330);
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] - 200 });
+    await tab.waitForFunction(([l, h]) => Math.round(document.querySelector(l).getBoundingClientRect().height) === h, [list, want], { timeout: 3000 }).catch(() => {});
+    const short = await height();
+    check(short === want, `${v.where}: in a window 200 px shorter the ${tall} px list is ${short} px tall, not ${want}`);
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+}
+
 // The table's box 17 px narrower with no window resize, as when the page's scrollbar shows: how far each of the first 3 frames drawn
 // runs past it. The box is put back after
 async function narrowedBox(tab, table) {
@@ -911,6 +941,7 @@ async function widthsHold(tab, v) {
             await lined(`after ${after}`);
         };
         await lined('with every folder shut');
+        if (v.fixed) await draggedRow(tab, `${rows[1]} > tr.folder`, lined, 'with a folder dragged');
         if (mode === 'advanced') {
             if (!await widestStats(tab, v)) return;
             // Wait 3.5 s: a re-measure timed after the first draw that moves a column shows in the widths read next
@@ -951,7 +982,7 @@ async function widthsHold(tab, v) {
         await reloadList(tab, 'Docker', 0);
         await held('a list reload');
         // Drawn with every container stopped (no network, address or ports), then the list reloaded with them running
-        await tab.evaluate((list) => document.querySelectorAll(`${list} tr:not(.folder)`).forEach((tr) => [2, 3, 4, 5].forEach((i) => { tr.cells[i].textContent = ''; })), rows[1]);
+        await tab.evaluate((list) => document.querySelectorAll(`${list} tr:not(.folder, .advanced)`).forEach((tr) => [2, 3, 4, 5].forEach((i) => { tr.cells[i].textContent = ''; })), rows[1]);
         await resizeTo(tab, SIZES[0][0] + 1);
         await resizeTo(tab, SIZES[0][0]);
         await reloadList(tab, 'Docker', 0);
@@ -977,9 +1008,20 @@ async function widthsHold(tab, v) {
             await resizeTo(tab, width);
             await lined(`in a ${width} px window with Media open`);
         }
+        if (mode === 'advanced') {
+            // Uptime wider than CPU & Memory: an orphan image's last cell sits under the one from Unraid 7.4, under the other before it
+            const orphans = await tab.evaluate((list) => {
+                document.querySelector(`${list} > tr:not(.folder, .advanced) > td:last-child > div`).firstChild.data = 'Uptime: About a minute (health: starting)';
+                return [...document.querySelectorAll(`${list} > tr.advanced`)].filter((tr) => tr.getClientRects().length).length;
+            }, rows[1]);
+            check(orphans === 1, `${v.where}: ${orphans} orphan images are listed, not 1`);
+            await resizeTo(tab, SIZES[0][0] + 1);
+            await lined('with an orphan image and a container in its health check');
+        }
         await tab.evaluate(longerList, rows[1]);
         await resizeTo(tab, SIZES[0][0]);
         await lined('with 40 more rows');
+        await followsWindow(tab, v, rows[1]);
     });
 }
 
@@ -1101,6 +1143,7 @@ async function vmWidthsHold(tab, v) {
         where = `${v.where}, ${width} px`;
         drawn = await settled(tab, headerWidths, table);
         await lined(`with ${folder} shut`);
+        if (v.fixed) await draggedRow(tab, `${LIST.VMs} > tr.folder`, lined, `with ${folder} dragged`);
         await open(tab);
         await waitEvents(tab, opened).catch(() => { throw new Error(`${folder} did not open within 20 s (${opened.join(', ')})`); });
         const rows = (await settled(tab, READ.VMs)).rows;
@@ -1152,6 +1195,9 @@ async function vmWidthsHold(tab, v) {
         }, LIST.VMs);
         check(place === 100, `${where}: the VM list scrolled down 100 px in its box is ${place} px down after its columns are measured`);
         await lined('with 40 more rows');
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await followsWindow(tab, v, LIST.VMs);
+        await tab.setViewportSize({ width: 1000, height: SIZES[0][1] });
     }
     await reloadList(tab, 'VMs', 0);
     await held('after a list reload');
@@ -1243,7 +1289,10 @@ async function mixedAutostart(tab, where) {
     const want = (folder, label, appB) => ({ folder, label, beside: true, members: { 'app-a': { on: true, knob: onKnob }, 'app-b': appB ? { on: true, knob: onKnob } : { on: false, knob: offKnob } } });
     const mixed = want({ on: false, mixed: true, knob: 0 }, 'Mix', false);
     if (!check(same(start, mixed) && onKnob !== offKnob, `${where}: Media's autostart switch is drawn as ${JSON.stringify(start)}, not mixed: ${JSON.stringify(mixed)}`)) return;
+    // Media's own switch is redrawn once its members' saves end, not while one runs
+    const saved = tab.waitForResponse((r) => r.url().includes('/UpdateConfig.php'), { timeout: 10000 });
     await press(tab.locator(`#folder-${MEDIA}-auto ~ .switch-button-background`), "Media's autostart switch");
+    await saved;
     const all = await read(), allOn = want({ on: true, mixed: false, knob: onKnob }, 'On', true);
     if (!check(same(all, allOn), `${where}: a click on Media's mixed autostart switch drew ${JSON.stringify(all)}, not ${JSON.stringify(allOn)}`)) return;
     await press(tab.locator('input.autostart[container="app-b"] ~ .switch-button-background'), "app-b's autostart switch");
