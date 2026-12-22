@@ -212,9 +212,9 @@ function vmStripes() {
     return problems.slice(0, 3).join('; ');
 }
 
-// The list's shown autostart switches, '' when they hold: each shown label beside its track and inside its cell. mixed: a mixed
-// folder's id, drawn in the style's own off track (a member's that is off) with the knob in the colour of its "Mix" label
-function switchLines([list, mixed]) {
+// The list's shown autostart switches, '' when they hold: each shown label beside its track and inside its cell. A folder drawn mixed
+// (its id) has a member's off track, its knob in the colour of a member's On knob or track (onPart), and "Mix" in the On label's colour
+function switchLines([list, mixed, onPart]) {
     const { seen, name } = window.fv3Test;
     const box = (el) => el.getBoundingClientRect();
     const problems = [];
@@ -230,14 +230,18 @@ function switchLines([list, mixed]) {
     }
     if (mixed) {
         const cell = document.getElementById(`folder-${mixed}-auto`)?.closest('td.fv3-autostart-mixed');
-        const off = [...document.querySelectorAll(`${list} > tr:not(.folder) td > .switch-button-background:not(.checked)`)].find(seen);
+        const member = (state) => [...document.querySelectorAll(`${list} > tr:not(.folder) td > .switch-button-background${state}`)].find(seen);
+        const off = member(':not(.checked)'), on = member('.checked');
         const paint = (el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`;
-        if (!cell || !off) problems.push('no folder drawn mixed, or no member switch that is off, to compare its look with');
+        if (!cell || !off || !on) problems.push('no folder drawn mixed, or no member switch that is off or on, to compare its look with');
         else {
             const track = cell.querySelector(':scope > .switch-button-background'), knob = track.querySelector('.switch-button-button');
-            const accent = getComputedStyle(cell.querySelector('.fv3-autostart-mixed-label')).color;
+            const label = getComputedStyle(cell.querySelector('.fv3-autostart-mixed-label')).color;
+            const onLabel = getComputedStyle(on.parentElement.querySelector(':scope > .switch-button-label.on')).color;
+            const onColour = getComputedStyle(onPart === 'track' ? on : on.querySelector('.switch-button-button')).backgroundColor;
             if (paint(track) !== paint(off)) problems.push(`the mixed folder's track is ${paint(track)}, not the style's off track ${paint(off)}`);
-            if (getComputedStyle(knob).backgroundColor !== accent) problems.push(`the mixed folder's knob is ${getComputedStyle(knob).backgroundColor}, not its "Mix" label's ${accent}`);
+            if (getComputedStyle(knob).backgroundColor !== onColour) problems.push(`the mixed folder's knob is ${getComputedStyle(knob).backgroundColor}, not the style's On colour ${onColour}`);
+            if (label !== onLabel) problems.push(`the mixed folder's "Mix" label is ${label}, not the On label's ${onLabel}`);
         }
     }
     return problems.slice(0, 3).join('; ');
