@@ -55,12 +55,36 @@ function layoutState(page) {
 // The rows between the title bar and the column headers. crowded: what the incognito button covers, '' when nothing; off: how far Unraid's
 // view switch is below the title bar's middle, px, where it is on the title bar (7.0 and 7.1's Docker page), else null
 function headerRows(list) {
-    const box = (sel) => { const el = document.querySelector(sel); return el && window.fv3Test.seen(el) ? el.getBoundingClientRect() : null; };
-    const over = (a, b) => !!a && !!b && a.top < b.bottom - 1 && a.bottom > b.top + 1 && a.left < b.right && a.right > b.left;
+    const { seen, over } = window.fv3Test;
+    const box = (sel) => { const el = document.querySelector(sel); return el && seen(el) ? el.getBoundingClientRect() : null; };
     const title = box('div.title'), head = document.querySelector(list).closest('table').tHead.getBoundingClientRect();
     const button = box('#fv3-incognito-btn'), knob = box('.advancedview ~ .switch-button-background');
     const crowded = [!button && 'cannot be seen', over(button, title) && 'covers the title bar', over(button, head) && 'covers the column headers'].filter(Boolean).join(' and ');
     return { crowded, off: over(knob, title) ? Math.round((knob.top + knob.bottom - title.top - title.bottom) / 2) : null };
+}
+
+// What overlaps an FV3 banner above the list, '' when nothing: shown with the incognito button in place, then before the button is added
+async function bannerOverlaps(list) {
+    const { over, banners } = window.fv3Test, shown = banners.length, log = console.error, problems = [];
+    const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+    // FV3 logs each banner as an error, which would fail the view
+    console.error = () => {};
+    for (const early of [false, true]) {
+        const button = document.querySelector('#fv3-incognito-btn');
+        if (early) (button.closest('.fv3-incognito-bar') || button).remove();
+        window.fv3ShowBanner('A banner of the test', 'error');
+        if (early) window.fv3IncognitoRefresh();
+        const banner = box('.fv3-banner');
+        const on = Object.entries({ 'title bar': box('div.title'), 'incognito button': box('#fv3-incognito-btn'), 'column headers': document.querySelector(list).closest('table').tHead.getBoundingClientRect() })
+            .filter(([, part]) => over(banner, part)).map(([part]) => part);
+        if (on.length) problems.push(`shown ${early ? 'before' : 'after'} the incognito button, it overlaps the ${on.join(' and the ')}`);
+        window.fv3HideBanner('A banner of the test');
+        // The list of banners shown is filled after this script yields
+        await new Promise((done) => setTimeout(done));
+    }
+    console.error = log;
+    banners.splice(shown);
+    return problems.join('; ');
 }
 
 // The Docker rows' colours, '' when they hold: Unraid's stripes (a probe table beside the list) until the CSS Tool's two are set.
@@ -396,4 +420,4 @@ async function insetOutlinesFit(long) {
     return problems.join('; ');
 }
 
-module.exports = { widths, layoutState, headerRows, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit };
+module.exports = { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit };

@@ -386,12 +386,17 @@ window.fv3FileTime = () => {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
 };
 
-// The text without the server's address as the browser has it: a URL there becomes its path, any other mention [server]
+// The text without the server's address as the browser has it (a URL there becomes its path, any other mention [server]) and
+// without private IPv4 addresses: a container's WebUI link holds the server's own, by whatever name the page was opened
 window.fv3HideAddress = (text) => {
-    const host = location.hostname.replace(/[.[\]]/g, '\\$&');
-    // A one-word host can be a folder's or container's name too, so it is taken out of URLs only
-    const before = location.hostname.includes('.') ? '' : '//';
-    return text.replaceAll(`${location.origin}/`, '/').replace(new RegExp(`${before}${host}(?![\\w-]|\\.\\w)`, 'gi'), `${before}[server]`);
+    const name = location.hostname.replace(/^\[|\]$/g, '');
+    // An address starts a line (in JSON, after \n) or follows no letter, digit or hyphen
+    const start = '(^|\\\\[nrt]|[^\\w-])';
+    // A one-word name can be a folder's or container's name too, so it is taken out of URLs only
+    const before = /[.:]/.test(name) ? start : '(//(?:[^\\s/"@]*@)?)';
+    const host = new RegExp(`${before}\\[?${name.replaceAll('.', '\\.')}\\]?(?![\\w-]|\\.\\w)`, 'gi');
+    const lan = new RegExp(`${start}(?:10\\.\\d{1,3}|192\\.168|172\\.(?:1[6-9]|2\\d|3[01]))(?:\\.\\d{1,3}){2}(?![\\w-]|\\.\\w)`, 'g');
+    return text.replaceAll(`${location.origin}/`, '/').replace(host, '$1[server]').replace(lan, '$1x.x.x.x');
 };
 
 // Saves `data` plus a fresh env() as folder.view3-<source>-<local time>-<theme>.json

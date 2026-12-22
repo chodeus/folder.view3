@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, headerRows, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
+const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -166,7 +166,9 @@ function testHelpers() {
         const el = document.querySelector(list);
         return /auto|scroll/.test(getComputedStyle(el).overflowY) ? el : document.scrollingElement;
     };
-    window.fv3Test = { events, seen, name, dashboardNames, members, tableRows, banners, scroller };
+    // Whether two elements' boxes overlap by more than a rounding pixel
+    const over = (a, b) => !!a && !!b && a.top < b.bottom - 1 && a.bottom > b.top + 1 && a.left < b.right && a.right > b.left;
+    window.fv3Test = { events, seen, over, name, dashboardNames, members, tableRows, banners, scroller };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw
@@ -770,6 +772,8 @@ async function fv3Steps(tab, v) {
     if (scrollView(v) && was) {
         const px = await fixedScroll(tab, v, () => waitEvents(tab, DRAWN[page]).then(() => tab.waitForSelector('#fv3-incognito-btn', { timeout: 20000 })));
         check(px <= was.fixedScroll + 1, `${where} (listing height fixed): the page scrolls ${px} px, with Unraid alone ${was.fixedScroll} px`);
+        const overlaps = await tab.evaluate(bannerOverlaps, LIST[page]);
+        check(!overlaps, `${where} (listing height fixed): a banner above the list: ${overlaps}`);
     }
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (previewView(v)) await exportsSave(tab, v);

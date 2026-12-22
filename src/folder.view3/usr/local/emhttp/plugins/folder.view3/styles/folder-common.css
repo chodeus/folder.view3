@@ -650,8 +650,8 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     margin-bottom: 0.25rem;
 }
 
-.fv3-incognito-bar + table.tablesorter,
-.Theme--sidebar .fv3-incognito-bar + table.tablesorter {
+.fv3-incognito-bar ~ table.tablesorter,
+.Theme--sidebar .fv3-incognito-bar ~ table.tablesorter {
     margin-top: 0;
 }
 
@@ -661,7 +661,7 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
 }
 
 /* 7.0 and 7.1, Listing height: Fixed: Unraid's list height, max(330px, window - 340px), less the bar's */
-.tabs .fv3-incognito-bar + table > tbody.fixed {
+.tabs .fv3-incognito-bar ~ table > tbody.fixed {
     max-height: max(330px, calc(100vh - 340px - 28px - 0.25rem));
 }
 

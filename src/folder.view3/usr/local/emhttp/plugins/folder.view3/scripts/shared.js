@@ -681,7 +681,10 @@ window.fv3Incognito = false;
             // Unraid 7.0 and 7.1 pull the table up to the title in black and white only: the bar takes that place
             wrapper.className = 'fv3-incognito-bar' + (parseFloat(getComputedStyle(table).marginTop) < 0 ? ' fv3-incognito-bar-pulled' : '');
             wrapper.appendChild(createBtn());
-            table.parentNode.insertBefore(wrapper, table);
+            // Above a banner shown before it: the margins between the bar and the table are the bar's own
+            var below = table;
+            while (below.previousElementSibling?.classList.contains('fv3-banner')) below = below.previousElementSibling;
+            table.parentNode.insertBefore(wrapper, below);
             return;
         }
     }

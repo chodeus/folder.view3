@@ -83,12 +83,13 @@ const four = ({ version, fv3Settings, unraidSettings, serverErrorLog }) => ({ ve
     // The server's address as each browser has it, and the texts beside it that must stay
     const script = '/plugins/folder.view3/scripts/shared.js?v=1766000000';
     const icon = '/plugins/folder.view3/images/a-long-icon-name-for-a-folder.png';
-    for (const [origin, other] of [
-        ['http://tower.local', 'http://tower.local.lan/'],
-        ['http://tower', 'http://tower-2/'],
-        ['http://192.168.1.5', 'http://192.168.1.50/'],
-        ['http://[fd00::5]', 'http://[fd00::50]/'],
-        [`https://192-168-1-5.${'0a1b2c3d4e'.repeat(4)}.myunraid.net:8443`, 'https://192-168-1-6.example.net/'],
+    const agent = 'Chrome/153.0.0.0 Safari/537.36';
+    for (const [origin, others] of [
+        ['http://tower.local', ['http://tower.local.lan/', 'http://oldtower.local:80/', 'http://backup-tower.local/x']],
+        ['http://tower', ['http://tower-2/', 'http://mytower/', 'http://tower.example.net/']],
+        ['http://203.0.113.5', ['http://203.0.113.50/', 'http://1203.0.113.5/']],
+        ['http://[fd00::5]', ['http://[fd00::50]/', 'http://[afd00::5]/']],
+        [`https://192-168-1-5.${'0a1b2c3d4e'.repeat(4)}.myunraid.net:8443`, ['https://192-168-1-6.example.net/']],
     ]) {
         const { protocol, host, hostname } = new URL(origin);
         const file = await captured('docker', 'DOCKER', {}, (w) => {
@@ -98,13 +99,22 @@ const four = ({ version, fv3Settings, unraidSettings, serverErrorLog }) => ({ ve
             row.innerHTML = `<img src="${origin}${icon}">`;
             w.fv3RecordIconLoads(row);
             row.firstChild.dispatchEvent(new w.Event('load'));
-            w.fv3DebugPayloads.DOCKER = JSON.stringify({ folders: { a: { name: 'Tower', webui: `${protocol}//${hostname}:32400/web`, other, socket: `${origin.replace('http', 'ws')}/graphql`, note: `line\n${origin}` } } });
+            w.fv3DebugPayloads.DOCKER = JSON.stringify({ urls: [`${protocol}//${hostname}:32400/web`, `${origin.replace('http', 'ws')}/graphql`, `http://me:secret@${hostname}/`], name: 'Tower', others, agent });
         }, origin);
-        const { webui, socket, note, ...stays } = file.DOCKER.folders.a;
+        const { urls, ...stays } = file.DOCKER;
         want(`opened at ${host}: FV3's files and icons are paths in the debug file`, [file.env.perf.resources.map((r) => r.name), [...new Set(file.env.iconLoads.map((r) => r.src))]], [[script], [icon]]);
-        want(`opened at ${host}: the address is [server] in other URLs to it`, [webui, note, socket], [`${protocol}//[server]:32400/web`, `line\n${origin.replace(hostname, '[server]')}`, `${origin.replace('http', 'ws').replace(hostname, '[server]')}/graphql`]);
-        want(`opened at ${host}: a folder's name and another server's address stay`, stays, { name: 'Tower', other });
+        want(`opened at ${host}: the address is [server] in other URLs to it`, urls, [`${protocol}//[server]:32400/web`, `${origin.replace('http', 'ws').replace(hostname, '[server]')}/graphql`, 'http://[redacted]@[server]/']);
+        want(`opened at ${host}: a folder's name, other servers' addresses and the browser's version stay`, stays, { name: 'Tower', others, agent });
+        if (/[.:]/.test(hostname)) {
+            const name = hostname.replace(/^\[|\]$/g, '');
+            const { log } = (await captured('docker', 'DOCKER', {}, (w) => { w.fv3DebugPayloads.DOCKER = JSON.stringify({ log: `${name} is down\n${name}\nno answer from ${name}.` }); }, origin)).DOCKER;
+            want(`opened at ${host}: the address is [server] in a log too`, log, '[server] is down\n[server]\nno answer from [server].');
+        }
     }
+    // By another name than the page's: a container's WebUI link has the server's own IP
+    const lan = (text) => captured('docker', 'DOCKER', {}, (w) => { w.fv3DebugPayloads.DOCKER = JSON.stringify({ text }); }).then((file) => file.DOCKER.text);
+    want('private IPv4 addresses are masked, at a line\'s start too', await lan('<a href="http://192.168.1.5:8080">\n10.0.0.5 172.16.0.1 172.31.255.9'), '<a href="http://x.x.x.x:8080">\nx.x.x.x x.x.x.x x.x.x.x');
+    want('public addresses and versions stay', await lan('203.0.113.5 172.32.0.1 0.0.0.0 110.0.0.5 Chrome/153.0.0.0 1.10.0.0.5.2 v2026.12.22.3'), '203.0.113.5 172.32.0.1 0.0.0.0 110.0.0.5 Chrome/153.0.0.0 1.10.0.0.5.2 v2026.12.22.3');
 
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
