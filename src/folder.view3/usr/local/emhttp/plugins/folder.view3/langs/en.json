@@ -571,6 +571,7 @@
     "theme-disable-failed": "Could not disable the theme: $1",
     "folder-render-failed": "FolderView3: folder \"$1\" failed to render — check its regex/settings (browser console has details).",
     "request-failed": "Request failed",
+    "action-still-running": "Docker has not finished this action after 60 seconds, but it may still complete. Refresh the page in a minute to see.",
     "ok": "Ok",
     "mem": "MEM",
     "cpu-mem": "CPU/MEM",

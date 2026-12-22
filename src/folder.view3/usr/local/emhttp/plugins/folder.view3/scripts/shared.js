@@ -1294,7 +1294,7 @@ window.fv3RunUserScript = async (act, prom) => {
         }
     } else {
         const cmd = await $.post("/plugins/user.scripts/exec.php",{action:'convertScript', path:`/boot/config/plugins/user.scripts/scripts/${act.script}/script`}).promise();
-        prom.push($.get('/logging.htm?cmd=/plugins/user.scripts/backgroundScript.sh&arg1='+encodeURIComponent(String(cmd).trim())+'&arg2='+args+'&csrf_token='+encodeURIComponent(csrf_token)+'&done=Done').promise());
+        prom.push($.get('/logging.htm?cmd=/plugins/user.scripts/backgroundScript.sh&arg1='+encodeURIComponent(String(cmd).trim())+'&arg2='+args+'&csrf_token='+encodeURIComponent(csrf_token)+'&done=Done').then(() => ({ success: true })));
     }
     } catch (e) { fv3ShowBanner(fv3I18nOr('user-script-failed', 'Could not run the user script — check the User Scripts plugin is installed and the script exists.')); }
 };
@@ -1444,44 +1444,55 @@ window.fv3IsDarkTheme = () => {
 var fv3DockerActionMap = {
     start: 'start', stop: 'stop', restart: 'restart', pause: 'pause', resume: 'unpause'
 };
+// No domain-stop or domain-restart: the API's stop powers the VM off after 10 s (unraid/api 2114) and its reboot gives up then;
+// Unraid's own handler does neither
 var fv3VmActionMap = {
-    'domain-start': 'start', 'domain-stop': 'stop', 'domain-pause': 'pause',
-    'domain-resume': 'resume', 'domain-restart': 'reboot', 'domain-destroy': 'forceStop',
-    'domain-reset': 'reset'
+    'domain-start': 'start', 'domain-pause': 'pause', 'domain-resume': 'resume',
+    'domain-destroy': 'forceStop', 'domain-reset': 'reset'
 };
 
-window.fv3ContainerAction = async (type, id, action) => {
-    if (await fv3DetectApi()) {
-        var map = type === 'docker' ? fv3DockerActionMap : fv3VmActionMap;
-        var gqlAction = map[action];
-        if (gqlAction) {
-            try {
-                fv3Debug('API', type + ' action via GraphQL:', gqlAction, id);
-                if (type === 'docker') {
-                    await fv3GraphQL('mutation($id: PrefixedID!) { docker { ' + gqlAction + '(id: $id) { id } } }', { id: id });
-                } else {
-                    await fv3GraphQL('mutation($id: PrefixedID!) { vm { ' + gqlAction + '(id: $id) } }', { id: id });
-                }
-                return { success: true };
-            } catch (e) {
-                fv3DebugWarn('API', type + ' action GraphQL failed, falling back:', e.message);
-            }
-        }
-    }
-    return null;
+// Container ID → the actions Unraid's own handler must run (lib.php fv3_unraid_only_actions), from the last list read
+let fv3UnraidOnlyActions = {};
+window.fv3NoteUnraidActions = (containersInfo) => {
+    fv3UnraidOnlyActions = Object.fromEntries(Object.values(containersInfo || {}).map(ct => [ct.Id, ct.info?.State?.UnraidActions || []]));
 };
+
+// The action that gets a VM running again from paused, unknown or hibernated (pmsuspended); undefined for any other state
+window.fv3VmResumeAction = (state) => ({ paused: 'domain-resume', unknown: 'domain-resume', pmsuspended: 'domain-pmwakeup' })[state];
 
 // Unraid's answer to a container or VM action in the shape the folder actions read: a refusal's reason is in `success` (Events.php)
 // or `error` (VMajax.php); an answer that is no object at all is a failure too
 window.fv3ActionAnswer = (answer) => {
     if (!answer || typeof answer !== 'object') return { success: false, text: answer ? String(answer) : fv3I18nOr('request-failed', 'Request failed') };
     if (answer.success === true) return answer;
+    // Events.php gives up on Docker after PHP's 60 s, while a longer stop or restart carries on
+    if (answer.success === null) return { success: false, text: fv3I18nOr('action-still-running', 'Docker has not finished this action after 60 seconds, but it may still complete. Refresh the page in a minute to see.') };
     var reason = typeof answer.success === 'string' && answer.success ? answer.success : answer.error;
     return typeof reason === 'string' && reason ? { success: false, text: reason } : answer;
 };
 
+// A request that failed, in words. Status 200 is a page that is no answer (the login page): its status text is "OK"
+const fv3RequestFailure = (err) => (err && err.status !== 200 && (err.statusText || err.message)) || fv3I18nOr('request-failed', 'Request failed');
+// Settles every action, shows the reason of each one that was refused or failed, and reloads the list
+window.fv3FinishActions = async (promises) => {
+    const settled = await Promise.allSettled(promises);
+    const results = settled.map(s => s.status === 'fulfilled' ? s.value : { success: false, text: fv3RequestFailure(s.reason) });
+    const errors = results.filter(e => e.success !== true).map(e => escapeHtml(e.text || JSON.stringify(e)));
+    fv3Debug('fv3FinishActions', results.length, 'actions, errors:', errors);
+    if (errors.length) {
+        swal({
+            title: $.i18n('exec-error'),
+            text: errors.join('<br>'),
+            type: 'error',
+            html: true,
+            confirmButtonText: fv3I18nOr('ok', 'Ok')
+        }, loadlist);
+    }
+    loadlist();
+};
+
 window.fv3DockerAction = (action, containerId, fullId) => {
-    var gqlAction = fv3DockerActionMap[action];
+    var gqlAction = (fv3UnraidOnlyActions[fullId] || []).includes(action) ? undefined : fv3DockerActionMap[action];
     var phpFallback = () => $.post(window.eventURL || '/update.htm', { action: action, container: containerId }, null, 'json').promise()
         .fail(() => fv3ShowBanner(fv3I18nOr('container-action-failed', 'The container action "$1" failed. Check your server connection.', action)))
         .then(fv3ActionAnswer);
@@ -1490,7 +1501,8 @@ window.fv3DockerAction = (action, containerId, fullId) => {
             .then(() => { fv3Debug('API', 'Docker', gqlAction, containerId, 'OK'); return { success: true }; })
             .catch((e) => {
                 fv3DebugWarn('API', 'Docker GraphQL failed, falling back:', e.message);
-                return phpFallback();
+                // Both failed: the banner names the failed request, the dialog gives the API's reason
+                return phpFallback().then(undefined, () => ({ success: false, text: e.message }));
             });
     }
     return phpFallback();
@@ -1506,7 +1518,8 @@ window.fv3VmAction = (action, uuid) => {
             .then(() => { fv3Debug('API', 'VM', gqlAction, uuid, 'OK'); return { success: true }; })
             .catch((e) => {
                 fv3DebugWarn('API', 'VM GraphQL failed, falling back:', e.message);
-                return phpFallback();
+                // Both failed: the banner names the failed request, the dialog gives the API's reason
+                return phpFallback().then(undefined, () => ({ success: false, text: e.message }));
             });
     }
     return phpFallback();

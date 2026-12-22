@@ -571,6 +571,7 @@
     "theme-disable-failed": "无法停用主题：$1",
     "folder-render-failed": "FolderView3：文件夹“$1”渲染失败——请检查其正则和设置（详情见浏览器控制台）。",
     "request-failed": "请求失败",
+    "action-still-running": "Docker 在 60 秒后仍未完成此操作，但它可能仍会完成。请一分钟后刷新页面查看。",
     "ok": "确定",
     "mem": "内存",
     "cpu-mem": "CPU/内存",

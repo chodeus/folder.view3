@@ -20,6 +20,8 @@
         "api/src/unraid-api/graph/resolvers/docker/docker-autostart.service.ts": "autostart file handling",
         "api/src/unraid-api/graph/resolvers/docker/docker-stats.service.ts": "stats payload the graphs parse",
         "api/src/unraid-api/graph/resolvers/docker/docker-php.service.ts": "update status source",
+        "api/src/unraid-api/graph/resolvers/docker/docker.service.ts": "container stop timeout and WireGuard route FV3 uses Unraid's own handler for (unraid/api 2175, 2176)",
+        "api/src/unraid-api/graph/resolvers/vms/vms.service.ts": "VM stop and reboot FV3 uses Unraid's own handler for (unraid/api 2114)",
         "api/src/unraid-api/auth/auth.service.ts": "CSRF check every request passes",
         "api/src/unraid-api/auth/cookie.strategy.ts": "cookie session every request uses",
         "api/.env.production": "production feature flags",

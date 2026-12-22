@@ -571,6 +571,7 @@
     "theme-disable-failed": "Impossible de désactiver le thème : $1",
     "folder-render-failed": "FolderView3 : l'affichage du dossier \"$1\" a échoué — vérifiez son expression rationnelle et ses paramètres (détails dans la console du navigateur).",
     "request-failed": "Échec de la requête",
+    "action-still-running": "Docker n'a pas terminé cette action après 60 secondes, mais elle peut encore aboutir. Actualisez la page dans une minute pour vérifier.",
     "ok": "OK",
     "mem": "Mémoire",
     "cpu-mem": "CPU/Mémoire",

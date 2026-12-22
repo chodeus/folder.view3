@@ -58,6 +58,7 @@ const createFolders = async (types = ['docker', 'vm']) => {
 
         // Must run before the render loop — every update surface reads ct.info.State.Updated
         fv3ApplyUpdateStatuses(containersInfo, prom[4]);
+        fv3NoteUnraidActions(containersInfo);
 
         fv3ResolveRenamedContainers(folders, containersInfo, 'docker');
         Object.values(folders).forEach(f => fv3ApplyDefaults(f));
@@ -890,9 +891,7 @@ const folderDockerCustomAction = async (id, action) => {
         await fv3RunUserScript(act, prom);
     }
 
-    await Promise.allSettled(prom);
-
-    loadlist();
+    await fv3FinishActions(prom);
     $('div.spinner.fixed').hide('slow');
 };
 
@@ -1062,8 +1061,7 @@ const updateFolderDocker = (id) => {
 const actionFolderDocker = async (id, action) => {
     const folder =  globalFolders.docker[id];
     const cts = Object.keys(folder.containers);
-    let proms = [];
-    let errors;
+    const proms = [];
 
     $(`.folder-showcase-outer-${id} i.folder-load-status-docker`).removeClass('fa-play fa-square fa-pause').addClass('fa-refresh fa-spin');
     $('div.spinner.fixed').show('slow');
@@ -1098,22 +1096,7 @@ const actionFolderDocker = async (id, action) => {
         }
     }
 
-    const settled = await Promise.allSettled(proms);
-    proms = settled.map(s => s.status === 'fulfilled' ? s.value : { success: false, text: (s.reason && (s.reason.statusText || s.reason.message)) || fv3I18nOr('request-failed', 'Request failed') });
-    errors = proms.filter(e => e.success !== true);
-    errors = errors.map(e => escapeHtml(e.text || JSON.stringify(e)));
-
-    if(errors.length > 0) {
-        swal({
-            title: $.i18n('exec-error'),
-            text:errors.join('<br>'),
-            type:'error',
-            html:true,
-            confirmButtonText: fv3I18nOr('ok', 'Ok')
-        }, loadlist);
-    }
-
-    loadlist();
+    await fv3FinishActions(proms);
     $('div.spinner.fixed').hide('slow');
 }
 
@@ -1142,8 +1125,8 @@ const folderVMCustomAction = async (id, action) => {
                 ctAction = (e) => {
                     if(e.state === "running") {
                         prom.push(fv3VmAction('domain-pause', e.id));
-                    } else if(e.state === "paused" || e.state === "unknown") {
-                        prom.push(fv3VmAction('domain-resume', e.id));
+                    } else if(fv3VmResumeAction(e.state)) {
+                        prom.push(fv3VmAction(fv3VmResumeAction(e.state), e.id));
                     }
                 };
             }
@@ -1170,8 +1153,8 @@ const folderVMCustomAction = async (id, action) => {
                 };
             } else if(act.modes === 3) {
                 ctAction = (e) => {
-                    if(e.state === "running") {
-                        prom.push(fv3VmAction('domain-restart', e.id));
+                    if(fv3VmResumeAction(e.state)) {
+                        prom.push(fv3VmAction(fv3VmResumeAction(e.state), e.id));
                     }
                 };
             }
@@ -1180,7 +1163,7 @@ const folderVMCustomAction = async (id, action) => {
 
             ctAction = (e) => {
                 if(e.state === "running") {
-                    prom.push(fv3VmAction('domain-pause', e.id));
+                    prom.push(fv3VmAction('domain-restart', e.id));
                 }
             };
 
@@ -1193,9 +1176,7 @@ const folderVMCustomAction = async (id, action) => {
         await fv3RunUserScript(act, prom);
     }
 
-    await Promise.allSettled(prom);
-
-    loadlist();
+    await fv3FinishActions(prom);
     $('div.spinner.fixed').hide('slow');
 };
 
@@ -1342,8 +1323,7 @@ const addVMFolderContext = (id) => {
 const actionFolderVM = async (id, action) => {
     const folder =  globalFolders.vms[id];
     const cts = Object.keys(folder.containers);
-    let proms = [];
-    let errors;
+    const proms = [];
     const oldAction = action;
 
     $(`.folder-showcase-outer-${id} i.folder-load-status-vm`).removeClass('fa-play fa-square fa-pause').addClass('fa-refresh fa-spin');
@@ -1366,11 +1346,8 @@ const actionFolderVM = async (id, action) => {
                 pass = ct.state === "running";
                 break;
             case "domain-resume":
-                pass = ct.state === "paused" || ct.state === "unknown";
-                if(!pass) {
-                    pass = ct.state === "pmsuspended";
-                    action = "domain-pmwakeup";
-                }
+                action = fv3VmResumeAction(ct.state);
+                pass = Boolean(action);
                 break;
             case "domain-destroy":
                 pass = ct.state === "running" || ct.state === "pmsuspended" || ct.state === "paused" || ct.state === "unknown";
@@ -1384,22 +1361,7 @@ const actionFolderVM = async (id, action) => {
         }
     }
 
-    const settled = await Promise.allSettled(proms);
-    proms = settled.map(s => s.status === 'fulfilled' ? s.value : { success: false, text: (s.reason && (s.reason.statusText || s.reason.message)) || fv3I18nOr('request-failed', 'Request failed') });
-    errors = proms.filter(e => e.success !== true);
-    errors = errors.map(e => escapeHtml(e.text || JSON.stringify(e)));
-
-    if(errors.length > 0) {
-        swal({
-            title: $.i18n('exec-error'),
-            text:errors.join('<br>'),
-            type:'error',
-            html:true,
-            confirmButtonText: fv3I18nOr('ok', 'Ok')
-        }, loadlist);
-    }
-
-    loadlist();
+    await fv3FinishActions(proms);
     $('div.spinner.fixed').hide('slow');
 }
 
