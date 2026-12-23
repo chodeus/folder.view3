@@ -215,6 +215,11 @@ body[data-fv3-preset] .folder-preview-wrapper .inner > a:not(.orange-text) {
     font-size: var(--fv3-chevron-size);
 }
 
+/* :where() lets a theme's own arrow color win; a hovered arrow keeps the button's text color */
+:where(.folder-dropdown:not(:hover)) > i {
+    color: var(--fv3-chevron-color);
+}
+
 /* When a custom CSS preset is active, override button colors */
 body[data-fv3-preset] .folder-dropdown {
     color: var(--fv3-toggle-color, inherit);

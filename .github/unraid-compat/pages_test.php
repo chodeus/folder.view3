@@ -160,9 +160,9 @@ foreach ($exact as $path => $want) {
     [$status, $body] = req('GET', "/plugins/folder.view3/server/$path");
     check($status === 200 && json_encode(json_decode($body)) === $want, "$path: status $status, " . substr($body, 0, 200));
 }
-// All 49 of the CSS tool's defaults, two of them by value
+// All 48 of the CSS tool's defaults, two of them by value
 $defaults = get_json('read_css_defaults.php', $status);
-check($status === 200 && is_array($defaults) && count($defaults) === 49 && ($defaults['folder-view3-graph-cpu'] ?? null) === '#2b8da3'
+check($status === 200 && is_array($defaults) && count($defaults) === 48 && ($defaults['folder-view3-graph-cpu'] ?? null) === '#2b8da3'
     && ($defaults['fv3-folder-name-min-width'] ?? null) === '220px', "read_css_defaults: status $status, " . substr(json_encode($defaults), 0, 200));
 // The backup: the seeded folders and nothing else of FV3's yet, stamped with this Unraid, this FV3 and the time
 $export = get_json('export_all.php', $status);

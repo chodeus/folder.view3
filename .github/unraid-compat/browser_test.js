@@ -249,6 +249,8 @@ const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // Docker's folder previews as a folder opens and shuts, and the settings page's exports: the same theme and width
 const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
+// The Dashboard's folder names, in the two themes whose cards are Classic, Embossed and Inset
+const nameRoomView = (v) => v.page === 'Dashboard' && [THEMES[0], THEMES[3]].includes(v.theme) && v.width === SIZES[0][0];
 // Unraid's list request failing, and folders dragged to other places: the same theme at its second width. The window is the first width's
 const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[1][0];
 // Long names in both lists, at three widths: the same theme (its menu at the side) in its narrowest view
@@ -798,6 +800,8 @@ async function fv3Steps(tab, v) {
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
+    if (toggleView(v)) await arrowColours(tab, v);
+    if (nameRoomView(v)) await nameRoom(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
     if (dragView(v)) await listRequestsFail(tab, v);
     if (dragView(v)) await foldersDrag(tab, v);
@@ -1637,6 +1641,55 @@ async function toggleStyles(tab, v) {
             check(!unfit, `${v.where}, the ${toggle} toggle style, ${folder} open: ${unfit}`);
         }
     });
+}
+
+// The CSS tool's Chevron color, saved for one page and then in a preset: the folder button's arrow takes it. Under the pointer the
+// arrow is the button's own text colour, and so it is at the default
+async function arrowColours(tab, v) {
+    const page = v.page === 'Docker' ? 'docker' : 'vm', id = v.page === 'Docker' ? MEDIA : LAB, picked = 'rgb(1, 200, 3)';
+    const button = tab.locator(`button.dropDown-${id}`);
+    const colours = () => settled(tab, (sel) => {
+        const b = document.querySelector(sel);
+        return { arrow: getComputedStyle(b.querySelector('i')).color, text: getComputedStyle(b).color, hovered: b.matches(':hover') };
+    }, `button.dropDown-${id}`);
+    await withCssTool(v, async (saveStyle) => {
+        for (const [what, style, want] of [
+            ['at the default', {}, null],
+            ['set for this page', { [page]: { 'fv3-chevron-color': picked } }, picked],
+            ['in a preset', { page_presets: { [page]: 'Mine' }, page_values: { [page]: { 'fv3-chevron-color': picked, 'fv3-toggle-color': 'rgb(9, 9, 99)' } } }, picked],
+        ]) {
+            const where = `${v.where}, Chevron color ${what}`;
+            await saveStyle(style, `Chevron color ${what}`);
+            await tab.mouse.move(0, 0);
+            await load(tab, v);
+            await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+            const still = await colours();
+            check(!still.hovered && still.arrow === (want || still.text), `${where}: the arrow is ${still.arrow}, the button's text ${still.text}`);
+            check(want === null || still.text !== want, `${where}: the button's text is the arrow's colour too, so this view proves nothing`);
+            await button.hover();
+            const under = await colours();
+            check(under.hovered && under.arrow === under.text, `${where}, under the pointer: the arrow is ${under.arrow}, the button's text ${under.text}`);
+        }
+    });
+    await tab.mouse.move(0, 0);
+}
+
+// The CSS tool's Folder name max width: a closed folder's name on the Dashboard gets no more, in each layout that cuts names short.
+// In a tab of its own, so nothing leaves the Dashboard: Unraid's beforeunload throws there without the API
+async function nameRoom(drawn, v) {
+    const tab = await drawn.context().newPage();
+    await withCssTool(v, async (saveStyle) => {
+        await saveStyle({ dashboard: { 'fv3-appname-max-width': '60px' } }, 'Folder name max width');
+        await load(tab, v);
+        await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+        const layouts = LAYOUTS[THEMES.indexOf(v.theme)];
+        for (const [i, id] of [MEDIA, LAB].entries()) {
+            if (!['classic', 'embossed', 'inset'].includes(layouts[i])) continue;
+            const room = await settled(tab, (f) => getComputedStyle(document.querySelector(`#folder-id-${f}`).closest('.folder-showcase-outer').querySelector('.fv3-folder-appname')).maxWidth, id);
+            check(room === '60px', `${v.where}, ${layouts[i]} layout, Folder name max width 60px: the name may be ${room} wide`);
+        }
+    });
+    await tab.close();
 }
 
 // Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch

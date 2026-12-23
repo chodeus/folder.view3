@@ -50,6 +50,9 @@ jobs:
       - name: Variables tab tests
         run: node .github/scripts/variables_tab_test.js
 
+      - name: CSS Tool settings tests
+        run: node .github/scripts/css_tool_settings_test.js
+
       - name: Autostart tab tests
         run: node .github/scripts/autostart_api_test.js
 

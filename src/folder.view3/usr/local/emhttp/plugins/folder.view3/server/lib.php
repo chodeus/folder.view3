@@ -879,7 +879,6 @@
             'fv3-toggle-hover-color' => '',
             'fv3-appname-max-width' => '120px',
             'fv3-scrollbar-color' => 'rgba(255, 140, 47, 0.5)',
-            'fv3-separator-bg' => 'rgba(128, 128, 128, 0.15)',
             'fv3-tab-active-bg' => 'rgba(128, 128, 128, 0.15)',
             'fv3-tab-active-border' => 'rgba(128, 128, 128, 0.3)',
             'fv3-panel-border' => 'rgba(128, 128, 128, 0.2)',
