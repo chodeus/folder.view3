@@ -6,8 +6,8 @@
 <!ENTITY launch "Settings/FolderView3">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.23.1">
-<!ENTITY md5 "415f1a7eeb7f7496b7082cd3cf35e90e">
+<!ENTITY version "2026.12.23.2">
+<!ENTITY md5 "3529d45ebb7aaae3dee79a31c3150539">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
@@ -15,6 +15,15 @@
     <CHANGES>
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
+
+###2026.12.23.2
+- Improved: A long folder name on Docker and VMs is cut short with "…" and shows in full on hover, so its open button stays in view
+- Improved: Long VM names get as much room as Unraid gives them
+- Fixed: Docker's column headers no longer run together when the list scrolls sideways
+- Fixed: Docker's columns no longer move when the first CPU and memory stats arrive
+- Fixed: The CSS Tool's "Chevron color" now colors the folder's arrow
+- Fixed: The CSS Tool's "App name max width" did nothing on Docker and VMs. It is now "Folder name max width" under Dashboard, where it works
+- Removed: The CSS Tool's "Row separator bg", which did nothing; "Separator color" sets the line
 
 ###2026.12.23.1
 - Improved: The debug file hides your server's address in links, and its local and Tailscale IPs
