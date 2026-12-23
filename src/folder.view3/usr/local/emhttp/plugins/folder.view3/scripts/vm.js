@@ -41,7 +41,7 @@ const fv3VmNameFit = (rows) => {
 // px taken from the middle columns only (fv3TakeWidth)
 const fv3TakeFromMiddle = (cols, least, px) => fv3TakeWidth(cols, cols.map((w, j) => (j && j < cols.length - 1 ? least[j] : w)), px);
 // The VM list's columns, measured with every folder's VMs in on each draw, box resize, font or FV3 style load and folder switch turning
-// mixed or back. Name fits its longest name within 300 px and Unraid's 25%, no narrower than its cells allow; Autostart fits its widest switch
+// mixed or back. Name fits its longest name within Unraid's own width for it, no narrower than its cells allow; Autostart fits its widest switch
 let fv3VmWidthRuns = 0;
 const fv3LockVmWidths = () => {
     const tbl = document.querySelector('#kvm_table');
@@ -63,7 +63,7 @@ const fv3LockVmWidths = () => {
             const least = read();
             fv3PutStyle(tbl, style);
             // Name pinned, the other columns share the rest as Unraid's styles lay them out
-            const name = Math.max(least[0], Math.min(fv3VmNameFit(rows), 300, unraidName));
+            const name = Math.max(least[0], Math.min(fv3VmNameFit(rows), unraidName));
             headers[0].style.boxSizing = 'border-box';
             headers[0].style.width = name + 'px';
             let drawn = read();
@@ -264,7 +264,7 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
 
     const totalCols = document.querySelector("#kvm_table > thead > tr").childElementCount;
     const colspan = totalCols - 2;
-    const fld = `<tr parent-id="${escapeHtml(id)}" class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder"><td class="vm-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick='addVMFolderContext(${fv3JsArg(id)})' class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><a class="folder-appname" href="#" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><a class="folder-appname-id">folder-${escapeHtml(id)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick='dropDownButton(${fv3JsArg(id)})'><i class="fa fa-chevron-down" aria-hidden="true"></i></button></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="folder-autostart"><input class="autostart" type="checkbox" id="folder-${escapeHtml(id)}-auto" style="display:none"></td></tr>`;
+    const fld = `<tr parent-id="${escapeHtml(id)}" class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder"><td class="vm-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick='addVMFolderContext(${fv3JsArg(id)})' class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><a class="folder-appname" title="${escapeHtml(folder.name)}" href="#" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><a class="folder-appname-id">folder-${escapeHtml(id)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick='dropDownButton(${fv3JsArg(id)})'><i class="fa fa-chevron-down" aria-hidden="true"></i></button></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="folder-autostart"><input class="autostart" type="checkbox" id="folder-${escapeHtml(id)}-auto" style="display:none"></td></tr>`;
 
     fv3PlaceFolder($('#kvm_list'), $('#kvm_list > tr.sortable'), position, $(fld), ($item) => $item.add(fv3RowsUnder($item)).last());
 

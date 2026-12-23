@@ -401,6 +401,7 @@ window.fv3Incognito = false;
             if (name) knownNames.push(name);
             el.setAttribute('data-fv3-real', name);
             el.textContent = getAnon(name, 'folder');
+            if (el.title) el.title = el.textContent;
         });
 
         document.querySelectorAll('.appname').forEach(function(el) {
@@ -608,6 +609,7 @@ window.fv3Incognito = false;
         document.body.classList.remove('fv3-incognito');
         document.querySelectorAll('[data-fv3-real]').forEach(function(el) {
             el.textContent = el.getAttribute('data-fv3-real');
+            if (el.matches('.folder-appname, .fv3-folder-appname') && el.title) el.title = el.textContent;
             el.removeAttribute('data-fv3-real');
         });
         document.querySelectorAll('[data-fv3-real-src]').forEach(function(el) {

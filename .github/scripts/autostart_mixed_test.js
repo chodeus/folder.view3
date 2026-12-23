@@ -663,8 +663,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
     }
     {
         const { locked, errors } = await vmWidths([400, 150, 60], [120, 100, 60], { name: 'x'.repeat(60) });
-        check('vm widths: a name whose line is past 300 px (60 × 7 + 40 + 40 + 10: 510) gives Name 300, its cap, under Unraid\'s 400 '
-            + '(Description 150 + 100 − 32: 218)', same(locked, { cols: ['300px', '218px', '92px'], min: '610px', layout: 'fixed', runs: locked.runs }), locked);
+        check('vm widths: a name whose line is past Unraid\'s 400 px (60 × 7 + 40 + 40 + 10: 510) gives Name those 400 '
+            + '(Description 150 − 32: 118)', same(locked, { cols: ['400px', '118px', '92px'], min: '610px', layout: 'fixed', runs: locked.runs }), locked);
         check('vm widths, a long name: no page errors', errors.length === 0, errors);
     }
     {
