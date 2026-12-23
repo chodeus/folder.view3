@@ -257,6 +257,8 @@ const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZ
 const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[2][0];
 // The debug file's Dashboard part: in one theme and one size
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
+// The advanced preview closed by a click below the page's end: the second theme's narrowest view, which has time left. The window is the first width's
+const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
@@ -569,6 +571,46 @@ function popupState(name) {
     };
 }
 
+async function openPreview(tab, page) {
+    await press(tab.locator(PREVIEW[page]).first(), `${PREVIEWED}'s preview icon`);
+    // A locator, not waitForSelector: its element handle would keep the popup's folder row in memory (reloadsKeepNothing)
+    await tab.locator('.tooltipster-base .preview-outbox').first().waitFor({ state: 'visible', timeout: 10000 })
+        .catch(() => { throw new Error('the advanced preview did not open within 10 s'); });
+}
+
+// In a window taller than the page: a click in the popup, or text dragged over and let go in the blank space below the page, keeps it open;
+// a click in that space closes it. In a tab of its own, as nameRoom's: nothing may leave the Dashboard
+async function previewShutsBelowPage(drawn, v) {
+    const tab = watched(await drawn.context().newPage(), v);
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+    await openFresh(tab, v);
+    // Not <body>'s own box: 7.0 and 7.1 place the list outside it
+    const end = await settled(tab, () => document.documentElement.scrollHeight);
+    // Room for the popup, which can reach below the page's end too
+    await tab.setViewportSize({ width: SIZES[0][0], height: end + 700 });
+    await openPreview(tab, v.page);
+    const popups = () => tab.locator('.tooltipster-base .preview-outbox').count();
+    await tab.locator('.tooltipster-base .preview-name').first().click({ timeout: 5000 });
+    // Tooltipster fades a closed popup out for 350 ms
+    await tab.waitForTimeout(1000);
+    check(await popups() === 1, `${v.where}: a click in the advanced preview closed it`);
+    const [x, y, blank] = await settled(tab, (end) => {
+        const at = [innerWidth / 2, Math.max(end, document.querySelector('.tooltipster-base').getBoundingClientRect().bottom) + 60];
+        return [...at, document.elementFromPoint(...at) === document.documentElement];
+    }, end);
+    if (!blank) throw new Error(`no blank space below the page at ${Math.round(x)},${Math.round(y)} to click`);
+    const text = await tab.locator('.tooltipster-base .preview-actual-name .appname').first().boundingBox();
+    await tab.mouse.move(text.x + 2, text.y + text.height / 2);
+    await tab.mouse.down();
+    await tab.mouse.move(x, y, { steps: 5 });
+    await tab.mouse.up();
+    await tab.waitForTimeout(1000);
+    if (!check(await popups() === 1, `${v.where}: text dragged over in the advanced preview and let go below the page closed it`)) return;
+    await tab.mouse.click(x, y);
+    await tab.waitForTimeout(1000);
+    check(await popups() === 0, `${v.where}: the advanced preview stays open on a click in the blank space below the page`);
+}
+
 // A folder's autostart switch and its members' as drawn: each knob's centre from its track's in px (Unraid's switch puts it at an end)
 function autostartState([id, members]) {
     const { seen } = window.fv3Test;
@@ -759,10 +801,7 @@ async function fv3Steps(tab, v) {
     if (page === 'Docker') await mixedAutostart(tab, where);
     await tab.screenshot({ path: `${file}.png`, fullPage: true });
     if (PREVIEW[page]) {
-        await press(tab.locator(PREVIEW[page]).first(), `${PREVIEWED}'s preview icon`);
-        // A locator, not waitForSelector: its element handle would keep the popup's folder row in memory (reloadsKeepNothing)
-        await tab.locator('.tooltipster-base .preview-outbox').first().waitFor({ state: 'visible', timeout: 10000 })
-            .catch(() => { throw new Error('the advanced preview did not open within 10 s'); });
+        await openPreview(tab, page);
         // The popup fades in and draws its graph after it opens
         const popup = await settled(tab, popupState, PREVIEWED);
         if (popup.error) throw new Error(popup.error);
@@ -803,6 +842,7 @@ async function fv3Steps(tab, v) {
     }
     if (longNamesView(v)) await longNames(tab, v);
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
+    if (belowView(v)) await previewShutsBelowPage(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
     if (toggleView(v)) await arrowColours(tab, v);

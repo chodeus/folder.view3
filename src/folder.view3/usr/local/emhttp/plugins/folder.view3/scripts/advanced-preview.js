@@ -421,7 +421,7 @@ window.fv3AttachAdvancedPreview = function({ triggerEl, ct, folder, id, containe
         return;
     }
 
-    let CPU = []; let MEM = []; let charts = []; let tootltipObserver; let tooltipResizeObserver; let chartHeightGuards = []; let stopGraphs;
+    let CPU = []; let MEM = []; let charts = []; let tootltipObserver; let tooltipResizeObserver; let chartHeightGuards = []; let stopGraphs; let blankClicks;
     fv3Debug('createFolder', id, container_name_in_folder, 'Initialized CPU, MEM, charts, tootltipObserver for tooltip.');
 
     const envTab = fv3EnvTab(ct);
@@ -701,6 +701,15 @@ window.fv3AttachAdvancedPreview = function({ triggerEl, ct, folder, id, containe
             folderEvents.addEventListener('fv3-stats-update', statsListener);
             fv3Debug('tooltipster', ct.shortId, 'Listening for fv3-stats-update.');
 
+            // Tooltipster closes on a click inside <body>; one in the blank space below the page's content lands on <html>.
+            // So does a drag out of the popup released there (text being selected): the press must have landed on <html> too
+            const html = document.documentElement;
+            let pressed = false;
+            blankClicks = new AbortController();
+            const heard = { capture: true, signal: blankClicks.signal };
+            html.addEventListener('mousedown', (e) => { pressed = e.target === html; }, heard);
+            html.addEventListener('click', (e) => { if (pressed && e.target === html) instance.close(); }, heard);
+
             if (fv3Incognito) fv3IncognitoScrubTooltip($(tooltipDomEl)[0], ct.info.Name);
 
             fv3Debug('tooltipster', ct.shortId, 'Dispatching docker-tooltip-ready-end event.');
@@ -736,6 +745,8 @@ window.fv3AttachAdvancedPreview = function({ triggerEl, ct, folder, id, containe
             }}));
             folderEvents.removeEventListener('fv3-stats-update', statsListener);
             fv3Debug('tooltipster', ct.shortId, 'Removed stats listener.');
+            blankClicks?.abort();
+            blankClicks = undefined;
             if (stopGraphs) stopGraphs();
             stopGraphs = undefined;
             for (const chart of charts) {
