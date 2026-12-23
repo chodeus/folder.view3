@@ -13,7 +13,7 @@ for (const [page, file] of [['docker', 'Docker'], ['vm', 'VMs'], ['dashboard', '
 }
 const tool = read('scripts/csstool.js');
 const meta = tool.slice(tool.indexOf('const varMeta = {'), tool.indexOf('const presets = ['));
-// Each setting and the pages it is shown for; one with none is shared by all three
+// Each setting and the pages it is shown for; one with none is shown once, under Global, and need not apply to every page
 const shown = Object.fromEntries([...meta.matchAll(/^\s+'([a-z0-9-]+)': \{ type:(.*)$/gm)]
     .map(([, name, rest]) => [name, /pages: \[([^\]]*)\]/.exec(rest)?.[1].match(/[a-z]+/g)]));
 const settings = Object.keys(shown);

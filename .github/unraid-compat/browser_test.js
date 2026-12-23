@@ -596,6 +596,24 @@ function autostartState([id, members]) {
 // A page whose script never yields stalls page.evaluate, which has no timeout: past this the view fails, not the step's time limit
 const VIEW_LIMIT = 90000;
 
+// A page whose errors and failed requests fail its view, but for the excused
+function watched(tab, { page, errors }) {
+    tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
+    tab.on('console', (m) => { if (m.type() === 'error' && !excused(m, page)) errors.push(`console error: ${m.text()} (${m.location()?.url || 'no source'})`); });
+    tab.on('response', (r) => { if (r.status() >= 400 && !absent(r.url())) errors.push(`${r.status()} for ${r.url()}`); });
+    // Requests in flight: a navigation (load) excuses only those it cuts off, the left page's, also when sent while it is being left
+    tab.inflight = new Set();
+    tab.on('request', (r) => { tab.inflight.add(r); if (tab.leaving) tab.left.add(r); });
+    tab.on('framenavigated', (f) => { if (f === tab.mainFrame()) tab.leaving = false; });
+    tab.on('requestfinished', (r) => tab.inflight.delete(r));
+    tab.on('requestfailed', (r) => {
+        tab.inflight.delete(r);
+        const cut = tab.left?.has(r) && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
+        if (!absent(r.url()) && !cut) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
+    });
+    return tab;
+}
+
 // One page in one browser, theme and width, through one pass's steps; false when it ended before the page drew
 async function view(browser, kind, theme, [width, height], page, steps) {
     const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, kind, theme, width, page, drew: false, errors: [] };
@@ -606,20 +624,7 @@ async function view(browser, kind, theme, [width, height], page, steps) {
         const timezoneId = new Date().getUTCHours() < 12 ? 'Etc/GMT+12' : 'Etc/GMT-12';
         context = await browser.newContext({ viewport: { width, height }, timezoneId });
         await context.addInitScript(testHelpers);
-        tab = await context.newPage();
-        tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
-        tab.on('console', (m) => { if (m.type() === 'error' && !excused(m, page)) errors.push(`console error: ${m.text()} (${m.location()?.url || 'no source'})`); });
-        tab.on('response', (r) => { if (r.status() >= 400 && !absent(r.url())) errors.push(`${r.status()} for ${r.url()}`); });
-        // Requests in flight: a navigation (load) excuses only those it cuts off, the left page's, also when sent while it is being left
-        tab.inflight = new Set();
-        tab.on('request', (r) => { tab.inflight.add(r); if (tab.leaving) tab.left.add(r); });
-        tab.on('framenavigated', (f) => { if (f === tab.mainFrame()) tab.leaving = false; });
-        tab.on('requestfinished', (r) => tab.inflight.delete(r));
-        tab.on('requestfailed', (r) => {
-            tab.inflight.delete(r);
-            const cut = tab.left?.has(r) && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
-            if (!absent(r.url()) && !cut) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
-        });
+        tab = watched(await context.newPage(), v);
         await Promise.race([steps(tab, v), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`the view took over ${VIEW_LIMIT / 1000} s`)), VIEW_LIMIT); })]);
     } catch (e) {
         check(false, `${where}: ${e.message.split('\n')[0]}`);
@@ -1677,7 +1682,7 @@ async function arrowColours(tab, v) {
 // The CSS tool's Folder name max width: a closed folder's name on the Dashboard gets no more, in each layout that cuts names short.
 // In a tab of its own, so nothing leaves the Dashboard: Unraid's beforeunload throws there without the API
 async function nameRoom(drawn, v) {
-    const tab = await drawn.context().newPage();
+    const tab = watched(await drawn.context().newPage(), v);
     await withCssTool(v, async (saveStyle) => {
         await saveStyle({ dashboard: { 'fv3-appname-max-width': '60px' } }, 'Folder name max width');
         await load(tab, v);
@@ -1689,7 +1694,6 @@ async function nameRoom(drawn, v) {
             check(room === '60px', `${v.where}, ${layouts[i]} layout, Folder name max width 60px: the name may be ${room} wide`);
         }
     });
-    await tab.close();
 }
 
 // Media is mixed as fake_unraid.sh saves it (app-a autostarts, app-b not). A click on its switch turns both on, app-b's own switch
