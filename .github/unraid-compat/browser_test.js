@@ -249,6 +249,8 @@ const TOGGLES = { flat: 'knob', rounded: 'track', material: 'knob', pill: 'track
 const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // Docker's folder previews as a folder opens and shuts, and the settings page's exports: the same theme and width
 const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
+// The Dashboard's folder names, in the two themes whose cards are Classic, Embossed and Inset
+const nameRoomView = (v) => v.page === 'Dashboard' && [THEMES[0], THEMES[3]].includes(v.theme) && v.width === SIZES[0][0];
 // Unraid's list request failing, and folders dragged to other places: the same theme at its second width. The window is the first width's
 const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[1][0];
 // Long names in both lists, at three widths: the same theme (its menu at the side) in its narrowest view
@@ -594,6 +596,24 @@ function autostartState([id, members]) {
 // A page whose script never yields stalls page.evaluate, which has no timeout: past this the view fails, not the step's time limit
 const VIEW_LIMIT = 90000;
 
+// A page whose errors and failed requests fail its view, but for the excused
+function watched(tab, { page, errors }) {
+    tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
+    tab.on('console', (m) => { if (m.type() === 'error' && !excused(m, page)) errors.push(`console error: ${m.text()} (${m.location()?.url || 'no source'})`); });
+    tab.on('response', (r) => { if (r.status() >= 400 && !absent(r.url())) errors.push(`${r.status()} for ${r.url()}`); });
+    // Requests in flight: a navigation (load) excuses only those it cuts off, the left page's, also when sent while it is being left
+    tab.inflight = new Set();
+    tab.on('request', (r) => { tab.inflight.add(r); if (tab.leaving) tab.left.add(r); });
+    tab.on('framenavigated', (f) => { if (f === tab.mainFrame()) tab.leaving = false; });
+    tab.on('requestfinished', (r) => tab.inflight.delete(r));
+    tab.on('requestfailed', (r) => {
+        tab.inflight.delete(r);
+        const cut = tab.left?.has(r) && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
+        if (!absent(r.url()) && !cut) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
+    });
+    return tab;
+}
+
 // One page in one browser, theme and width, through one pass's steps; false when it ended before the page drew
 async function view(browser, kind, theme, [width, height], page, steps) {
     const v = { where: `${kind} ${theme} ${width}px ${page}`, file: `${shots}/${kind}/${theme}-${width}-${page}${ALONE ? '-unraid-alone' : ''}`, kind, theme, width, page, drew: false, errors: [] };
@@ -604,20 +624,7 @@ async function view(browser, kind, theme, [width, height], page, steps) {
         const timezoneId = new Date().getUTCHours() < 12 ? 'Etc/GMT+12' : 'Etc/GMT-12';
         context = await browser.newContext({ viewport: { width, height }, timezoneId });
         await context.addInitScript(testHelpers);
-        tab = await context.newPage();
-        tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
-        tab.on('console', (m) => { if (m.type() === 'error' && !excused(m, page)) errors.push(`console error: ${m.text()} (${m.location()?.url || 'no source'})`); });
-        tab.on('response', (r) => { if (r.status() >= 400 && !absent(r.url())) errors.push(`${r.status()} for ${r.url()}`); });
-        // Requests in flight: a navigation (load) excuses only those it cuts off, the left page's, also when sent while it is being left
-        tab.inflight = new Set();
-        tab.on('request', (r) => { tab.inflight.add(r); if (tab.leaving) tab.left.add(r); });
-        tab.on('framenavigated', (f) => { if (f === tab.mainFrame()) tab.leaving = false; });
-        tab.on('requestfinished', (r) => tab.inflight.delete(r));
-        tab.on('requestfailed', (r) => {
-            tab.inflight.delete(r);
-            const cut = tab.left?.has(r) && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
-            if (!absent(r.url()) && !cut) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
-        });
+        tab = watched(await context.newPage(), v);
         await Promise.race([steps(tab, v), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`the view took over ${VIEW_LIMIT / 1000} s`)), VIEW_LIMIT); })]);
     } catch (e) {
         check(false, `${where}: ${e.message.split('\n')[0]}`);
@@ -798,6 +805,8 @@ async function fv3Steps(tab, v) {
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
+    if (toggleView(v)) await arrowColours(tab, v);
+    if (nameRoomView(v)) await nameRoom(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
     if (dragView(v)) await listRequestsFail(tab, v);
     if (dragView(v)) await foldersDrag(tab, v);
@@ -1635,6 +1644,54 @@ async function toggleStyles(tab, v) {
             if (v.page !== 'Docker') continue;
             const unfit = await tab.evaluate(hiddenLabelFits, 'app-b');
             check(!unfit, `${v.where}, the ${toggle} toggle style, ${folder} open: ${unfit}`);
+        }
+    });
+}
+
+// The CSS tool's Chevron color, saved for one page and then in a preset: the folder button's arrow takes it. Under the pointer the
+// arrow is the button's own text colour, and so it is at the default
+async function arrowColours(tab, v) {
+    const page = v.page === 'Docker' ? 'docker' : 'vm', id = v.page === 'Docker' ? MEDIA : LAB, picked = 'rgb(1, 200, 3)';
+    const button = tab.locator(`button.dropDown-${id}`);
+    const colours = () => settled(tab, (sel) => {
+        const b = document.querySelector(sel);
+        return { arrow: getComputedStyle(b.querySelector('i')).color, text: getComputedStyle(b).color, hovered: b.matches(':hover') };
+    }, `button.dropDown-${id}`);
+    await withCssTool(v, async (saveStyle) => {
+        for (const [what, style, want] of [
+            ['at the default', {}, null],
+            ['set for this page', { [page]: { 'fv3-chevron-color': picked } }, picked],
+            ['in a preset', { page_presets: { [page]: 'Mine' }, page_values: { [page]: { 'fv3-chevron-color': picked, 'fv3-toggle-color': 'rgb(9, 9, 99)' } } }, picked],
+        ]) {
+            const where = `${v.where}, Chevron color ${what}`;
+            await saveStyle(style, `Chevron color ${what}`);
+            await tab.mouse.move(0, 0);
+            await load(tab, v);
+            await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+            const still = await colours();
+            check(!still.hovered && still.arrow === (want || still.text), `${where}: the arrow is ${still.arrow}, the button's text ${still.text}`);
+            check(want === null || still.text !== want, `${where}: the button's text is the arrow's colour too, so this view proves nothing`);
+            await button.hover();
+            const under = await colours();
+            check(under.hovered && under.arrow === under.text, `${where}, under the pointer: the arrow is ${under.arrow}, the button's text ${under.text}`);
+        }
+    });
+    await tab.mouse.move(0, 0);
+}
+
+// The CSS tool's Folder name max width: a closed folder's name on the Dashboard gets no more, in each layout that cuts names short.
+// In a tab of its own, so nothing leaves the Dashboard: Unraid's beforeunload throws there without the API
+async function nameRoom(drawn, v) {
+    const tab = watched(await drawn.context().newPage(), v);
+    await withCssTool(v, async (saveStyle) => {
+        await saveStyle({ dashboard: { 'fv3-appname-max-width': '60px' } }, 'Folder name max width');
+        await load(tab, v);
+        await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+        const layouts = LAYOUTS[THEMES.indexOf(v.theme)];
+        for (const [i, id] of [MEDIA, LAB].entries()) {
+            if (!['classic', 'embossed', 'inset'].includes(layouts[i])) continue;
+            const room = await settled(tab, (f) => getComputedStyle(document.querySelector(`#folder-id-${f}`).closest('.folder-showcase-outer').querySelector('.fv3-folder-appname')).maxWidth, id);
+            check(room === '60px', `${v.where}, ${layouts[i]} layout, Folder name max width 60px: the name may be ${room} wide`);
         }
     });
 }

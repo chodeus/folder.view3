@@ -118,15 +118,13 @@ Override these in your custom CSS by redefining them in `:root`. All are defined
 | `--fv3-chevron-color` | `inherit` | Expand/collapse chevron color |
 | `--fv3-preview-border-color` | `currentColor` | Preview area border color |
 | `--fv3-vertical-bars-color` | `currentColor` | Vertical divider bar color |
-| `--fv3-separator-color` | `rgba(128, 128, 128, 0.3)` | Row separator color (expand mode) |
-| `--fv3-separator-bg` | `rgba(128, 128, 128, 0.15)` | Row separator background |
+| `--fv3-separator-color` | `rgba(128, 128, 128, 0.5)` | Row separator color (expand mode) |
 | `--fv3-folder-row-border-color` | `transparent` | Folder row border color |
 | `--fv3-preview-row-border-width` | `0` | Preview area row border width |
 | `--fv3-preview-row-border-color` | `transparent` | Preview area row border color |
 | `--fv3-scrollbar-color` | `rgba(255, 140, 47, 0.5)` | Scroll overflow scrollbar thumb |
 | `--fv3-folder-preview-bg` | `transparent` | Preview bar background color |
 | `--fv3-preview-icon-size` | `32px` | Container icon size in preview |
-| `--fv3-appname-max-width` | `120px` | Max width before container names truncate |
 | `--fv3-appname-size` | `inherit` | Container name font size in previews |
 | `--fv3-chevron-size` | `14px` | Chevron button font size |
 | `--fv3-row-bg` | `transparent` | Background of the odd rows |
@@ -202,6 +200,12 @@ FolderView3 adds layout classes to the container `<td>` when a non-classic dashb
 
 These variables can be set on the layout class (e.g., `.fv3-layout-inset`) or `:root` to customize dashboard panels.
 
+**Folder tiles (Classic, Inset and Embossed layouts):**
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `--fv3-appname-max-width` | `120px` | How wide a folder's name can get before it is cut short |
+
 **Inset Panel (SVG borders):**
 
 | Variable | Default | Description |
@@ -220,7 +224,6 @@ These variables can be set on the layout class (e.g., `.fv3-layout-inset`) or `:
 | `--fv3-embossed-border` | `rgba(128,128,128,0.3)` | Outer wrapper border color |
 | `--fv3-embossed-accent` | `var(--color-orange, #f0a30a)` | Outer left accent border color |
 | `--fv3-embossed-bg` | `transparent` | Outer wrapper background color |
-| `--fv3-embossed-shadow` | `none` | Outer wrapper inset shadow |
 | `--fv3-embossed-inner-border` | `rgba(128,128,128,0.2)` | Inner showcase border color |
 | `--fv3-embossed-inner-bg` | `rgba(128,128,128,0.08)` | Inner showcase background color |
 
@@ -240,7 +243,6 @@ These variables can be set on the layout class (e.g., `.fv3-layout-inset`) or `:
     --fv3-embossed-border: #cfcfcf;
     --fv3-embossed-accent: #bababa;
     --fv3-embossed-bg: #ebebeb;
-    --fv3-embossed-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
     --fv3-embossed-inner-border: #c1c1c1;
     --fv3-embossed-inner-bg: #fbf5e3;
 }
