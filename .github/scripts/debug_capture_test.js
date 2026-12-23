@@ -125,6 +125,10 @@ const four = ({ version, fv3Settings, unraidSettings, serverErrorLog }) => ({ ve
     want('private IPv4 addresses are masked, at a line\'s start too', await lan('<a href="http://192.168.1.5:8080">\n10.0.0.5 172.16.0.1 172.31.255.9'), '<a href="http://x.x.x.x:8080">\nx.x.x.x x.x.x.x x.x.x.x');
     want('public addresses outside a URL, and versions, stay', await lan('203.0.113.5 172.32.0.1 100.63.0.1 100.128.0.1 0.0.0.0 110.0.0.5 Chrome/153.0.0.0 1.10.0.0.5.2 v2026.12.22.3'), '203.0.113.5 172.32.0.1 100.63.0.1 100.128.0.1 0.0.0.0 110.0.0.5 Chrome/153.0.0.0 1.10.0.0.5.2 v2026.12.22.3');
 
+    const loaded = [];
+    for (const [page, key] of [['docker', 'DOCKER'], ['vm', 'VM'], ['dashboard', 'DASHBOARD']]) loaded.push((await captured(page, key)).env.globals.widthFix);
+    want('the Docker page says its width code loaded; the VMs page and the Dashboard, which have none, say nothing of it', loaded, [true, undefined, undefined]);
+
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
