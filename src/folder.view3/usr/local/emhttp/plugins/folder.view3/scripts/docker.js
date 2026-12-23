@@ -1140,7 +1140,6 @@ const fv3UpdateFolderStats = (load) => {
         $(`span.cpu-folder-${id}`).text(fv3CpuText(loadCpu));
         $(`span#cpu-folder-${id}`).css('width', `${Math.min(100, loadCpu).toFixed(2)}%`);
     }
-    fv3RefitStatsWidths();
 };
 
 // WebSocket stats state (fv3UsingWebSocket lives in advanced-preview.js as window global)

@@ -399,8 +399,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             drawn === '200px' && loaded === '260px' && back === '260px', { drawn, loaded, back });
         check('docker widths, a font loaded late: no page errors', t.p.errors.length === 0, t.p.errors);
     }
-    // Headers (nat) almost fill the 1224 px list: rounding up the columns outside the middle overshoots it by 1 px. label: its text and
-    // the header's 1 px left padding; value: app-a's nowrap cells. A hidden column has no width drawn, only saved
+    // Headers (nat) almost fill the 1224 px list: rounding up the columns outside the middle overshoots it by 1 px. label: its text,
+    // the header's 1 px left padding and a quarter of its 1 px right one; value: app-a's nowrap cells. A hidden column has no width drawn, only saved
     const rounding = async (nat, label, value = {}, listW = 1224) => {
         const view = german({ mode: 'advanced' });
         const t = await open('docker', { members: { all: ['app-d', 'app-e'], two: ['app-a', 'app-b'] }, autostart: ['app-d', 'app-e'], before: (p) => {
@@ -417,7 +417,7 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             const text = p.w.Range.prototype.getBoundingClientRect;
             p.w.Range.prototype.getBoundingClientRect = function () {
                 const el = this.startContainer.nodeType === 1 ? this.startContainer : this.startContainer.parentElement;
-                if (el.matches('#docker_containers > thead > tr > th')) return rect(label[index(el)] - 1);
+                if (el.matches('#docker_containers > thead > tr > th')) return rect(label[index(el)] - 1.25);
                 return el.matches('#ct-app-a > td') && value[index(el)] ? rect(value[index(el)]) : text.call(this);
             };
             Object.defineProperty(p.w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.querySelector(':scope > #docker_containers') ? listW : 0; } });
@@ -467,23 +467,27 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         check('docker widths, rounding past a value and a hidden column: no page errors', errors.length === 0, errors);
     }
     {
-        // Too narrow for every column's full width. The narrowest: Autostart its 92 px switch line, Uptime its text (162 px and the cell's
-        // 6 px left padding), the middle ones their labels. First 110 px short with 128 px of blank room, then 50 px short of the narrowest
+        // Too narrow for every column's full width. The narrowest, 1279 px: Autostart its 92 px switch line, Uptime its text (162 px, the
+        // cell's 6 px left padding and a quarter of its 20 px right one), the middle ones their labels
         const LABEL = [70, 70, 84, 84, 84, 84, 120, 70, 70, 70], full = () => [320, 138, 104, 104, 104, 104, 140, 100, 100, 188];
         const fits = await rounding(full(), LABEL, { 9: 162 }, 1294);
         check('docker widths: in a list too narrow for the full widths, each column gives its share of its blank room, and the row fills the list',
-            same(fits.cols, [320, 138, 86, 86, 86, 86, 127, 100, 93, 170]) && fits.min === '1292px', fits);
-        const over = await rounding(full(), LABEL, { 9: 162 }, 1224);
-        check('docker widths: a list too narrow for the narrowest columns scrolls no further than those need',
-            same(over.cols, [320, 138, 84, 84, 84, 84, 120, 100, 92, 168]) && over.min === '1274px', over);
+            same(fits.cols, [320, 138, 86, 86, 86, 86, 124, 100, 92, 174]) && fits.min === '1292px', fits);
+        const least = await rounding(full(), LABEL, { 9: 162 }, 1281);
+        check('docker widths: a list just wide enough for the narrowest columns takes them, and does not scroll',
+            same(least.cols, [320, 138, 84, 84, 84, 84, 120, 100, 92, 173]) && least.min === '1279px', least);
+        const over = await rounding(full(), LABEL, { 9: 162 }, 1280);
+        check('docker widths: a list 1 px too narrow for the narrowest columns scrolls at its full widths, not with its labels run together',
+            same(over.cols, full()) && over.min === '1402px', over);
         const again = [fits.redrawn(), over.redrawn()];
         check('docker widths, a list too narrow: a refresh draws it from its saved widths, not measured again', same(again, [0, 0]), { again });
         const [plain, scaled] = [over.scaled(1), over.scaled(1.25)];
         check('docker widths, a list too narrow: at a 125 % display scale no label and no cell of a container widens its column',
             same(scaled, { cells: ['0px'], headers: over.cols }) && same(plain.cells, ['none']), { plain, scaled });
-        const grown = over.grow();
-        check("docker widths: an Uptime grown past its narrowed column is measured again and stays whole", grown === 228, { grown });
-        check('docker widths, a list too narrow: no page errors', same([...fits.errors, ...over.errors], []), { fits: fits.errors, over: over.errors });
+        const grown = least.grow();
+        check("docker widths: an Uptime grown past its narrowed column is measured again and stays whole", grown === 248, { grown });
+        const errors = [fits, least, over].flatMap((list) => list.errors);
+        check('docker widths, a list too narrow: no page errors', errors.length === 0, errors);
     }
     // "Listing height: fixed", in a 1420 px list whose own scrollbar takes 8 px: each row's cells as wide as the headers they span, over
     // Unraid's inline pins, and the last one 8 px short. Returns the rows checked, and each cell that is not
