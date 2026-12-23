@@ -6,8 +6,8 @@
 <!ENTITY launch "Settings/FolderView3">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.23.2">
-<!ENTITY md5 "3529d45ebb7aaae3dee79a31c3150539">
+<!ENTITY version "2026.12.23.3">
+<!ENTITY md5 "b1ed34864ffc722f115628c980b2c750">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
@@ -15,6 +15,10 @@
     <CHANGES>
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
+
+###2026.12.23.3
+- Fixed: A click in the blank space below the page closes a container's preview popup
+- Fixed: With the browser's developer tools open, the server's log no longer gets an error about a missing chart.umd.min.js.map
 
 ###2026.12.23.2
 - Improved: A long folder name on Docker and VMs is cut short with "…" and shows in full on hover, so its open button stays in view
