@@ -41,7 +41,7 @@ const fakeXhr = (w, route) => {
     };
 };
 
-// opts: page 'dashboard'|'docker'|'vm'; api true|false; graphql; graphqlHangs; unraidDivisor (Unraid's Docker page handler); decimal '.'|','; cpuPhp; answers
+// opts: page 'dashboard'|'docker'|'vm'; origin (the server's address); api true|false; graphql; graphqlHangs; unraidDivisor (Unraid's Docker page handler); decimal '.'|','; cpuPhp; answers
 const makePage = async (opts = {}) => {
     const errors = [];
     const vc = new VirtualConsole();
@@ -53,7 +53,7 @@ const makePage = async (opts = {}) => {
         ? '<table id="docker_containers"><tbody id="docker_list"></tbody></table>'
         : '<div class="Dashboard"><table><tbody id="docker_view"></tbody></table></div>';
     const dom = new JSDOM(`<!doctype html><html><head></head><body>${body}</body></html>`, {
-        url: `http://tower.local/${opts.page === 'docker' ? 'Docker' : 'Dashboard'}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
+        url: `${opts.origin || 'http://tower.local'}/${opts.page === 'docker' ? 'Docker' : 'Dashboard'}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
     });
     const w = dom.window;
     const run = (src, filename) => new vm.Script(src, { filename }).runInContext(dom.getInternalVMContext());

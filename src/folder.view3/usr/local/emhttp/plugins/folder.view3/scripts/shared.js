@@ -678,9 +678,13 @@ window.fv3Incognito = false;
         var table = document.querySelector('table#docker_containers, table#kvm_table');
         if (table) {
             var wrapper = document.createElement('div');
-            wrapper.className = 'fv3-incognito-bar';
+            // Unraid 7.0 and 7.1 pull the table up to the title in black and white only: the bar takes that place
+            wrapper.className = 'fv3-incognito-bar' + (parseFloat(getComputedStyle(table).marginTop) < 0 ? ' fv3-incognito-bar-pulled' : '');
             wrapper.appendChild(createBtn());
-            table.parentNode.insertBefore(wrapper, table);
+            // Above a banner shown before it: the margins between the bar and the table are the bar's own
+            var below = table;
+            while (below.previousElementSibling?.classList.contains('fv3-banner')) below = below.previousElementSibling;
+            table.parentNode.insertBefore(wrapper, below);
             return;
         }
     }
@@ -1077,7 +1081,7 @@ window.fv3CollectEnv = () => {
                 .filter(r => want.test(r.name))
                 .slice(-80)
                 .map(r => ({
-                    name: r.name.replace(/^https?:\/\//, '').slice(0, 90),
+                    name: r.name.slice(0, 200),
                     type: r.initiatorType,
                     start: Math.round(r.startTime),
                     end: Math.round(r.responseEnd),
@@ -2113,6 +2117,14 @@ window.fv3WidestSwitchLine = (rows) => {
     return widest;
 };
 
+// px taken from the columns, each in proportion to its room above its narrowest
+window.fv3TakeWidth = (cols, least, px) => {
+    const room = cols.map((w, i) => Math.max(w - least[i], 0));
+    const total = room.reduce((a, b) => a + b, 0);
+    const take = Math.min(px, total);
+    return cols.map((w, i) => (room[i] ? w - take * room[i] / total : w));
+};
+
 // Docker table column-width lock
 window.fv3InstallDockerTableWidthFix = () => {
     const tbl = document.querySelector('#docker_containers');
@@ -2135,8 +2147,8 @@ const fv3FitWidth = (cell) => {
     return Math.ceil(text.getBoundingClientRect().width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0));
 };
 
-// A container's middle cells that stay on one line: Unraid's nowrap ones (Volume Mappings wraps)
-const fv3OneLineCells = (row) => Array.from(row.cells).slice(2, 7).filter(td => getComputedStyle(td).whiteSpace === 'nowrap');
+// A container's cells that stay on one line: Unraid's nowrap ones in the middle (Volume Mappings wraps), and Uptime, the tenth
+const fv3OneLineCells = (row) => Array.from(row.cells).filter((td, i) => i === 9 || (i > 1 && i < 7 && getComputedStyle(td).whiteSpace === 'nowrap'));
 
 // gutter: fv3AsOneTable's
 const fv3MeasureDockerWidths = (tbl, gutter) => {
@@ -2150,7 +2162,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     document.getElementById(STYLE_ID)?.remove();
     // A width-0 column's label and cells are shrunk away too (fv3ApplyCachedWidths): they are measured at their own size
     document.getElementById('fv3-zerocol-style')?.remove();
-    headers.forEach(th => { th.style.width = ''; th.style.boxSizing = ''; th.style.padding = ''; th.style.fontSize = ''; th.style.overflow = ''; });
+    headers.forEach(th => { th.style.width = ''; th.style.maxWidth = ''; th.style.boxSizing = ''; th.style.padding = ''; th.style.fontSize = ''; th.style.overflow = ''; });
     tbl.style.tableLayout = '';
     tbl.style.minWidth = '';
     void tbl.offsetHeight;
@@ -2163,7 +2175,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     const targetW = fv3DockerListWidth(tbl, gutter);
 
     const labelW = headers.map(fv3FitWidth);
-    // Middle columns' widest one-line value (Unraid's nowrap cells; Volume Mappings wraps), for when containers show
+    // Each column's widest one-line value (fv3OneLineCells), for when containers show
     const valueW = headers.map(() => 0);
     // The widest switch line, a folder's or a container's (fv3WidestSwitchLine)
     let autostartW = 0;
@@ -2235,6 +2247,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     displayHidden.forEach((hidden, i) => { if (hidden) maxCols[i] = 0; });
 
     const autostartIdx = headers.findIndex(h => h.classList && h.classList.contains('nine'));
+    const uptimeIdx = headers.findIndex(h => h.classList && h.classList.contains('five'));
     if (autostartIdx >= 0 && !displayHidden[autostartIdx]) {
         const need = Math.ceil(autostartW);
         // Capped at the widest switch line or 100 px, whichever is wider, and raised to the line: a hidden label is not in the header's width
@@ -2243,15 +2256,10 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     // Before distributeSlack: no shown column below its label, so the room it shares already counts Version's and Autostart's
     maxCols.forEach((w, i) => { if (w > 0) maxCols[i] = Math.max(w, labelW[i]); });
 
-    // CPU & Memory's reserve for its widest text gives way, down to the text it shows now, when that lets the row fit
-    const giveWay = (widths, mid, floor) => {
-        const short = mid.reduce((a, i) => a + floor(i), 0) + widths.reduce((a, w, i) => a + (mid.includes(i) ? 0 : w), 0) - targetW;
-        if (mid.length && short > 0 && loadIdx >= 0 && widths[loadIdx] - short >= statsNow) widths[loadIdx] -= short;
-    };
-    // Size middle columns (2-6): grow to fill the window if the content fits, else shrink to fit with none below its label
-    // (mode 'natural', containers shown: nor below its one-line values), else keep content widths and scroll.
+    // Size the columns: the middle ones (2-6) grow to fill the window if the content fits. Else they, Autostart and Uptime give blank room,
+    // down to their label, switch line and (mode 'natural', containers shown) one-line values; still too wide, the list scrolls
     const distributeSlack = (cols, mode) => {
-        const floor = mode === 'natural' ? (i => Math.max(labelW[i], valueW[i])) : (i => labelW[i]);
+        const floor = i => Math.max(labelW[i], mode === 'natural' ? valueW[i] : 0, i === autostartIdx ? Math.ceil(autostartW) : 0);
         const sum = cols.reduce((a, b) => a + b, 0);
         const widths = cols.map(Math.ceil);
         if (sum < targetW) {
@@ -2274,32 +2282,21 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
             }
             return widths;
         }
-        // One factor for every middle column; a column it would take below its floor stays at the floor, and the rest
-        // share what is left. null when none is shown (a hidden table) or the floors alone overflow
         const mid = [2, 3, 4, 5, 6].filter(i => cols[i] > 0);
-        giveWay(widths, mid, floor);
-        const room = targetW - widths.reduce((a, w, i) => a + (mid.includes(i) ? 0 : w), 0);
-        const shrink = (floor) => {
-            if (!mid.length || mid.reduce((a, i) => a + floor(i), 0) > room) return null;
-            let free = mid;
-            let scale = 0;
-            for (;;) {
-                const pinned = mid.filter(i => !free.includes(i)).reduce((a, i) => a + floor(i), 0);
-                scale = (room - pinned) / free.reduce((a, i) => a + cols[i], 0);
-                const low = free.filter(i => cols[i] * scale < floor(i));
-                if (!low.length) break;
-                free = free.filter(i => !low.includes(i));
-            }
-            const fit = widths.slice();
-            mid.forEach(i => { fit[i] = free.includes(i) ? Math.floor(cols[i] * scale) : floor(i); });
-            // The rounding's few px go to the last middle column, so the row fills the window exactly
-            fit[mid[mid.length - 1]] += targetW - fit.reduce((a, b) => a + b, 0);
-            return fit;
-        };
-        return shrink(floor) || widths;
+        // None shown: a hidden table
+        if (!mid.length) return widths;
+        const least = widths.slice();
+        [...mid, uptimeIdx, autostartIdx].filter(i => widths[i] > 0).forEach(i => { least[i] = Math.min(floor(i), widths[i]); });
+        const total = (list) => list.reduce((a, b) => a + b, 0);
+        // CPU & Memory's reserve for its widest text gives way too, down to the text it shows now, when that lets the row fit
+        const over = total(least) - targetW;
+        if (over > 0 && loadIdx >= 0 && widths[loadIdx] - over >= statsNow) widths[loadIdx] = least[loadIdx] -= over;
+        const fit = fv3TakeWidth(widths, least, total(widths) - targetW).map((w, i) => Math.max(Math.floor(w), least[i]));
+        // The rounding's few px go to the last middle column, so the row fills the window exactly
+        fit[mid[mid.length - 1]] += Math.max(targetW - total(fit), 0);
+        return fit;
     };
 
-    const uptimeIdx = headers.findIndex(h => h.classList && h.classList.contains('five'));
     const volMappingsIdx = 6;
     const widthsExpanded = distributeSlack(maxCols, 'natural');
     // Standalone collapsed fit, for when expanded overflows: without Uptime the folders-only view may still fit.
@@ -2413,7 +2410,7 @@ window.fv3HasWidthSnapshot = () => {
     return tbl.querySelectorAll('thead > tr > th').length === snap.headerCount && snap.targetW === fv3DockerListWidth(tbl);
 };
 
-// A container on screen has a value too long for its column: started since they were sized, it has a network, an address and ports
+// A container on screen has a value too long for its column: started since they were sized, or its uptime reads longer now
 const fv3ValuesOutgrown = () => Array.from(document.querySelectorAll('#docker_list > tr:not(.folder)')).filter(row => row.getClientRects().length)
     .some(row => fv3OneLineCells(row).some(td => td.getClientRects().length && fv3FitWidth(td) > Math.ceil(td.getBoundingClientRect().width)));
 
@@ -2467,7 +2464,8 @@ window.fv3ApplyCachedWidths = () => {
     headers.forEach((th, i) => {
         if (snap.displayHidden[i]) return;
         th.style.boxSizing = 'border-box';
-        th.style.width = widths[i] + (i === lastShown ? gutter : 0) + 'px';
+        // max-width: in auto layout (fv3LockedLayout) a label wider than its column would widen it
+        th.style.width = th.style.maxWidth = widths[i] + (i === lastShown ? gutter : 0) + 'px';
         if (widths[i] === 0) {
             th.style.padding = '0';
             th.style.fontSize = '0';
@@ -2481,22 +2479,17 @@ window.fv3ApplyCachedWidths = () => {
     });
     // Zero the body-cell padding of any width-0 column too, else it overflows and Firefox shows a
     // phantom scrollbar (#177). Trailing columns, so nth-last-child is colspan-safe.
-    const zeroCols = [];
-    widths.forEach((w, i) => { if (w === 0 && !snap.displayHidden[i]) zeroCols.push(i); });
-    let zeroStyle = document.getElementById('fv3-zerocol-style');
-    if (zeroCols.length) {
-        const sel = zeroCols
-            .map(i => `#docker_containers > tbody > tr > td:nth-last-child(${snap.headerCount - i})`)
-            .join(', ');
-        if (!zeroStyle) {
-            zeroStyle = document.createElement('style');
-            zeroStyle.id = 'fv3-zerocol-style';
-            document.head.appendChild(zeroStyle);
-        }
-        zeroStyle.textContent = `${sel} { padding-left: 0; padding-right: 0; }`;
-    } else if (zeroStyle) {
-        zeroStyle.textContent = '';
+    const rules = widths.map((w, i) => (w === 0 && !snap.displayHidden[i]
+        ? `#docker_containers > tbody > tr > td:nth-last-child(${snap.headerCount - i}) { padding-left: 0; padding-right: 0; }` : ''));
+    // In auto layout a cell's text would widen its column: it runs into the padding instead, as in fixed layout
+    if (fv3LockedLayout() === 'auto') rules.push('#docker_containers > tbody > tr > td { max-width: 0; }');
+    let cellStyle = document.getElementById('fv3-zerocol-style');
+    if (!cellStyle) {
+        cellStyle = document.createElement('style');
+        cellStyle.id = 'fv3-zerocol-style';
+        document.head.appendChild(cellStyle);
     }
+    cellStyle.textContent = rules.join('');
     // Pin min-width to the snapshot total so the table reaches full width and the container can scroll
     tbl.style.minWidth = widths.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();

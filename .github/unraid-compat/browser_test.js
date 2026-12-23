@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
+const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -166,7 +166,11 @@ function testHelpers() {
         const el = document.querySelector(list);
         return /auto|scroll/.test(getComputedStyle(el).overflowY) ? el : document.scrollingElement;
     };
-    window.fv3Test = { events, seen, name, dashboardNames, members, tableRows, banners, scroller };
+    // Whether two elements' boxes overlap by more than a rounding pixel
+    const over = (a, b) => !!a && !!b && a.top < b.bottom - 1 && a.bottom > b.top + 1 && a.left < b.right && a.right > b.left;
+    // The first match's box on the page, null when it is missing or cannot be seen
+    const box = (sel) => { const el = document.querySelector(sel); return el && seen(el) ? el.getBoundingClientRect() : null; };
+    window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw
@@ -235,6 +239,8 @@ const fixedView = (v) => v.page === 'Docker' && HEADER_VIEWS[v.theme] && v.width
 // The VM list's columns: the second theme at its first width. Under "Listing height: fixed" the third: the second's page always scrolls there
 const vmHeaderView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[0][0];
 const vmFixedView = (v) => v.page === 'VMs' && v.theme === THEMES[2] && v.width === SIZES[0][0];
+// How far each page scrolls at "Listing height: fixed", beside Unraid alone, with the menu on top and at the side: 7.0 and 7.1 space each its own way
+const scrollView = (v) => LIST[v.page] && [THEMES[0], THEMES[3]].includes(v.theme) && v.width === SIZES[0][0];
 // The VM list's stripes with each shown VM's details open: every theme but the first, at its first width
 const stripesView = (v) => v.page === 'VMs' && v.theme !== THEMES[0] && v.width === SIZES[0][0];
 // FV3's own toggle styles, and the part of each one's switch that carries its On colour
@@ -592,7 +598,9 @@ async function view(browser, kind, theme, [width, height], page, steps) {
     const { where, file, errors } = v;
     let context, tab, timer;
     try {
-        context = await browser.newContext({ viewport: { width, height } });
+        // 12 h from UTC on the side where the date differs, so a UTC date in a file's name shows
+        const timezoneId = new Date().getUTCHours() < 12 ? 'Etc/GMT+12' : 'Etc/GMT-12';
+        context = await browser.newContext({ viewport: { width, height }, timezoneId });
         await context.addInitScript(testHelpers);
         tab = await context.newPage();
         tab.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
@@ -646,8 +654,28 @@ async function aloneSteps(tab, v) {
     v.drew = await tab.waitForSelector(LISTED[v.page], { timeout: 20000 }).then(() => true, () => false);
     if (!check(v.drew, `${v.where}: Unraid alone drew no ${LISTED[v.page]} within 20 s, so its hooks and widths were not read`)) return;
     measured[v.where] = await settled(tab, widths);
+    if (LIST[v.page]) measured[v.where].switchOff = (await settled(tab, headerRows, LIST[v.page])).off;
     const hooks = forView(v.page, version);
     for (const i of await settled(tab, missingHooks, hooks)) lacking.set(hooks[i], [...(lacking.get(hooks[i]) || []), v.where]);
+    if (!scrollView(v)) return;
+    measured[v.where].fixedScroll = await fixedScroll(tab, v, () => tab.waitForSelector(LISTED[v.page], { timeout: 20000 }));
+    measured[v.where].fixedOver = (await settled(tab, widths)).over;
+}
+
+// How far the page scrolls with the listing height fixed, px: Unraid sizes the list so that the rest of the page fits the window
+async function fixedScroll(tab, v, drawn) {
+    let scroll;
+    await underFixedHeight(v, async (fixed) => {
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await load(tab, fixed);
+        await drawn();
+        // Unraid slides the buttons under the list in, from the same callback that fills it
+        await tab.waitForFunction(() => !$(':animated').length, null, { timeout: 10000 });
+        const [boxed, px] = await settled(tab, (list) => [document.querySelector(list).classList.contains('fixed'), document.scrollingElement.scrollHeight - window.innerHeight], LIST[v.page]);
+        check(boxed, `${fixed.where}: Unraid did not give the list a fixed height, so the page's scroll says nothing`);
+        scroll = px;
+    });
+    return scroll;
 }
 
 // Unraid 7.2+ puts a warning icon after a VM's name on its Dashboard tile when the VM's PCI devices changed: Windows 11 gets one,
@@ -702,10 +730,15 @@ async function fv3Steps(tab, v) {
         check(!outline, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${outline}`);
     }
     if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
-    // Only where Unraid alone fits: where it already scrolls sideways, FV3 may be wider
+    // Where Unraid alone scrolls too: no further than it, but for the first column, which holds folder names (--fv3-folder-name-min-width)
     const now = await tab.evaluate(widths), was = measured[where];
-    if (was) check((!was.page || now.page) && (was.table !== true || now.table), `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
+    if (was) check(now.over <= was.over + 1 + (was.over > 1 ? Math.max(now.name - was.name, 0) : 0), `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
     else if (Object.keys(measured).length) check(false, `${where}: widths not compared, the Unraid-alone pass did not measure this view`);
+    if (LIST[page]) {
+        const { crowded, off } = await settled(tab, headerRows, LIST[page]);
+        check(!crowded, `${where}: the incognito button ${crowded}`);
+        if (was) check(off === null || was.switchOff === null ? off === was.switchOff : Math.abs(off - was.switchOff) <= 1, `${where}: Unraid's view switch is ${off} px below the title bar's middle, with Unraid alone ${was.switchOff} px`);
+    }
     if (page === 'Docker') await mixedAutostart(tab, where);
     await tab.screenshot({ path: `${file}.png`, fullPage: true });
     if (PREVIEW[page]) {
@@ -740,6 +773,14 @@ async function fv3Steps(tab, v) {
     if (vmHeaderView(v)) await vmWidthsHold(tab, v);
     if (vmHeaderView(v)) await debugTells(tab, v);
     if (vmFixedView(v)) await underFixedHeight(v, async (fixed) => { await vmWidthsHold(tab, fixed); await debugTells(tab, fixed); });
+    if (scrollView(v) && was) {
+        const px = await fixedScroll(tab, v, () => waitEvents(tab, DRAWN[page]).then(() => tab.waitForSelector('#fv3-incognito-btn', { timeout: 20000 })));
+        check(px <= was.fixedScroll + 1, `${where} (listing height fixed): the page scrolls ${px} px, with Unraid alone ${was.fixedScroll} px`);
+        const { over } = await settled(tab, widths);
+        check(over <= was.fixedOver + 1, `${where} (listing height fixed): the page scrolls ${over} px sideways, with Unraid alone ${was.fixedOver} px`);
+        const overlaps = await tab.evaluate(bannerOverlaps, LIST[page]);
+        check(!overlaps, `${where} (listing height fixed): a banner above the list: ${overlaps}`);
+    }
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
@@ -748,7 +789,8 @@ async function fv3Steps(tab, v) {
     if (dragView(v)) await foldersDrag(tab, v);
 }
 
-// Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column
+// Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column, and the
+// columns keep their widths where the display is scaled
 async function columnsHoldText(tab, v) {
     const mode = HEADER_VIEWS[v.theme];
     await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
@@ -768,6 +810,8 @@ async function columnsHoldText(tab, v) {
                 .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
             const past = await settled(tab, columnOverruns);
             check(!past, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${past}`);
+            const scaled = await tab.evaluate(scaledColumns, '#docker_containers');
+            check(!scaled, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${scaled}`);
         }
     }
 }
@@ -949,12 +993,13 @@ async function exportsSave(tab, v) {
         check(file.test(name) && same(read(content), expected), `${v.where}: ${button} on the settings page saved ${name} with ${JSON.stringify(read(content))}`);
     };
     const names = (map) => Object.values(map).map((folder) => folder.name).sort();
+    const today = await tab.evaluate(() => new Date().toLocaleDateString('sv'));
     for (const [button, file, read, expected] of [
         ['tr:has-text("Media") button[onclick^="downloadDocker("]', /^Media\.json$/, (f) => [f.name], ['Media']],
         ['button[onclick="downloadDocker()"]', /^Docker\.json$/, names, ['Media', SPARE, 'Tools']],
         ['tr:has-text("Lab") button[onclick^="downloadVm("]', /^Lab\.json$/, (f) => [f.name], ['Lab']],
         ['button[onclick="downloadVm()"]', /^VM\.json$/, names, ['Lab']],
-        ['button[onclick="fv3ExportAll()"]', /^fv3-backup-\d{4}-\d\d-\d\d\.json$/, (f) => names(f.docker), ['Media', SPARE, 'Tools']],
+        ['button[onclick="fv3ExportAll()"]', new RegExp(`^fv3-backup-${today}\\.json$`), (f) => names(f.docker), ['Media', SPARE, 'Tools']],
     ]) await saves(button, file, read, expected);
     await withCssTool(v, async (saveStyle) => {
         await saveStyle({ toggle_style: 'pill' }, 'the pill toggle style');
@@ -979,6 +1024,8 @@ async function debugTells(tab, v) {
     check(file.version === '2099.01.01', `${v.where}: the debug file gives FV3's version as ${JSON.stringify(file.version)}`);
     check(file.unraidSettings?.display?.resize === (v.fixed ? '1' : '0') && env.pageState.listingHeightFixed === !!v.fixed,
         `${v.where}: the debug file tells the listing height as ${JSON.stringify(file.unraidSettings?.display?.resize)}, on the page as ${env.pageState.listingHeightFixed}`);
+    const address = JSON.stringify(file).includes(new URL(base).hostname), script = '/plugins/folder.view3/scripts/shared.js';
+    check(!address && env.perf.resources.some((r) => r.name.startsWith(script)), `${v.where}: the debug file ${address ? "holds the server's address" : `does not list ${script} by its path`}`);
     check(same(env.misaligned, { [table]: [] }), `${v.where}: with every row under its headers, the debug file says ${JSON.stringify(env.misaligned)}`);
     check(env.tableGeom?.overflow, `${v.where}: the debug file has no width measurements of the list`);
     const own = env.foreignInlineStyles.filter((style) => style.snippet.includes('fv3-'));
@@ -1258,8 +1305,10 @@ function pressedFrames(id) {
     });
 }
 
-// With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does
+// With every container in a folder, opening one changes the previews' width: the first frame painted already holds what the last one does.
+// In a window with room for every column: there an open folder's preview is narrower by the whole Uptime column
 async function previewsFitAtOnce(tab, v) {
+    await tab.setViewportSize({ width: 1920, height: SIZES[0][1] });
     await withCssTool(v, (saveStyle) => everyEntryInAFolder(tab, v, 'Docker', async (saveSettings) => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
         for (const [mode, { settings, style = {}, ...want }] of Object.entries(PREVIEW_MODES)) {
@@ -1344,6 +1393,8 @@ async function vmWidthsHold(tab, v) {
         check(!wrong, `${where}: with ${folder} open, ${wrong}`);
         await open(tab);
         await held(`with ${folder} opened and shut`);
+        const scaled = await tab.evaluate(scaledColumns, table);
+        check(!scaled, `${where}: ${scaled}`);
         if (width !== SIZES[0][0]) continue;
         const frames = await narrowedBox(tab, table);
         check(frames.every((o) => o <= 0), `${where}: the first 3 frames drawn after the list's box narrows 17 px run the VM list ${frames.join(', ')} px past it`);
@@ -1361,6 +1412,8 @@ async function vmWidthsHold(tab, v) {
         const named = await settled(tab, headerWidths, table);
         check(!long.runs.length && named[0] > floor + 1 && long.spare <= 12, `${where}: with a VM named ${LONG}, Name is ${named[0]} px, `
             + `its lines ${long.runs.length ? `${long.runs.join(', ')} wrapping or running past it` : `${long.spare} px short of its edge`}`);
+        const longScaled = await tab.evaluate(scaledColumns, table);
+        check(!longScaled, `${where}: with a VM named ${LONG}, ${longScaled}`);
         await rename(LONG, 'Home Assistant');
         await held('with the VM named back');
     }

@@ -1,12 +1,15 @@
 // The layout rules browser_test.js checks once FV3 has opened a folder, each from a fix FV3 has shipped, read in the page
 'use strict';
 
-// Whether the page, and the table wrapper where only the table scrolls (7.2's .TableContainer), fit without scrolling sideways
+// Whether the page, and the table wrapper where only the table scrolls (7.2's .TableContainer), fit without scrolling sideways. over: how
+// far the two scroll; name: the list's first column's width, 0 on a page without a list
 function widths() {
     const page = document.documentElement, table = document.querySelector('.TableContainer');
+    const past = (el) => (el ? el.scrollWidth - el.clientWidth : 0);
+    const name = document.querySelector('#docker_containers > thead th, #kvm_table > thead th');
     const fits = (el) => el.scrollWidth <= el.clientWidth + 1;
     const size = (el) => `${el.scrollWidth} of ${el.clientWidth} px`;
-    return { page: fits(page), table: table ? fits(table) : null, sizes: `page ${size(page)}${table ? `, table ${size(table)}` : ''}` };
+    return { page: fits(page), table: table ? fits(table) : null, over: past(page) + past(table), name: name ? name.offsetWidth : 0, sizes: `page ${size(page)}${table ? `, table ${size(table)}` : ''}` };
 }
 
 // Each rule's failure, '' when it holds. A folder against a loose container on its page (Unraid's name element, a link only
@@ -50,6 +53,43 @@ function layoutState(page) {
         }
     }
     return { rules: Object.fromEntries(Object.entries(rules).map(([rule, problems]) => [rule, problems.join('; ')])) };
+}
+
+// The rows between the title bar and the column headers. crowded: what the incognito button covers, '' when nothing; off: how far Unraid's
+// view switch is below the title bar's middle, px, where it is on the title bar (7.0 and 7.1's Docker page), else null
+function headerRows(list) {
+    const { over, box } = window.fv3Test;
+    const title = box('div.title'), head = document.querySelector(list).closest('table').tHead.getBoundingClientRect();
+    const button = box('#fv3-incognito-btn'), knob = box('.advancedview ~ .switch-button-background');
+    const crowded = [!button && 'cannot be seen', over(button, title) && 'covers the title bar', over(button, head) && 'covers the column headers'].filter(Boolean).join(' and ');
+    return { crowded, off: over(knob, title) ? Math.round((knob.top + knob.bottom - title.top - title.bottom) / 2) : null };
+}
+
+// What overlaps an FV3 banner above the list, '' when nothing: shown with the incognito button in place, then before the button is added
+async function bannerOverlaps(list) {
+    const { over, box, banners } = window.fv3Test, shown = banners.length, log = console.error, problems = [], text = 'A banner of the test';
+    // FV3 logs each banner as an error, which would fail the view
+    console.error = (...args) => { if (!args.includes(text)) log.apply(console, args); };
+    try {
+        for (const early of [false, true]) {
+            const bar = document.querySelector('.fv3-incognito-bar') || document.querySelector('#fv3-incognito-btn');
+            if (early) bar.remove();
+            window.fv3ShowBanner(text, 'error');
+            if (early) window.fv3IncognitoRefresh();
+            const banner = box('.fv3-banner'), button = box('#fv3-incognito-btn');
+            const on = Object.entries({ 'title bar': box('div.title'), 'incognito button': button, 'column headers': document.querySelector(list).closest('table').tHead.getBoundingClientRect() })
+                .filter(([, part]) => over(banner, part)).map(([part]) => part);
+            const wrong = [!banner && 'it cannot be seen', !button && 'the button cannot be seen', on.length && `it overlaps the ${on.join(' and the ')}`].filter(Boolean);
+            if (wrong.length) problems.push(`shown ${early ? 'before' : 'after'} the incognito button, ${wrong.join(' and ')}`);
+            window.fv3HideBanner(text);
+            // The list of banners shown is filled after this script yields
+            await new Promise((done) => setTimeout(done));
+        }
+    } finally {
+        console.error = log;
+    }
+    banners.splice(shown);
+    return problems.join('; ');
 }
 
 // The Docker rows' colours, '' when they hold: Unraid's stripes (a probe table beside the list) until the CSS Tool's two are set.
@@ -248,6 +288,26 @@ function switchLines([list, mixed, onPart]) {
     return problems.slice(0, 3).join('; ');
 }
 
+// '' when a list's columns are as wide at a devicePixelRatio of 1.25 (browser zoom, display scaling), where FV3 leaves the table in auto
+// layout, as at the page's own; else the first that is not. Fixed layout's 2 px of rounding room may go to any column
+function scaledColumns(table) {
+    const own = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const headers = [...document.querySelectorAll(`${table} > thead > tr > th`)];
+    const draw = () => (table === '#kvm_table' ? fv3TryLockVmWidths() : window.fv3ApplyCachedWidths());
+    const read = () => { draw(); return headers.map((th) => th.getBoundingClientRect().width); };
+    const plain = read();
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1.25 });
+    try {
+        const scaled = read(), layout = getComputedStyle(document.querySelector(table)).tableLayout;
+        if (layout !== 'auto') return `the table's layout is ${layout} at a scale of 1.25, so nothing was compared`;
+        const i = scaled.findIndex((w, n) => Math.abs(w - plain[n]) > 2.5);
+        return i < 0 ? '' : `the ${headers[i].textContent.trim()} column is ${Math.round(scaled[i])} px wide at a scale of 1.25, ${Math.round(plain[i])} px at 1`;
+    } finally {
+        Object.defineProperty(window, 'devicePixelRatio', own);
+        draw();
+    }
+}
+
 // A container's hidden autostart label made longer than any shown, '' when Autostart measures as wide while it is hidden as once it
 // shows (a switch flipped later shows it, nothing measures again) and, shown, it ends in its cell beside its switch. The page is put back
 function hiddenLabelFits(name) {
@@ -385,4 +445,4 @@ async function insetOutlinesFit(long) {
     return problems.join('; ');
 }
 
-module.exports = { widths, layoutState, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit };
+module.exports = { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit };

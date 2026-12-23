@@ -38,14 +38,8 @@ const fv3VmNameFit = (rows) => {
     }
 };
 
-// px taken from the middle columns, each in proportion to its room above its narrowest
-const fv3TakeFromMiddle = (cols, least, px) => {
-    const last = cols.length - 1;
-    const room = cols.map((w, j) => (j === 0 || j === last ? 0 : Math.max(w - least[j], 0)));
-    const total = room.reduce((a, b) => a + b, 0);
-    const take = Math.min(px, total);
-    return cols.map((w, j) => (room[j] ? w - take * room[j] / total : w));
-};
+// px taken from the middle columns only (fv3TakeWidth)
+const fv3TakeFromMiddle = (cols, least, px) => fv3TakeWidth(cols, cols.map((w, j) => (j && j < cols.length - 1 ? least[j] : w)), px);
 // The VM list's columns, measured with every folder's VMs in on each draw, box resize, font or FV3 style load and folder switch turning
 // mixed or back. Name fits its longest name within 300 px and Unraid's 25%, no narrower than its cells allow; Autostart fits its widest switch
 let fv3VmWidthRuns = 0;
@@ -53,7 +47,7 @@ const fv3LockVmWidths = () => {
     const tbl = document.querySelector('#kvm_table');
     const headers = tbl ? Array.from(tbl.querySelectorAll(':scope > thead > tr > th')) : [];
     if (!headers.length) return;
-    headers.forEach(th => { th.style.removeProperty('width'); th.style.removeProperty('box-sizing'); });
+    headers.forEach(th => ['width', 'min-width', 'box-sizing'].forEach(p => th.style.removeProperty(p)));
     tbl.style.removeProperty('table-layout');
     tbl.style.removeProperty('min-width');
     const last = headers.length - 1;
@@ -83,7 +77,11 @@ const fv3LockVmWidths = () => {
             fv3PutStyle(tbl, style);
         }
     }));
-    headers.forEach((th, i) => { th.style.boxSizing = 'border-box'; th.style.width = cols[i] + (i === last ? gutter : 0) + 'px'; });
+    headers.forEach((th, i) => {
+        th.style.boxSizing = 'border-box';
+        // min-width too: in auto layout (fv3LockedLayout) Unraid's inline 220 px on the VMs' name cells outranks the header's width
+        th.style.width = th.style.minWidth = cols[i] + (i === last ? gutter : 0) + 'px';
+    });
     tbl.style.minWidth = cols.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();
     fv3PinRows(tbl, cols, [['.folder > td[colspan]', 1, last - 1]]);
