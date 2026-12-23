@@ -47,7 +47,7 @@ const fv3LockVmWidths = () => {
     const tbl = document.querySelector('#kvm_table');
     const headers = tbl ? Array.from(tbl.querySelectorAll(':scope > thead > tr > th')) : [];
     if (!headers.length) return;
-    headers.forEach(th => { th.style.removeProperty('width'); th.style.removeProperty('box-sizing'); });
+    headers.forEach(th => ['width', 'min-width', 'box-sizing'].forEach(p => th.style.removeProperty(p)));
     tbl.style.removeProperty('table-layout');
     tbl.style.removeProperty('min-width');
     const last = headers.length - 1;
@@ -77,7 +77,11 @@ const fv3LockVmWidths = () => {
             fv3PutStyle(tbl, style);
         }
     }));
-    headers.forEach((th, i) => { th.style.boxSizing = 'border-box'; th.style.width = cols[i] + (i === last ? gutter : 0) + 'px'; });
+    headers.forEach((th, i) => {
+        th.style.boxSizing = 'border-box';
+        // min-width too: in auto layout (fv3LockedLayout) Unraid's inline 220 px on the VMs' name cells outranks the header's width
+        th.style.width = th.style.minWidth = cols[i] + (i === last ? gutter : 0) + 'px';
+    });
     tbl.style.minWidth = cols.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();
     fv3PinRows(tbl, cols, [['.folder > td[colspan]', 1, last - 1]]);

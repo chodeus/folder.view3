@@ -810,7 +810,7 @@ async function columnsHoldText(tab, v) {
                 .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
             const past = await settled(tab, columnOverruns);
             check(!past, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${past}`);
-            const scaled = await tab.evaluate(scaledColumns);
+            const scaled = await tab.evaluate(scaledColumns, '#docker_containers');
             check(!scaled, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${scaled}`);
         }
     }
@@ -1393,6 +1393,8 @@ async function vmWidthsHold(tab, v) {
         check(!wrong, `${where}: with ${folder} open, ${wrong}`);
         await open(tab);
         await held(`with ${folder} opened and shut`);
+        const scaled = await tab.evaluate(scaledColumns, table);
+        check(!scaled, `${where}: ${scaled}`);
         if (width !== SIZES[0][0]) continue;
         const frames = await narrowedBox(tab, table);
         check(frames.every((o) => o <= 0), `${where}: the first 3 frames drawn after the list's box narrows 17 px run the VM list ${frames.join(', ')} px past it`);
@@ -1410,6 +1412,8 @@ async function vmWidthsHold(tab, v) {
         const named = await settled(tab, headerWidths, table);
         check(!long.runs.length && named[0] > floor + 1 && long.spare <= 12, `${where}: with a VM named ${LONG}, Name is ${named[0]} px, `
             + `its lines ${long.runs.length ? `${long.runs.join(', ')} wrapping or running past it` : `${long.spare} px short of its edge`}`);
+        const longScaled = await tab.evaluate(scaledColumns, table);
+        check(!longScaled, `${where}: with a VM named ${LONG}, ${longScaled}`);
         await rename(LONG, 'Home Assistant');
         await held('with the VM named back');
     }

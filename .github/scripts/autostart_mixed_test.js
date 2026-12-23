@@ -435,11 +435,12 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         const redrawn = () => { const { runs } = t.p.w.fv3GetWidthState(); t.p.w.fv3ReplayOrMeasureWidths(); return t.p.w.fv3GetWidthState().runs - runs; };
         // The same after app-a's Uptime grew by 60 px: Uptime's width
         const grow = () => { value[9] += 60; nat[9] += 60; redrawn(); return parseFloat(t.p.$('#docker_containers > thead > tr > th')[9].style.width); };
-        // The list at a display scale: the right padding of each cell in app-a's row, and in a folder's
+        // The list at a display scale: the widths app-a's cells and the headers are capped at
         const scaled = (ratio) => {
             t.p.w.devicePixelRatio = ratio;
             t.p.w.fv3ApplyCachedWidths();
-            return ['#ct-app-a', '#docker_list > tr.folder:has(> td[colspan="5"])'].map((row) => [...t.p.$(row)[0].cells].map((td) => parseFloat(t.p.w.getComputedStyle(td).paddingRight)));
+            return { cells: [...new Set([...t.p.$('#ct-app-a')[0].cells].map((td) => t.p.w.getComputedStyle(td).maxWidth))],
+                headers: t.p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.maxWidth)) };
         };
         return { redrawn, grow, scaled, cols: t.p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.width)),
             saved: t.p.w.fv3GetWidthState().snapshots.expanded, min: t.p.$('#docker_containers')[0].style.minWidth, errors: t.p.errors };
@@ -478,8 +479,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         const again = [fits.redrawn(), over.redrawn()];
         check('docker widths, a list too narrow: a refresh draws it from its saved widths, not measured again', same(again, [0, 0]), { again });
         const [plain, scaled] = [over.scaled(1), over.scaled(1.25)];
-        check('docker widths, a list too narrow: at a 125 % display scale the narrowed columns give up their right padding, a folder\'s preview keeps its own',
-            same(plain, [Array(10).fill(20), Array(6).fill(20)]) && same(scaled, [[20, 20, 0, 0, 0, 0, 0, 20, 0, 0], [20, 20, 20, 20, 0, 0]]), { plain, scaled });
+        check('docker widths, a list too narrow: at a 125 % display scale no label and no cell of a container widens its column',
+            same(scaled, { cells: ['0px'], headers: over.cols }) && same(plain.cells, ['none']), { plain, scaled });
         const grown = over.grow();
         check("docker widths: an Uptime grown past its narrowed column is measured again and stays whole", grown === 228, { grown });
         check('docker widths, a list too narrow: no page errors', same([...fits.errors, ...over.errors], []), { fits: fits.errors, over: over.errors });

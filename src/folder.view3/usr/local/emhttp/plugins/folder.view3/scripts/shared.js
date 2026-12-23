@@ -2162,7 +2162,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     document.getElementById(STYLE_ID)?.remove();
     // A width-0 column's label and cells are shrunk away too (fv3ApplyCachedWidths): they are measured at their own size
     document.getElementById('fv3-zerocol-style')?.remove();
-    headers.forEach(th => { th.style.width = ''; th.style.boxSizing = ''; th.style.padding = ''; th.style.fontSize = ''; th.style.overflow = ''; });
+    headers.forEach(th => { th.style.width = ''; th.style.maxWidth = ''; th.style.boxSizing = ''; th.style.padding = ''; th.style.fontSize = ''; th.style.overflow = ''; });
     tbl.style.tableLayout = '';
     tbl.style.minWidth = '';
     void tbl.offsetHeight;
@@ -2326,7 +2326,6 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
         verCap,
         targetW,
         gutter,
-        natural: maxCols.map(Math.ceil),
         // CPU & Memory narrower than its widest text in either snapshot: stats that outgrow it measure again (fv3RefitStatsWidths)
         statsEased: loadIdx >= 0 && Math.min(expanded[loadIdx], collapsed[loadIdx]) < Math.ceil(maxCols[loadIdx]),
         headerCount: headers.length,
@@ -2465,7 +2464,8 @@ window.fv3ApplyCachedWidths = () => {
     headers.forEach((th, i) => {
         if (snap.displayHidden[i]) return;
         th.style.boxSizing = 'border-box';
-        th.style.width = widths[i] + (i === lastShown ? gutter : 0) + 'px';
+        // max-width: in auto layout (fv3LockedLayout) a label wider than its column would widen it
+        th.style.width = th.style.maxWidth = widths[i] + (i === lastShown ? gutter : 0) + 'px';
         if (widths[i] === 0) {
             th.style.padding = '0';
             th.style.fontSize = '0';
@@ -2478,23 +2478,18 @@ window.fv3ApplyCachedWidths = () => {
         }
     });
     // Zero the body-cell padding of any width-0 column too, else it overflows and Firefox shows a
-    // phantom scrollbar (#177). A folder's preview spans the middle columns: only the trailing ones have a cell of their own in its row
-    const cellsOf = (i) => `#docker_containers > tbody > tr${i < 7 ? ':not(.folder)' : ''} > td:nth-last-child(${snap.headerCount - i})`;
-    // Auto layout (fv3LockedLayout) draws no column narrower than its text and both paddings: a narrowed one gives up the right padding,
-    // where fixed layout lets the text run into it
-    const auto = fv3LockedLayout() === 'auto';
-    const rules = widths.map((w, i) => {
-        if (snap.displayHidden[i]) return '';
-        if (w === 0) return `${cellsOf(i)} { padding-left: 0; padding-right: 0; }`;
-        return auto && w < snap.natural[i] ? `#docker_containers > thead > tr > th:nth-child(${i + 1}), ${cellsOf(i)} { padding-right: 0; }` : '';
-    }).join('');
-    let padStyle = document.getElementById('fv3-zerocol-style');
-    if (rules && !padStyle) {
-        padStyle = document.createElement('style');
-        padStyle.id = 'fv3-zerocol-style';
-        document.head.appendChild(padStyle);
+    // phantom scrollbar (#177). Trailing columns, so nth-last-child is colspan-safe.
+    const rules = widths.map((w, i) => (w === 0 && !snap.displayHidden[i]
+        ? `#docker_containers > tbody > tr > td:nth-last-child(${snap.headerCount - i}) { padding-left: 0; padding-right: 0; }` : ''));
+    // In auto layout a cell's text would widen its column: it runs into the padding instead, as in fixed layout
+    if (fv3LockedLayout() === 'auto') rules.push('#docker_containers > tbody > tr > td { max-width: 0; }');
+    let cellStyle = document.getElementById('fv3-zerocol-style');
+    if (!cellStyle) {
+        cellStyle = document.createElement('style');
+        cellStyle.id = 'fv3-zerocol-style';
+        document.head.appendChild(cellStyle);
     }
-    if (padStyle) padStyle.textContent = rules;
+    cellStyle.textContent = rules.join('');
     // Pin min-width to the snapshot total so the table reaches full width and the container can scroll
     tbl.style.minWidth = widths.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();
