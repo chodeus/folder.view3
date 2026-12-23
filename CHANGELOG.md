@@ -2,6 +2,12 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: Docker's headers no longer run together when the list scrolls sideways
+- fix: a long folder name is cut short, so its open button stays in view
+- fix: three CSS Tool settings that did nothing now work, or are gone
+
 ## 2026.12.23.1 (beta)
 
 - Improved: The debug file hides your server's address in links, and its local and Tailscale IPs
