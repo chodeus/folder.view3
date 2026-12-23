@@ -2,6 +2,17 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Improved: The debug file hides your server's address in links, and its local and Tailscale IPs
+- Fixed: Docker's list no longer scrolls sideways further than its text needs
+- Fixed: The Docker and VM columns keep their proportions at browser zoom and display scaling
+- Fixed: Long VM descriptions wrap on a phone instead of widening the list
+- Fixed: With a fixed listing height, the page no longer scrolls further than Unraid's own
+- Fixed: On Unraid 7.1, the Basic View switch is back in place and error banners no longer cover the headers
+- Fixed: On Unraid 7.0, the incognito button no longer covers the title bar in Gray and Azure
+- Fixed: Export Everything names its file with your local date
+
 ## 2026.12.22.3 (beta)
 
 - Improved: The debug file now records the settings that change how your lists are drawn
