@@ -4,9 +4,13 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: Docker's headers no longer run together when the list scrolls sideways
-- fix: a long folder name is cut short, so its open button stays in view
-- fix: three CSS Tool settings that did nothing now work, or are gone
+- Improved: A long folder name on Docker and VMs is cut short with "…" and shows in full on hover, so its open button stays in view
+- Improved: Long VM names get as much room as Unraid gives them
+- Fixed: Docker's column headers no longer run together when the list scrolls sideways
+- Fixed: Docker's columns no longer move when the first CPU and memory stats arrive
+- Fixed: The CSS Tool's "Chevron color" now colors the folder's arrow
+- Fixed: The CSS Tool's "App name max width" did nothing on Docker and VMs. It is now "Folder name max width" under Dashboard, where it works
+- Removed: The CSS Tool's "Row separator bg", which did nothing; "Separator color" sets the line
 
 ## 2026.12.23.1 (beta)
 
