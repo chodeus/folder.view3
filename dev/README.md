@@ -71,12 +71,12 @@ Override these in your custom CSS by redefining them in `:root`. All are defined
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `--fv3-folder-name-width` | `220px` | Width of the folder name cell |
 | `--fv3-folder-preview-height` | `3.5em` | Height of the collapsed folder preview bar |
 | `--fv3-folder-preview-radius` | `4px` | Border radius of the preview bar |
 | `--fv3-folder-icon-spacing` | `4px` | Gap between container icons in preview |
 | `--fv3-folder-preview-wrapper-margin` | `10px` | Left margin of each preview icon wrapper |
 | `--fv3-folder-name-min-width` | `220px` | Minimum width of folder name cell |
+| `--fv3-folder-name-max-width` | `min(300px, 100vw - 120px)` | Maximum width of a folder's icon, name and button together; a longer name ends in "…". A wider min width wins |
 | `--fv3-folder-name-gap` | `4px` | Gap between folder name elements |
 | `--fv3-folder-row-padding` | `0` | Padding around folder rows |
 | `--fv3-folder-row-radius` | `0` | Border radius on folder rows |
@@ -534,7 +534,7 @@ The outer `.tooltipster-base` is now `background: transparent;` so the tooltipst
 
 | Goal | CSS |
 |------|-----|
-| Change folder name width | `:root { --fv3-folder-name-width: 180px; }` |
+| Give long folder names more room | `:root { --fv3-folder-name-max-width: 400px; }` |
 | Change preview bar height | `:root { --fv3-folder-preview-height: 2.5em; }` |
 | Style folder name text | `.folder-name-sub .folder-appname { font-size: 1.5rem; font-weight: bold; }` |
 | Style folder icon | `.folder-img { width: 36px; height: 36px; }` |
