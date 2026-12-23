@@ -702,13 +702,14 @@ window.fv3AttachAdvancedPreview = function({ triggerEl, ct, folder, id, containe
             fv3Debug('tooltipster', ct.shortId, 'Listening for fv3-stats-update.');
 
             // Tooltipster closes on a click inside <body>; one in the blank space below the page's content lands on <html>.
-            // So does a drag out of the popup released there (text being selected): the press must have landed on <html> too
+            // So does a drag between the popup and that space (text being selected): press and release must both land on <html>
             const html = document.documentElement;
-            let pressed = false;
+            let blank = false;
             blankClicks = new AbortController();
             const heard = { capture: true, signal: blankClicks.signal };
-            html.addEventListener('mousedown', (e) => { pressed = e.target === html; }, heard);
-            html.addEventListener('click', (e) => { if (pressed && e.target === html) instance.close(); }, heard);
+            html.addEventListener('mousedown', (e) => { blank = e.target === html; }, heard);
+            html.addEventListener('mouseup', (e) => { blank = blank && e.target === html; }, heard);
+            html.addEventListener('click', (e) => { if (blank && e.target === html) instance.close(); }, heard);
 
             if (fv3Incognito) fv3IncognitoScrubTooltip($(tooltipDomEl)[0], ct.info.Name);
 

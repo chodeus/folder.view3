@@ -578,7 +578,7 @@ async function openPreview(tab, page) {
         .catch(() => { throw new Error('the advanced preview did not open within 10 s'); });
 }
 
-// In a window taller than the page: a click in the popup, or text dragged over and let go in the blank space below the page, keeps it open;
+// In a window taller than the page: a click in the popup, or a drag between its text and the blank space below the page, keeps it open;
 // a click in that space closes it. In a tab of its own, as nameRoom's: nothing may leave the Dashboard
 async function previewShutsBelowPage(drawn, v) {
     const tab = watched(await drawn.context().newPage(), v);
@@ -600,12 +600,17 @@ async function previewShutsBelowPage(drawn, v) {
     }, end);
     if (!blank) throw new Error(`no blank space below the page at ${Math.round(x)},${Math.round(y)} to click`);
     const text = await tab.locator('.tooltipster-base .preview-actual-name .appname').first().boundingBox();
-    await tab.mouse.move(text.x + 2, text.y + text.height / 2);
-    await tab.mouse.down();
-    await tab.mouse.move(x, y, { steps: 5 });
-    await tab.mouse.up();
-    await tab.waitForTimeout(1000);
-    if (!check(await popups() === 1, `${v.where}: text dragged over in the advanced preview and let go below the page closed it`)) return;
+    const inside = [text.x + 2, text.y + text.height / 2];
+    for (const [from, to, what] of [[inside, [x, y], 'from the advanced preview let go below the page'], [[x, y], inside, 'from below the page let go in the advanced preview']]) {
+        // A press on text still selected would drag that text, and send no click
+        await tab.evaluate(() => getSelection().removeAllRanges());
+        await tab.mouse.move(...from);
+        await tab.mouse.down();
+        await tab.mouse.move(...to, { steps: 5 });
+        await tab.mouse.up();
+        await tab.waitForTimeout(1000);
+        if (!check(await popups() === 1, `${v.where}: a drag ${what} closed it`)) return;
+    }
     await tab.mouse.click(x, y);
     await tab.waitForTimeout(1000);
     check(await popups() === 0, `${v.where}: the advanced preview stays open on a click in the blank space below the page`);

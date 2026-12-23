@@ -376,15 +376,20 @@ const addRow = (p, id) => p.$(`<table><tr><td><span class="cpu-${id}">0%</span><
         let closes = 0;
         tip.close = () => { closes++; close(); };
         const html = p.w.document.documentElement;
-        // As a browser sends them: a press let go elsewhere clicks what holds both elements
-        const click = (el, pressed = el) => [[pressed, 'mousedown'], [el, 'click']].forEach(([on, type]) => on.dispatchEvent(new p.w.MouseEvent(type, { bubbles: true })));
+        const send = (el, ...types) => types.forEach((type) => el.dispatchEvent(new p.w.MouseEvent(type, { bubbles: true })));
+        const click = (el) => send(el, 'mousedown', 'mouseup', 'click');
+        // As a browser can send it: a press let go elsewhere clicks what holds both elements
+        const drag = (from, to) => { send(from, 'mousedown'); send(to, 'mouseup'); send(html, 'click'); };
         tip.open();
         click(tip.el);
         check('A click in the popup: FV3 leaves it open', closes === 0 && tip.el, closes);
-        click(tip.el, html);
+        send(html, 'mousedown', 'mouseup');
+        send(tip.el, 'click');
         check('A press on the scrollbar, which sends no click, then a key press on a link in the popup: it stays open', closes === 0 && tip.el, closes);
-        click(html, tip.el);
+        drag(tip.el, html);
         check('Text dragged over in the popup and let go below the page: it stays open', closes === 0 && tip.el, closes);
+        drag(html, tip.el);
+        check('A drag from below the page let go in the popup: it stays open', closes === 0 && tip.el, closes);
         click(html);
         check('A click below the page: the popup closes', closes === 1 && !tip.el, closes);
         click(html);
