@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
+const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -251,6 +251,8 @@ const toggleView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === S
 const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // Unraid's list request failing, and folders dragged to other places: the same theme at its second width. The window is the first width's
 const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[1][0];
+// Long names in both lists, at three widths: the same theme (its menu at the side) in its narrowest view
+const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[2][0];
 // The debug file's Dashboard part: in one theme and one size
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
@@ -730,10 +732,17 @@ async function fv3Steps(tab, v) {
         check(!outline, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${outline}`);
     }
     if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
-    // Where Unraid alone scrolls too: no further than it, but for the first column, which holds folder names (--fv3-folder-name-min-width)
+    // Where Unraid alone scrolls too: no further than it, but for the columns FV3 sizes for its own text, and a scrollbar the page gained
     const now = await tab.evaluate(widths), was = measured[where];
-    if (was) check(now.over <= was.over + 1 + (was.over > 1 ? Math.max(now.name - was.name, 0) : 0), `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
+    const wider = was?.over > 1 ? now.own.reduce((px, w, i) => px + Math.max(w - was.own[i], 0), was.seen - now.seen) : 0;
+    if (was) check(now.over <= was.over + 1 + wider, `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
     else if (Object.keys(measured).length) check(false, `${where}: widths not compared, the Unraid-alone pass did not measure this view`);
+    if (page === 'Docker') {
+        const [gap, pair] = await settled(tab, labelGap);
+        check(gap >= LABEL_GAP, `${where}: the headers ${pair} are ${gap} px apart, not ${LABEL_GAP} or more`);
+        // Squeezed columns that still scroll gain nothing: a list too wide for the window keeps Unraid's own width
+        if (was && now.over > 1) check(now.over >= was.over - 1, `${where}: Docker's columns are squeezed although the list still scrolls: ${now.sizes} (Unraid alone ${was.sizes})`);
+    }
     if (LIST[page]) {
         const { crowded, off } = await settled(tab, headerRows, LIST[page]);
         check(!crowded, `${where}: the incognito button ${crowded}`);
@@ -777,10 +786,14 @@ async function fv3Steps(tab, v) {
         const px = await fixedScroll(tab, v, () => waitEvents(tab, DRAWN[page]).then(() => tab.waitForSelector('#fv3-incognito-btn', { timeout: 20000 })));
         check(px <= was.fixedScroll + 1, `${where} (listing height fixed): the page scrolls ${px} px, with Unraid alone ${was.fixedScroll} px`);
         const { over } = await settled(tab, widths);
-        check(over <= was.fixedOver + 1, `${where} (listing height fixed): the page scrolls ${over} px sideways, with Unraid alone ${was.fixedOver} px`);
+        // Unraid's fixed height wraps the values of a list too wide for the window: FV3 keeps them on one line, as at the automatic height,
+        // and the list's own scrollbar adds its width
+        const bar = await tab.evaluate((list) => { const el = document.querySelector(list); return el.offsetWidth - el.clientWidth; }, LIST[page]);
+        check(over <= Math.max(was.fixedOver, now.over + bar) + 1, `${where} (listing height fixed): the page scrolls ${over} px sideways, with Unraid alone ${was.fixedOver} px and at the automatic height ${now.over} px`);
         const overlaps = await tab.evaluate(bannerOverlaps, LIST[page]);
         check(!overlaps, `${where} (listing height fixed): a banner above the list: ${overlaps}`);
     }
+    if (longNamesView(v)) await longNames(tab, v);
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
@@ -788,6 +801,9 @@ async function fv3Steps(tab, v) {
     if (dragView(v)) await listRequestsFail(tab, v);
     if (dragView(v)) await foldersDrag(tab, v);
 }
+
+// Unraid's 26 px between two header labels is one cell's 20 px right padding and the next one's 6 px left: FV3 leaves a quarter of the first
+const LABEL_GAP = 11;
 
 // Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column, and the
 // columns keep their widths where the display is scaled
@@ -812,6 +828,8 @@ async function columnsHoldText(tab, v) {
             check(!past, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${past}`);
             const scaled = await tab.evaluate(scaledColumns, '#docker_containers');
             check(!scaled, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${scaled}`);
+            const [gap, pair] = await settled(tab, labelGap);
+            check(gap >= LABEL_GAP, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, the headers ${pair} are ${gap} px apart, not ${LABEL_GAP} or more`);
         }
     }
 }
@@ -845,15 +863,23 @@ async function savedOrder(v, page) {
         { names: order.join(';'), index: order.map((_, i) => i).join(';'), csrf_token: fakeToken }, `Unraid's saved ${page} order put back`);
 }
 
-async function everyEntryInAFolder(tab, v, page, body) {
-    const { type, id, folder, loose } = FILL[page];
+// A page's folder as saved, and a function that saves another in its place; null, a failed check, where it cannot be read
+async function savedFolder(v, page) {
+    const { type, id, folder } = FILL[page];
     const saved = await admin.get(`${base}/plugins/folder.view3/server/read.php?type=${type}`);
     const kept = saved.ok() ? (await saved.json())[id] : undefined;
-    if (!check(kept, `${v.where}: no ${folder} folder to save ${loose.join(' and ')} into: status ${saved.status()}`)) return;
+    if (!check(kept, `${v.where}: no ${folder} folder to save another in place of: status ${saved.status()}`)) return null;
+    return { kept, save: (content, what) => post(admin, '/plugins/folder.view3/server/update.php', { type, id, csrf_token: fakeToken, content: JSON.stringify(content) }, what) };
+}
+
+async function everyEntryInAFolder(tab, v, page, body) {
+    const { folder, loose } = FILL[page];
+    const own = await savedFolder(v, page);
+    if (!own) return;
+    const { kept, save } = own;
     // An entry that joins a folder moves into its block of Unraid's saved order and stays there when it leaves: saved back too
     const reorder = await savedOrder(v, page);
     if (!reorder) return;
-    const save = (content, what) => post(admin, '/plugins/folder.view3/server/update.php', { type, id, csrf_token: fakeToken, content: JSON.stringify(content) }, what);
     try {
         // Orphan images left out: no folder holds one, and its row keeps the list at an open folder's wider columns
         await tab.route(LIST_URL.Docker, async (route) => {
@@ -870,7 +896,7 @@ async function everyEntryInAFolder(tab, v, page, body) {
     }
 }
 
-// A VM name past the Name column's narrowest in Chromium and Firefox (229 px with the fake's fonts), within its 300 px cap
+// A VM name past the Name column's narrowest in Chromium and Firefox (229 px with the fake's fonts), within Unraid's own width for it
 const LONG = 'Home Assistant OS backup server 01';
 // Where FV3 counts the times it sized a page's columns, and the page's table
 const SIZED = { Docker: ['fv3GetWidthState', "Docker's columns"], VMs: ['fv3GetVmWidthState', "the VM list's columns"] };
@@ -881,6 +907,51 @@ async function resizeTo(tab, width, page = 'Docker') {
     await tab.setViewportSize({ width, height: SIZES[0][1] });
     await tab.waitForFunction(([s, n]) => window[s]().runs > n, [state, runs], { timeout: 5000 })
         .catch(() => { throw new Error(`FV3 did not size ${what} again within 5 s of the window becoming ${width} px wide`); });
+}
+
+// A folder's name past its 300 px (--fv3-folder-name-max-width), and a container's or VM's with no space to wrap at
+const LONG_FOLDER = 'Media servers, streaming, hardware transcoding and subtitle automation stack';
+const LONG_ENTRY = 'averylongcontainerorvmnamewithoutonespacethatiswiderthananyfoldernamemaybedrawn';
+
+// The page's folder given a long name: it ends in an ellipsis with its button right after it, in view at every width, and its full name on
+// hover, the other folders' names whole. Then a long container or VM name: all of it shows, on one line, and the folders stay as they were
+async function longNames(tab, v) {
+    const { folder, loose } = FILL[v.page], list = LIST[v.page];
+    const own = await savedFolder(v, v.page);
+    if (!own) return;
+    try {
+        await own.save({ ...own.kept, name: LONG_FOLDER }, `${folder} given a long name`);
+        for (const width of [SIZES[0][0], 1000, 390]) {
+            const where = `${v.where}, ${width} px`;
+            await tab.setViewportSize({ width, height: SIZES[0][1] });
+            await load(tab, v);
+            await waitEvents(tab, DRAWN[v.page]).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN[v.page].join(', ')})`); });
+            const drawn = await settled(tab, folderNames, list);
+            check(drawn[LONG_FOLDER], `${where}: no folder named ${LONG_FOLDER} among ${Object.keys(drawn).join(', ')}`);
+            const held = (now, after) => Object.entries(now).forEach(([name, n]) => {
+                const long = name === LONG_FOLDER;
+                check(n.block <= 300, `${where}: ${after}, ${name}'s icon, name and button take ${n.block} px together, not 300 or less`);
+                check(n.past <= 0, `${where}: ${after}, ${name}'s button runs ${n.past} px past the list's visible edge`);
+                check(n.cut === long && !n.over, `${where}: ${after}, ${name}'s name ${n.over ? 'runs on under its button' : long ? 'does not end in an ellipsis' : 'is cut short'}`);
+                check(n.title === name, `${where}: ${after}, ${name} on hover reads ${JSON.stringify(n.title)}`);
+            });
+            held(drawn, 'as drawn');
+            const [state] = SIZED[v.page];
+            const runs = await tab.evaluate((s) => window[s]().runs, state);
+            await tab.evaluate(([rows, from, to, page]) => {
+                [...document.querySelectorAll(`${rows} > tr:not(.folder) > td:first-child span.inner > :first-child`)].find((el) => el.textContent.trim() === from).textContent = to;
+                if (page === 'Docker') { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); } else fv3ScheduleVmWidths();
+            }, [list, loose[0], LONG_ENTRY, v.page]);
+            await tab.waitForFunction(([s, n]) => window[s]().runs > n, [state, runs], { timeout: 5000 });
+            const after = `with ${loose[0]} named ${LONG_ENTRY}`;
+            held(await settled(tab, folderNames, list), after);
+            const entry = await settled(tab, entryName, [list, LONG_ENTRY]);
+            check(entry?.lines === 1 && entry.past <= 0, `${where}: ${after}, its name ${entry ? `takes ${entry.lines} lines and ends ${entry.past} px past its cell` : 'is not in the list'}`);
+            await tab.screenshot({ path: `${v.file}-long-names-${width}.png` });
+        }
+    } finally {
+        await own.save(own.kept, `${folder} saved back`).catch((e) => check(false, `${v.where}: ${e.message}`));
+    }
 }
 
 // Every container in a folder: Media opened in a 1600 px window and shut, the window narrowed to 1000 px with every folder shut,
@@ -926,8 +997,8 @@ async function widestStats(tab, v) {
     return check(sent === 2, `${v.where}: stats sent for ${sent} folders' first containers, not Media's and Tools'`);
 }
 
-// Every container in a folder, every folder shut, in the narrowest window under SIZES[0] too narrow for CPU & Memory's widest text: the
-// list still fits it, and the first stats too wide for that column move the columns at most once, to where each line fits
+// Every container in a folder, every folder shut, in the narrowest window the list fits, where every column is at its narrowest: the
+// widest stats fit CPU & Memory and move no column
 async function statsTight(tab, v) {
     await everyEntryInAFolder(tab, v, 'Docker', async () => {
         await tab.context().addCookies([{ name: 'docker_listview_mode', value: 'advanced', url: base }]);
@@ -935,34 +1006,27 @@ async function statsTight(tab, v) {
         await load(tab, v);
         await waitEvents(tab, DRAWN.Docker).catch(() => { throw new Error(`FV3 did not finish drawing within 20 s (${DRAWN.Docker.join(', ')})`); });
         if (!(await allInFolder(tab, 'Docker', v.where))) return;
-        // The narrowest such window, to the pixel: there the column gives way the most
-        let width = 0;
-        for (let w = SIZES[0][0], step = 10; w > SIZES[0][0] - 400; w -= step) {
-            if (w < SIZES[0][0]) await resizeTo(tab, w);
-            if (await tab.evaluate(() => window.fv3GetWidthState().snapshots.statsEased)) width = w;
-            else if (width && step > 1) [w, step] = [width, 1];
-            else if (width) break;
+        const fitsIn = async (width) => {
+            await resizeTo(tab, width);
+            return tab.evaluate(() => { const s = window.fv3GetWidthState().snapshots; return s.collapsed.reduce((a, w) => a + w, 0) <= s.targetW; });
+        };
+        let [no, width] = [1000, 1600];
+        if (!check(await fitsIn(width) && !await fitsIn(no), `${v.where}: with every folder shut, Docker's list does not go from fitting to scrolling between ${width} and ${no} px`)) return;
+        while (width - no > 1) {
+            const mid = Math.floor((no + width) / 2);
+            if (await fitsIn(mid)) width = mid; else no = mid;
         }
-        if (!check(width, `${v.where}: no window from ${SIZES[0][0]} to ${SIZES[0][0] - 400} px is too narrow for CPU & Memory's widest text and wide enough for its text now`)) return;
         if (await tab.evaluate(() => window.innerWidth) !== width) await resizeTo(tab, width);
         const fit = await settled(tab, widths);
         check(fit.page && fit.table !== false, `${v.where}: in a ${width} px window with every folder shut, Docker's list scrolls sideways (${fit.sizes})`);
-        let overrun = await settled(tab, statsOverruns);
-        check(!overrun, `${v.where}: in a ${width} px window with every folder shut, ${overrun}`);
+        const drawn = await settled(tab, headerWidths);
         const runs = await tab.evaluate(() => window.fv3GetWidthState().runs);
         if (!await widestStats(tab, v)) return;
         await tab.waitForTimeout(1000);
-        const refits = await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs);
-        check(refits <= 1, `${v.where}: in a ${width} px window, stats too wide for CPU & Memory measured Docker's columns ${refits} times, not at most once`);
-        overrun = await settled(tab, statsOverruns);
-        check(!overrun, `${v.where}: in a ${width} px window, after stats too wide for CPU & Memory, ${overrun}`);
-        const drawn = await settled(tab, headerWidths);
-        if (!await widestStats(tab, v)) return;
-        await tab.waitForTimeout(1000);
-        const now = await settled(tab, headerWidths);
-        check(same(now, drawn), `${v.where}: in a ${width} px window, Docker's columns refitted to the widest stats as ${drawn.join(', ')} px are ${now.join(', ')} px after the same stats again`);
-        const measured = await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs);
-        check(measured <= 1, `${v.where}: in a ${width} px window, the widest stats sent twice measured Docker's columns ${measured} times, not at most once`);
+        const overrun = await settled(tab, statsOverruns);
+        check(!overrun, `${v.where}: in a ${width} px window, with the widest stats, ${overrun}`);
+        const [now, again] = [await settled(tab, headerWidths), await tab.evaluate((n) => window.fv3GetWidthState().runs - n, runs)];
+        check(same(now, drawn) && !again, `${v.where}: in a ${width} px window, Docker's columns drawn as ${drawn.join(', ')} px are ${now.join(', ')} px with the widest stats, measured ${again} times more`);
     });
 }
 
@@ -1385,7 +1449,7 @@ async function vmWidthsHold(tab, v) {
         const unraid = await tab.evaluate(unraidVmName);
         check(drawn[0] <= unraid + 1, `${where}: Name is ${drawn[0]} px wide, wider than the ${unraid} px Unraid's own styles give it`);
         const names = await settled(tab, vmNameLines, LIST.VMs);
-        check(!names.runs.length || drawn[0] >= Math.min(300, unraid) - 1, `${where}: Name is ${drawn[0]} px, short of its caps, and ${names.runs.join(', ')} wraps or runs past it`);
+        check(!names.runs.length || drawn[0] >= unraid - 1, `${where}: Name is ${drawn[0]} px, short of the ${unraid} px Unraid's own styles give it, and ${names.runs.join(', ')} wraps or runs past it`);
         const floor = await tab.evaluate(unraidVmName, true);
         check(names.spare === null || names.spare <= 12 || drawn[0] <= floor + 1,
             `${where}: Name is ${drawn[0]} px, above its narrowest ${floor} px, and leaves ${names.spare} px after its longest line, not the 10 px it keeps`);
