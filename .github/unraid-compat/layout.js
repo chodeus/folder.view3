@@ -2,14 +2,15 @@
 'use strict';
 
 // Whether the page, and the table wrapper where only the table scrolls (7.2's .TableContainer), fit without scrolling sideways. over: how
-// far the two scroll; seen: the width they scroll in; own: the columns FV3 sizes for its own text (names, Docker's Version and CPU & Memory)
+// far the two scroll; seen: the width they scroll in; own: the columns FV3 sizes for its own text (names, Docker's Version, CPU & Memory, Autostart)
 function widths() {
     const page = document.documentElement, table = document.querySelector('.TableContainer');
     const past = (el) => (el ? el.scrollWidth - el.clientWidth : 0);
-    const own = document.querySelectorAll('#docker_containers > thead th:nth-child(-n + 2), #docker_containers > thead th.load, #kvm_table > thead th:first-child');
+    const own = document.querySelectorAll('#docker_containers > thead th:nth-child(-n + 2), #docker_containers > thead th:is(.load, .nine), #kvm_table > thead th:first-child');
+    const columns = document.querySelectorAll('#docker_containers > thead th, #kvm_table > thead th').length;
     const fits = (el) => el.scrollWidth <= el.clientWidth + 1;
     const size = (el) => `${el.scrollWidth} of ${el.clientWidth} px`;
-    return { page: fits(page), table: table ? fits(table) : null, over: past(page) + past(table), seen: (table || page).clientWidth, own: Array.from(own, (th) => th.offsetWidth), sizes: `page ${size(page)}${table ? `, table ${size(table)}` : ''}` };
+    return { page: fits(page), table: table ? fits(table) : null, over: past(page) + past(table), seen: (table || page).clientWidth, own: Array.from(own, (th) => th.offsetWidth), columns, sizes: `page ${size(page)}${table ? `, table ${size(table)}` : ''}` };
 }
 
 // Each rule's failure, '' when it holds. A folder against a loose container on its page (Unraid's name element, a link only

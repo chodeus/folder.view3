@@ -732,9 +732,10 @@ async function fv3Steps(tab, v) {
         check(!outline, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${outline}`);
     }
     if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
-    // Where Unraid alone scrolls too: no further than it, but for the columns FV3 sizes for its own text, and a scrollbar the page gained
+    // Where Unraid alone scrolls too: no further than it, but for the columns FV3 sizes for its own text, each column rounded up to a whole
+    // px, and a scrollbar the page gained
     const now = await tab.evaluate(widths), was = measured[where];
-    const wider = was?.over > 1 ? now.own.reduce((px, w, i) => px + Math.max(w - was.own[i], 0), was.seen - now.seen) : 0;
+    const wider = was?.over > 1 ? now.own.reduce((px, w, i) => px + Math.max(w - was.own[i], 0), now.columns + was.seen - now.seen) : 0;
     if (was) check(now.over <= was.over + 1 + wider, `${where}: FV3 adds sideways scrolling Unraid alone does not have: ${now.sizes} (Unraid alone ${was.sizes})`);
     else if (Object.keys(measured).length) check(false, `${where}: widths not compared, the Unraid-alone pass did not measure this view`);
     if (page === 'Docker') {
@@ -785,11 +786,11 @@ async function fv3Steps(tab, v) {
     if (scrollView(v) && was) {
         const px = await fixedScroll(tab, v, () => waitEvents(tab, DRAWN[page]).then(() => tab.waitForSelector('#fv3-incognito-btn', { timeout: 20000 })));
         check(px <= was.fixedScroll + 1, `${where} (listing height fixed): the page scrolls ${px} px, with Unraid alone ${was.fixedScroll} px`);
-        const { over } = await settled(tab, widths);
+        const { over, seen } = await settled(tab, widths);
         // Unraid's fixed height wraps the values of a list too wide for the window: FV3 keeps them on one line, as at the automatic height,
-        // and the list's own scrollbar adds its width
+        // and the list's own scrollbar, and one the page gains, add their width
         const bar = await tab.evaluate((list) => { const el = document.querySelector(list); return el.offsetWidth - el.clientWidth; }, LIST[page]);
-        check(over <= Math.max(was.fixedOver, now.over + bar) + 1, `${where} (listing height fixed): the page scrolls ${over} px sideways, with Unraid alone ${was.fixedOver} px and at the automatic height ${now.over} px`);
+        check(over <= Math.max(was.fixedOver, now.over + bar + Math.max(now.seen - seen, 0)) + 1, `${where} (listing height fixed): the page scrolls ${over} px sideways, with Unraid alone ${was.fixedOver} px and at the automatic height ${now.over} px`);
         const overlaps = await tab.evaluate(bannerOverlaps, LIST[page]);
         check(!overlaps, `${where} (listing height fixed): a banner above the list: ${overlaps}`);
     }
