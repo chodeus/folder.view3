@@ -55,6 +55,8 @@
     /* Density / compact layout */
     --fv3-row-padding: 8px;
     --fv3-folder-name-min-width: 220px;
+    /* 120px: Unraid's side menu and margins, so a phone shows the whole block */
+    --fv3-folder-name-max-width: min(300px, 100vw - 120px);
     --fv3-folder-name-gap: 4px;
 
     /* Internal aliases (replacing hardcoded grays) */
@@ -154,6 +156,8 @@ body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
     gap: var(--fv3-folder-name-gap);
     box-sizing: border-box;
     width: 100%;
+    /* Icon, name and button together. The CSS Tool's min width goes up to 400px and wins */
+    max-width: max(var(--fv3-folder-name-max-width), var(--fv3-folder-name-min-width));
 }
 
 .folder .folder-hand > .folder-img {
@@ -164,9 +168,21 @@ body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
 td.folder-name .folder-outer {
     overflow: visible;
     white-space: nowrap;
-    display: block;
+    display: flex;
+    align-items: flex-start;
+    min-width: 0;
     width: auto;
     margin-bottom: 0;
+}
+
+td.folder-name .folder-hand {
+    flex-shrink: 0;
+}
+
+td.folder-name .folder-inner {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .folder-appname,

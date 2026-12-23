@@ -2,14 +2,15 @@
 'use strict';
 
 // Whether the page, and the table wrapper where only the table scrolls (7.2's .TableContainer), fit without scrolling sideways. over: how
-// far the two scroll; name: the list's first column's width, 0 on a page without a list
+// far the two scroll; seen: the width they scroll in; own: the columns FV3 sizes for its own text (names, Docker's Version, CPU & Memory, Autostart)
 function widths() {
     const page = document.documentElement, table = document.querySelector('.TableContainer');
     const past = (el) => (el ? el.scrollWidth - el.clientWidth : 0);
-    const name = document.querySelector('#docker_containers > thead th, #kvm_table > thead th');
+    const own = document.querySelectorAll('#docker_containers > thead th:nth-child(-n + 2), #docker_containers > thead th:is(.load, .nine), #kvm_table > thead th:first-child');
+    const columns = document.querySelectorAll('#docker_containers > thead th, #kvm_table > thead th').length;
     const fits = (el) => el.scrollWidth <= el.clientWidth + 1;
     const size = (el) => `${el.scrollWidth} of ${el.clientWidth} px`;
-    return { page: fits(page), table: table ? fits(table) : null, over: past(page) + past(table), name: name ? name.offsetWidth : 0, sizes: `page ${size(page)}${table ? `, table ${size(table)}` : ''}` };
+    return { page: fits(page), table: table ? fits(table) : null, over: past(page) + past(table), seen: (table || page).clientWidth, own: Array.from(own, (th) => th.offsetWidth), columns, sizes: `page ${size(page)}${table ? `, table ${size(table)}` : ''}` };
 }
 
 // Each rule's failure, '' when it holds. A folder against a loose container on its page (Unraid's name element, a link only
@@ -132,6 +133,17 @@ function columnOverruns() {
     }).filter(([label, past]) => label && past > 0.5).map(([label, past]) => `"${label}" runs ${Math.round(past)} px past its column`).join(', ');
 }
 
+// The least blank room between two of Docker's header labels side by side, px, and the two
+function labelGap() {
+    const labels = [...document.querySelectorAll('#docker_containers > thead > tr > th')].filter((th) => th.offsetWidth).map((th) => {
+        const text = document.createRange();
+        text.selectNodeContents(th);
+        return [th.innerText.trim().replace(/\s+/g, ' '), text.getBoundingClientRect()];
+    });
+    const gaps = labels.slice(1).map(([label, box], i) => [Math.round(box.left - labels[i][1].right), `${labels[i][0]} and ${label}`]);
+    return gaps.reduce((a, b) => (b[0] < a[0] ? b : a));
+}
+
 // A table's columns as drawn, each <th>'s width in px: Docker's unless another table is named
 function headerWidths(table = '#docker_containers') {
     return [...document.querySelectorAll(`${table} > thead > tr > th`)].map((th) => Math.round(th.getBoundingClientRect().width));
@@ -183,6 +195,40 @@ function vmNameLines(list) {
         out.spare = Math.min(out.spare ?? Infinity, Math.round(room - right(outer)));
     }
     return out;
+}
+
+// Each folder's name line in a list, by the folder's name. block: its icon, name and button together, px; past: how far the button runs
+// past the list's visible edge, px (0 or less: in view); cut: the name ends in an ellipsis; over: its text runs on under the button; title: its hover text
+function folderNames(list) {
+    const holder = document.querySelector(list).closest('table').parentElement;
+    const edge = Math.min(holder.getBoundingClientRect().left + holder.clientLeft + holder.clientWidth, document.documentElement.clientWidth);
+    return Object.fromEntries([...document.querySelectorAll(`${list} > tr.folder`)].map((row) => {
+        const sub = row.querySelector('.folder-name-sub'), name = row.querySelector('.folder-appname');
+        const button = row.querySelector('.folder-dropdown').getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        const right = text.getBoundingClientRect().right;
+        let clip = name;
+        while (clip !== row && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement;
+        const clipped = clip !== row && right > clip.getBoundingClientRect().right + 0.5;
+        const drawn = clipped ? clip.getBoundingClientRect().right : right;
+        return [name.textContent.trim(), {
+            block: Math.round(button.right - sub.getBoundingClientRect().left),
+            past: Math.round(button.right - edge),
+            cut: clipped && getComputedStyle(clip).textOverflow === 'ellipsis',
+            over: drawn > button.left + 0.5,
+            title: name.getAttribute('title'),
+        }];
+    }));
+}
+
+// A container's or VM's name in a list as drawn: its lines, and how far its text runs past its cell, px (0 or less: all of it shows)
+function entryName([list, entry]) {
+    const name = [...document.querySelectorAll(`${list} > tr:not(.folder) > td:first-child span.inner > :first-child`)].find((el) => el.textContent.trim() === entry);
+    if (!name) return null;
+    const text = document.createRange();
+    text.selectNodeContents(name);
+    return { lines: name.getClientRects().length, past: Math.round(text.getBoundingClientRect().right - name.closest('td').getBoundingClientRect().right) };
 }
 
 // The first shown row, a VM's open details too, whose cells sit more than 1 px off the headers they span, as a sentence; '' when every
@@ -445,4 +491,4 @@ async function insetOutlinesFit(long) {
     return problems.join('; ');
 }
 
-module.exports = { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit };
+module.exports = { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit };

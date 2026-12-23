@@ -39,12 +39,15 @@ const badgeIntact = (b) => !!b.querySelector('img') && b.textContent.trim() === 
         const b74 = add('demo-web', V74);
         b73.classList.add('tooltipstered');
 
+        // A folder's name as docker.js writes it: cut short in the list, whole in its title
+        const folder = p.$('<tr class="folder"><td class="folder-name"><a class="folder-appname" title="Media &amp; more">Media &amp; more</a></td></tr>').appendTo('#docker_list').find('a')[0];
         p.g('fv3IncognitoToggle()');
         check('on: the 7.3 tooltip text is hidden', opened(p, b73) === '[hidden]', opened(p, b73));
         check('on: the 7.4 tooltip text is hidden', opened(p, b74) === '[hidden]', opened(p, b74));
         check('on: the badge keeps its icon and label', badgeIntact(b73) && badgeIntact(b74), b73.innerHTML);
         check('on: the row name is hidden', p.$(b73).closest('tr').find('.appname a').text() !== 'demo-app', p.$(b73).closest('tr').find('.appname a').text());
         check('on: an open tooltip is swapped in place, and only on a badge tooltipster set up', contents.length === 1 && contents[0][0] === b73 && contents[0][1] === '[hidden]', contents.map((c) => c[1]));
+        check("on: a folder's name is hidden on hover too", folder.textContent !== 'Media & more' && folder.title === folder.textContent, folder.outerHTML);
 
         p.g('fv3IncognitoApply()');
         check('a second pass keeps the real text stashed', b73.getAttribute('data-fv3-real-tstitle') === V73 && opened(p, b73) === '[hidden]', b73.getAttribute('data-fv3-real-tstitle'));
@@ -56,6 +59,7 @@ const badgeIntact = (b) => !!b.querySelector('img') && b.textContent.trim() === 
 
         contents.length = 0;
         p.g('fv3IncognitoToggle()');
+        check("off: a folder's name is back, on hover too", folder.textContent === 'Media & more' && folder.title === 'Media & more', folder.outerHTML);
         check('off: the real text is back', opened(p, b73) === V73 && opened(p, b74) === V74 && opened(p, later) === V74, [opened(p, b73), opened(p, b74), opened(p, later)]);
         check('off: an open tooltip gets the real text back', contents.length === 1 && contents[0][0] === b73 && contents[0][1] === V73, contents.map((c) => c[1]));
         check('off: no stashed copy left', !p.w.document.querySelector('[data-fv3-real-tstitle]'));

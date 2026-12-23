@@ -16,13 +16,16 @@ const fv3TryWidths = (run) => {
     try { run(); } catch (e) { fv3DebugWarn('WidthFix', e.message); }
 };
 
-// The narrowest column that holds a cell's text, border-box as fv3ApplyCachedWidths sets it: the text may take its own
-// right padding and still end inside its column, but a narrower column runs it into the next one
+// The part of a cell's right padding a narrowed column gives up: without the rest its text reads as one with the next column's
+const fv3SpareGap = (cell) => (parseFloat(getComputedStyle(cell).paddingRight) || 0) * 3 / 4;
+
+// The narrowest column for a cell's text, border-box as fv3ApplyCachedWidths sets it
 const fv3FitWidth = (cell) => {
     const text = document.createRange();
     text.selectNodeContents(cell);
     const cs = getComputedStyle(cell);
-    return Math.ceil(text.getBoundingClientRect().width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0));
+    const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0);
+    return Math.ceil(text.getBoundingClientRect().width + pad - fv3SpareGap(cell));
 };
 
 // A container's cells that stay on one line: Unraid's nowrap ones in the middle (Volume Mappings wraps), and Uptime, the tenth
@@ -60,20 +63,19 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     const measureValues = (rows) => rows.forEach(row => {
         fv3OneLineCells(row).forEach(td => { valueW[td.cellIndex] = Math.max(valueW[td.cellIndex], fv3FitWidth(td)); });
     });
-    // CPU & Memory holds its widest text while measured (advanced-preview.js fv3CpuText, fv3MemText): stats arriving later fit,
-    // unless a tight window narrows it (distributeSlack, fv3RefitStatsWidths)
-    const stats = Array.from(fv3StatsSpans()).map(span => ({ span, text: span.textContent, style: span.getAttribute('style') }));
+    // CPU & Memory holds its widest text while measured (advanced-preview.js fv3CpuText, fv3MemText): stats arriving later fit
+    const statsSpans = tbl.querySelectorAll('td.advanced > span[class^="cpu-"], td.advanced > span[class^="mem-"]');
+    const stats = Array.from(statsSpans).map(span => ({ span, text: span.textContent, style: span.getAttribute('style') }));
     const widestStats = { cpu: fv3CpuText(100), mem: fv3MemText(1023.99 * 2 ** 20, 1023.99 * 2 ** 20) };
     const loadIdx = headers.findIndex(h => h.classList.contains('load'));
     let maxCols;
-    let statsNow = 0;
     let verContentMax = 0;
     const measure = () => {
-        // !important: a theme's or custom CSS's wrap would read the stats text narrower than one line
-        stats.forEach(({ span }) => { span.style.cssText += ';white-space:nowrap !important;'; });
-        // CPU & Memory's width with the text it shows now: in a tight window its reserve gives way down to this (distributeSlack)
-        if (loadIdx >= 0) statsNow = Math.ceil(headers[loadIdx].getBoundingClientRect().width);
-        stats.forEach(({ span }) => { span.textContent = span.className.startsWith('cpu-') ? widestStats.cpu : widestStats.mem; });
+        stats.forEach(({ span }) => {
+            // !important: a theme's or custom CSS's wrap would read the stats text narrower than one line
+            span.style.cssText += ';white-space:nowrap !important;';
+            span.textContent = span.className.startsWith('cpu-') ? widestStats.cpu : widestStats.mem;
+        });
         void tbl.offsetHeight;
         const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
         const members = rows.filter(r => !r.classList.contains('folder'));
@@ -134,10 +136,11 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     // Before distributeSlack: no shown column below its label, so the room it shares already counts Version's and Autostart's
     maxCols.forEach((w, i) => { if (w > 0) maxCols[i] = Math.max(w, labelW[i]); });
 
-    // Size the columns: the middle ones (2-6) grow to fill the window if the content fits. Else they, Autostart and Uptime give blank room,
-    // down to their label, switch line and (mode 'natural', containers shown) one-line values; still too wide, the list scrolls
+    // The middle columns (2-6) grow to fill the window. Too narrow for all, each column but App and Version gives blank room down to its floor
+    // ('natural': containers show, so their one-line values count); still too wide, the list scrolls at its full widths, labels well apart
     const distributeSlack = (cols, mode) => {
-        const floor = i => Math.max(labelW[i], mode === 'natural' ? valueW[i] : 0, i === autostartIdx ? Math.ceil(autostartW) : 0);
+        const floor = i => Math.max(labelW[i], mode === 'natural' ? valueW[i] : 0, i === autostartIdx ? Math.ceil(autostartW) : 0,
+            i === loadIdx ? Math.ceil(maxCols[i] - fv3SpareGap(headers[i])) : 0);
         const sum = cols.reduce((a, b) => a + b, 0);
         const widths = cols.map(Math.ceil);
         if (sum < targetW) {
@@ -164,11 +167,9 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
         // None shown: a hidden table
         if (!mid.length) return widths;
         const least = widths.slice();
-        [...mid, uptimeIdx, autostartIdx].filter(i => widths[i] > 0).forEach(i => { least[i] = Math.min(floor(i), widths[i]); });
+        [...mid, loadIdx, uptimeIdx, autostartIdx].filter(i => widths[i] > 0).forEach(i => { least[i] = Math.min(floor(i), widths[i]); });
         const total = (list) => list.reduce((a, b) => a + b, 0);
-        // CPU & Memory's reserve for its widest text gives way too, down to the text it shows now, when that lets the row fit
-        const over = total(least) - targetW;
-        if (over > 0 && loadIdx >= 0 && widths[loadIdx] - over >= statsNow) widths[loadIdx] = least[loadIdx] -= over;
+        if (total(least) > targetW) return widths;
         const fit = fv3TakeWidth(widths, least, total(widths) - targetW).map((w, i) => Math.max(Math.floor(w), least[i]));
         // The rounding's few px go to the last middle column, so the row fills the window exactly
         fit[mid[mid.length - 1]] += Math.max(targetW - total(fit), 0);
@@ -204,8 +205,6 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
         verCap,
         targetW,
         gutter,
-        // CPU & Memory narrower than its widest text in either snapshot: stats that outgrow it measure again (fv3RefitStatsWidths)
-        statsEased: loadIdx >= 0 && Math.min(expanded[loadIdx], collapsed[loadIdx]) < Math.ceil(maxCols[loadIdx]),
         headerCount: headers.length,
     };
     // Pin anchor columns (App, Version) to one width across both snapshots so the preview's left edge
@@ -273,9 +272,6 @@ window.fv3AnyNonFolderRowVisible = () => {
 // list's header runs. A page scrollbar that comes or goes changes it with no resize event
 const fv3DockerListWidth = (tbl, gutter = fv3ListGutter(tbl)) => ((tbl.parentElement && tbl.parentElement.clientWidth) || tbl.clientWidth) - (gutter ?? 2);
 
-// Containers' and folders' CPU & Memory text
-const fv3StatsSpans = () => document.querySelectorAll('#docker_list td.advanced > span[class^="cpu-"], #docker_list td.advanced > span[class^="mem-"]');
-
 // True when the current view has a cached snapshot for the live column count and list width — lets a loadlist
 // rebuild REPLAY it instead of re-measuring (re-measuring on every rebuild makes Volume snap around).
 window.fv3HasWidthSnapshot = () => {
@@ -296,16 +292,6 @@ window.fv3ReplayOrMeasureWidths = () => {
     fv3ApplyCachedWidths();
     if (!fv3HasWidthSnapshot() || fv3ValuesOutgrown()) return fv3InstallDockerTableWidthFix();
     _fv3FittedWidth = document.querySelector('#docker_containers').parentElement.clientWidth;
-};
-
-// Stats that outgrow a CPU & Memory column narrowed for a tight window measure the table again
-window.fv3RefitStatsWidths = () => {
-    if (!_fv3ViewCache[fv3CurrentDockerView()]?.statsEased) return;
-    const overruns = Array.from(fv3StatsSpans()).some(span => {
-        const lines = span.getClientRects();
-        return lines.length > 1 || (lines.length === 1 && lines[0].right > span.parentElement.getBoundingClientRect().right + 0.5);
-    });
-    if (overruns) fv3ScheduleWidthFix();
 };
 
 // Forget every view's snapshot so the next build re-measures — for content changes a replay can't see.
