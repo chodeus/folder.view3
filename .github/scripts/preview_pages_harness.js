@@ -160,6 +160,7 @@ const makePage = async (opts = {}) => {
         if (typeof o === 'string') return this;
         const origin = this;
         const tip = { o, origin, el: null };
+        const instance = { reposition() {}, close: () => tip.close() };
         tip.open = () => {
             tip.el = w.document.createElement('div');
             tip.el.className = 'tooltipster-base';
@@ -168,9 +169,9 @@ const makePage = async (opts = {}) => {
             $(tip.el).append(o.content);
             const helper = { origin: origin[0], tooltip: tip.el };
             o.functionBefore && o.functionBefore({}, helper);
-            o.functionReady({ reposition() {} }, helper);
+            o.functionReady(instance, helper);
         };
-        tip.ready = () => o.functionReady({ reposition() {} }, { origin: origin[0], tooltip: tip.el });
+        tip.ready = () => o.functionReady(instance, { origin: origin[0], tooltip: tip.el });
         tip.close = () => {
             o.functionAfter({}, { origin: origin[0] });
             if (tip.el) { $(o.content).detach(); tip.el.remove(); }

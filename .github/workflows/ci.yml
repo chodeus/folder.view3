@@ -106,7 +106,7 @@ jobs:
       - name: Validate plugin manifest (XML)
         run: xmllint --noout folder.view3.plg
 
-      # Each bundled library must match the upstream file vendor.json names; text is compared with LF endings, as git stores it.
+      # Each bundled library must match the upstream file vendor.json names, with LF endings and without a last line naming a source map file.
       - name: Bundled libraries match vendor.json
         env:
           GH_TOKEN: ${{ github.token }}
