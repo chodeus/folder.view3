@@ -2,6 +2,15 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: Docker's and the VMs' columns keep their proportions at browser zoom and display scaling
+- fix: Docker's columns narrow at browser zoom too; the debug file hides the server's domain and every IP in a URL
+- fix: Docker's and the VM list scroll sideways no further than their columns need
+- fix: banners clear of the incognito button; the server's own IP out of the debug file
+- fix: address-free debug file, local backup date, no extra scroll at fixed height
+- refactor: Docker's column widths in their own file
+
 ## 2026.12.22.3 (beta)
 
 - Improved: The debug file now records the settings that change how your lists are drawn
