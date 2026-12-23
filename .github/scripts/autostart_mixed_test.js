@@ -410,8 +410,8 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
             const rect = (w) => ({ width: w, height: 20, left: 0, right: w, top: 0, bottom: 20, x: 0, y: 0 });
             const box = p.w.HTMLElement.prototype.getBoundingClientRect;
             p.w.HTMLElement.prototype.getBoundingClientRect = function () {
-                // app-a's cells are drawn as wide as their headers
-                if (this.matches('#ct-app-a > td')) return this.closest('table').tHead.rows[0].cells[index(this)].getBoundingClientRect();
+                // A container's cells are drawn as wide as their headers
+                if (this.matches('#docker_list > tr:not(.folder) > td')) return this.closest('table').tHead.rows[0].cells[index(this)].getBoundingClientRect();
                 return this.matches('#docker_containers > thead > tr > th') && !this.style.width ? rect(nat[index(this)]) : box.call(this);
             };
             const text = p.w.Range.prototype.getBoundingClientRect;
@@ -431,9 +431,17 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         await t.settle();
         t.p.run('dropDownButton("two")', 'chevron');
         await t.settle();
-        // app-a's Uptime grows by 60 px and the list is drawn from its saved widths, as on a refresh
-        const grow = () => { value[9] += 60; nat[9] += 60; t.p.w.fv3ReplayOrMeasureWidths(); return parseFloat(t.p.$('#docker_containers > thead > tr > th')[9].style.width); };
-        return { grow, cols: t.p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.width)),
+        // The list drawn from its saved widths, as on a refresh: how many times that measured it again
+        const redrawn = () => { const { runs } = t.p.w.fv3GetWidthState(); t.p.w.fv3ReplayOrMeasureWidths(); return t.p.w.fv3GetWidthState().runs - runs; };
+        // The same after app-a's Uptime grew by 60 px: Uptime's width
+        const grow = () => { value[9] += 60; nat[9] += 60; redrawn(); return parseFloat(t.p.$('#docker_containers > thead > tr > th')[9].style.width); };
+        // The list at a display scale: the right padding of each cell in app-a's row, and in a folder's
+        const scaled = (ratio) => {
+            t.p.w.devicePixelRatio = ratio;
+            t.p.w.fv3ApplyCachedWidths();
+            return ['#ct-app-a', '#docker_list > tr.folder:has(> td[colspan="5"])'].map((row) => [...t.p.$(row)[0].cells].map((td) => parseFloat(t.p.w.getComputedStyle(td).paddingRight)));
+        };
+        return { redrawn, grow, scaled, cols: t.p.$('#docker_containers > thead > tr > th').toArray().map((th) => parseFloat(th.style.width)),
             saved: t.p.w.fv3GetWidthState().snapshots.expanded, min: t.p.$('#docker_containers')[0].style.minWidth, errors: t.p.errors };
     };
     const sum = (cols) => cols.reduce((a, b) => a + b, 0);
@@ -467,6 +475,11 @@ const ONE_LINE = { wrap: 'nowrap', track: 'none/inline-block', label: 'none/inli
         const over = await rounding(full(), LABEL, { 9: 162 }, 1224);
         check('docker widths: a list too narrow for the narrowest columns scrolls no further than those need',
             same(over.cols, [320, 138, 84, 84, 84, 84, 120, 100, 92, 168]) && over.min === '1274px', over);
+        const again = [fits.redrawn(), over.redrawn()];
+        check('docker widths, a list too narrow: a refresh draws it from its saved widths, not measured again', same(again, [0, 0]), { again });
+        const [plain, scaled] = [over.scaled(1), over.scaled(1.25)];
+        check('docker widths, a list too narrow: at a 125 % display scale the narrowed columns give up their right padding, a folder\'s preview keeps its own',
+            same(plain, [Array(10).fill(20), Array(6).fill(20)]) && same(scaled, [[20, 20, 0, 0, 0, 0, 0, 20, 0, 0], [20, 20, 20, 20, 0, 0]]), { plain, scaled });
         const grown = over.grow();
         check("docker widths: an Uptime grown past its narrowed column is measured again and stays whole", grown === 228, { grown });
         check('docker widths, a list too narrow: no page errors', same([...fits.errors, ...over.errors], []), { fits: fits.errors, over: over.errors });

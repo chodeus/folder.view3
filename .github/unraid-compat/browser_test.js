@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
+const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
 const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -737,7 +737,7 @@ async function fv3Steps(tab, v) {
     if (LIST[page]) {
         const { crowded, off } = await settled(tab, headerRows, LIST[page]);
         check(!crowded, `${where}: the incognito button ${crowded}`);
-        if (was) check(off === was.switchOff || Math.abs(off - was.switchOff) <= 1, `${where}: Unraid's view switch is ${off} px below the title bar's middle, with Unraid alone ${was.switchOff} px`);
+        if (was) check(off === null || was.switchOff === null ? off === was.switchOff : Math.abs(off - was.switchOff) <= 1, `${where}: Unraid's view switch is ${off} px below the title bar's middle, with Unraid alone ${was.switchOff} px`);
     }
     if (page === 'Docker') await mixedAutostart(tab, where);
     await tab.screenshot({ path: `${file}.png`, fullPage: true });
@@ -789,7 +789,8 @@ async function fv3Steps(tab, v) {
     if (dragView(v)) await foldersDrag(tab, v);
 }
 
-// Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column
+// Docker in one list view, Media shut and then open, the window 1000 to 1600 px wide: no label or value runs past its column, and the
+// columns keep their widths where the display is scaled
 async function columnsHoldText(tab, v) {
     const mode = HEADER_VIEWS[v.theme];
     await tab.context().addCookies([{ name: 'docker_listview_mode', value: mode, url: base }]);
@@ -809,6 +810,8 @@ async function columnsHoldText(tab, v) {
                 .catch(() => { throw new Error(`FV3 did not size Docker's columns again within 5 s of the window becoming ${width} px wide`); });
             const past = await settled(tab, columnOverruns);
             check(!past, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${past}`);
+            const scaled = await tab.evaluate(scaledColumns);
+            check(!scaled, `${v.where}: in ${mode} view with ${folder} ${state} and the window ${width} px wide, ${scaled}`);
         }
     }
 }

@@ -386,17 +386,24 @@ window.fv3FileTime = () => {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
 };
 
-// The text without the server's address as the browser has it (a URL there becomes its path, any other mention [server]) and
-// without private IPv4 addresses: a container's WebUI link holds the server's own, by whatever name the page was opened
+// The text without the server's address as the browser has it (a URL there becomes its path, any other mention [server]), the domain that name
+// is under, local, Tailscale and link-local IPv4 addresses, and any IP address a URL goes to: a WebUI link holds the server's own
 window.fv3HideAddress = (text) => {
     const name = location.hostname.replace(/^\[|\]$/g, '');
     // An address starts a line (in JSON, after \n) or follows no letter, digit or hyphen; a name under the server's own ends in [server]
-    const start = '(^|\\\\[nrt]|[^\\w-])';
+    const start = '(^|\\\\[bfnrt]|%[\\dA-F]{2}|[^\\w-])';
     // A one-word name can be a folder's or container's name too, so it is taken out of URLs only
     const before = /[.:]/.test(name) ? start : '(//(?:[^\\s/"@]*@)?)';
-    const host = new RegExp(`${before}\\[?${name.replaceAll('.', '\\.')}\\]?(?![\\w-]|\\.\\w)`, 'gi');
-    const lan = new RegExp(`${start}(?:10\\.\\d{1,3}|192\\.168|172\\.(?:1[6-9]|2\\d|3[01]))(?:\\.\\d{1,3}){2}(?![\\w-]|\\.\\w)`, 'g');
-    return text.replaceAll(`${location.origin}/`, '/').replace(host, '$1[server]').replace(lan, '$1x.x.x.x');
+    const end = '(?![\\w-]|\\.\\w)';
+    // nas.example.net also as example.net, the end of the server's other names
+    const labels = name.split('.').map((label) => `${label}\\.`);
+    const known = /^[\d.]+$|:/.test(name) || labels.length < 3 ? name.replaceAll('.', '\\.')
+        : labels.slice(0, -2).reduce((outer, label) => `(?:${outer}${label})?`, '') + labels.slice(-2).join('').slice(0, -2);
+    const host = new RegExp(`${before}\\[?${known}\\]?${end}`, 'gi');
+    const range = '(?:10\\.\\d{1,3}|192\\.168|169\\.254|172\\.(?:1[6-9]|2\\d|3[01])|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7]))';
+    const lan = new RegExp(`${start}${range}(?:\\.\\d{1,3}){2}${end}`, 'g');
+    const inUrl = /(\/\/(?:[^\s/"@]*@)?)(?:\[[\da-f:.]+(?:%[\w-]+)?\]|\d{1,3}(?:\.\d{1,3}){3}(?![\w.-]))/gi;
+    return text.replaceAll(`${location.origin}/`, '/').replace(host, '$1[server]').replace(inUrl, '$1x.x.x.x').replace(lan, '$1x.x.x.x');
 };
 
 // Saves `data` plus a fresh env() as folder.view3-<source>-<local time>-<theme>.json

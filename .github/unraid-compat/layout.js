@@ -288,6 +288,25 @@ function switchLines([list, mixed, onPart]) {
     return problems.slice(0, 3).join('; ');
 }
 
+// '' when Docker's columns are as wide at a devicePixelRatio of 1.25 (browser zoom, display scaling), where FV3 leaves the table in auto
+// layout, as at the page's own; else the first that is not. Fixed layout's 2 px of rounding room may go to any column
+function scaledColumns() {
+    const own = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const headers = [...document.querySelectorAll('#docker_containers > thead > tr > th')];
+    const read = () => { window.fv3ApplyCachedWidths(); return headers.map((th) => th.getBoundingClientRect().width); };
+    const plain = read();
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1.25 });
+    try {
+        const layout = window.fv3LockedLayout(), scaled = read();
+        if (layout !== 'auto') return `the table's layout is ${layout} at a scale of 1.25, so nothing was compared`;
+        const i = scaled.findIndex((w, n) => Math.abs(w - plain[n]) > 2.5);
+        return i < 0 ? '' : `the ${headers[i].textContent.trim()} column is ${Math.round(scaled[i])} px wide at a scale of 1.25, ${Math.round(plain[i])} px at 1`;
+    } finally {
+        Object.defineProperty(window, 'devicePixelRatio', own);
+        window.fv3ApplyCachedWidths();
+    }
+}
+
 // A container's hidden autostart label made longer than any shown, '' when Autostart measures as wide while it is hidden as once it
 // shows (a switch flipped later shows it, nothing measures again) and, shown, it ends in its cell beside its switch. The page is put back
 function hiddenLabelFits(name) {
@@ -425,4 +444,4 @@ async function insetOutlinesFit(long) {
     return problems.join('; ');
 }
 
-module.exports = { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, namesOnHover, namesFit, insetOutlinesFit };
+module.exports = { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit };

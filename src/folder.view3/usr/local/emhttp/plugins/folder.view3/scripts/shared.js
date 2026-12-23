@@ -2326,6 +2326,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
         verCap,
         targetW,
         gutter,
+        natural: maxCols.map(Math.ceil),
         // CPU & Memory narrower than its widest text in either snapshot: stats that outgrow it measure again (fv3RefitStatsWidths)
         statsEased: loadIdx >= 0 && Math.min(expanded[loadIdx], collapsed[loadIdx]) < Math.ceil(maxCols[loadIdx]),
         headerCount: headers.length,
@@ -2477,23 +2478,23 @@ window.fv3ApplyCachedWidths = () => {
         }
     });
     // Zero the body-cell padding of any width-0 column too, else it overflows and Firefox shows a
-    // phantom scrollbar (#177). Trailing columns, so nth-last-child is colspan-safe.
-    const zeroCols = [];
-    widths.forEach((w, i) => { if (w === 0 && !snap.displayHidden[i]) zeroCols.push(i); });
-    let zeroStyle = document.getElementById('fv3-zerocol-style');
-    if (zeroCols.length) {
-        const sel = zeroCols
-            .map(i => `#docker_containers > tbody > tr > td:nth-last-child(${snap.headerCount - i})`)
-            .join(', ');
-        if (!zeroStyle) {
-            zeroStyle = document.createElement('style');
-            zeroStyle.id = 'fv3-zerocol-style';
-            document.head.appendChild(zeroStyle);
-        }
-        zeroStyle.textContent = `${sel} { padding-left: 0; padding-right: 0; }`;
-    } else if (zeroStyle) {
-        zeroStyle.textContent = '';
+    // phantom scrollbar (#177). A folder's preview spans the middle columns: only the trailing ones have a cell of their own in its row
+    const cellsOf = (i) => `#docker_containers > tbody > tr${i < 7 ? ':not(.folder)' : ''} > td:nth-last-child(${snap.headerCount - i})`;
+    // Auto layout (fv3LockedLayout) draws no column narrower than its text and both paddings: a narrowed one gives up the right padding,
+    // where fixed layout lets the text run into it
+    const auto = fv3LockedLayout() === 'auto';
+    const rules = widths.map((w, i) => {
+        if (snap.displayHidden[i]) return '';
+        if (w === 0) return `${cellsOf(i)} { padding-left: 0; padding-right: 0; }`;
+        return auto && w < snap.natural[i] ? `#docker_containers > thead > tr > th:nth-child(${i + 1}), ${cellsOf(i)} { padding-right: 0; }` : '';
+    }).join('');
+    let padStyle = document.getElementById('fv3-zerocol-style');
+    if (rules && !padStyle) {
+        padStyle = document.createElement('style');
+        padStyle.id = 'fv3-zerocol-style';
+        document.head.appendChild(padStyle);
     }
+    if (padStyle) padStyle.textContent = rules;
     // Pin min-width to the snapshot total so the table reaches full width and the container can scroll
     tbl.style.minWidth = widths.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();

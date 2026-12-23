@@ -87,8 +87,8 @@ const four = ({ version, fv3Settings, unraidSettings, serverErrorLog }) => ({ ve
     for (const [origin, others] of [
         ['http://tower.local', ['http://tower.local.lan/', 'http://oldtower.local:80/', 'http://backup-tower.local/x']],
         ['http://tower', ['http://tower-2/', 'http://mytower/', 'http://tower.example.net/']],
-        ['http://203.0.113.5', ['http://203.0.113.50/', 'http://1203.0.113.5/']],
-        ['http://[fd00::5]', ['http://[fd00::50]/', 'http://[afd00::5]/']],
+        ['http://203.0.113.5', ['203.0.113.50 is up', '1203.0.113.5 is up']],
+        ['http://[fd00::5]', ['fd00::50 is up', 'afd00::5 is up']],
         [`https://192-168-1-5.${'0a1b2c3d4e'.repeat(4)}.myunraid.net:8443`, ['https://192-168-1-6.example.net/']],
     ]) {
         const { protocol, host, hostname } = new URL(origin);
@@ -113,10 +113,17 @@ const four = ({ version, fv3Settings, unraidSettings, serverErrorLog }) => ({ ve
     }
     const under = await captured('docker', 'DOCKER', {}, (w) => { w.fv3DebugPayloads.DOCKER = JSON.stringify({ url: 'http://plex.tower.local:32400/web' }); });
     want("a name under the server's own does not give its address away", under.DOCKER.url, 'http://plex.[server]:32400/web');
-    // By another name than the page's: a container's WebUI link has the server's own IP
-    const lan = (text) => captured('docker', 'DOCKER', {}, (w) => { w.fv3DebugPayloads.DOCKER = JSON.stringify({ text }); }).then((file) => file.DOCKER.text);
+    // By another name than the page's: a container's WebUI link has the server's own IP, or a name on the server's domain
+    const lan = (text, origin) => captured('docker', 'DOCKER', {}, (w) => { w.fv3DebugPayloads.DOCKER = JSON.stringify({ text }); }, origin).then((file) => file.DOCKER.text);
+    want("the server's domain is hidden in its other names, however deep the page's own", await lan('https://plex.example.net/web home.example.net notexample.net example.network', 'https://nas.home.example.net'),
+        'https://plex.[server]/web [server] notexample.net example.network');
+    want('a Tailscale name: the network it is under is hidden in other names', await lan('http://pi.tail1a2b3.ts.net/', 'http://tower.tail1a2b3.ts.net'), 'http://pi.[server]/');
+    want('the address is hidden in an encoded URL', await lan('/login?next=http%3A%2F%2Ftower.example.net%2FDocker', 'http://tower.example.net'), '/login?next=http%3A%2F%2F[server]%2FDocker');
+    want('Tailscale and link-local IPv4 addresses are masked', await lan('100.64.0.1 100.127.255.254 169.254.10.5'), 'x.x.x.x x.x.x.x x.x.x.x');
+    want('any IP address a URL goes to is masked, the rest of the URL kept', await lan('http://203.0.113.5:8080/a http://[2001:db8::5]:81/ http://[fe80::1%25eth0]/ http://1.2.3.4.example.org/'),
+        'http://x.x.x.x:8080/a http://x.x.x.x:81/ http://x.x.x.x/ http://1.2.3.4.example.org/');
     want('private IPv4 addresses are masked, at a line\'s start too', await lan('<a href="http://192.168.1.5:8080">\n10.0.0.5 172.16.0.1 172.31.255.9'), '<a href="http://x.x.x.x:8080">\nx.x.x.x x.x.x.x x.x.x.x');
-    want('public addresses and versions stay', await lan('203.0.113.5 172.32.0.1 0.0.0.0 110.0.0.5 Chrome/153.0.0.0 1.10.0.0.5.2 v2026.12.22.3'), '203.0.113.5 172.32.0.1 0.0.0.0 110.0.0.5 Chrome/153.0.0.0 1.10.0.0.5.2 v2026.12.22.3');
+    want('public addresses outside a URL, and versions, stay', await lan('203.0.113.5 172.32.0.1 100.63.0.1 100.128.0.1 0.0.0.0 110.0.0.5 Chrome/153.0.0.0 1.10.0.0.5.2 v2026.12.22.3'), '203.0.113.5 172.32.0.1 100.63.0.1 100.128.0.1 0.0.0.0 110.0.0.5 Chrome/153.0.0.0 1.10.0.0.5.2 v2026.12.22.3');
 
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
