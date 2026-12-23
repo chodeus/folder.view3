@@ -4,9 +4,8 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: no nginx error for Chart.js's missing source map
-- fix: a drag from below the page into the preview keeps it open
-- fix: a click below the page closes the container preview
+- Fixed: A click in the blank space below the page closes a container's preview popup
+- Fixed: With the browser's developer tools open, the server's log no longer gets an error about a missing chart.umd.min.js.map
 
 ## 2026.12.23.2 (beta)
 
