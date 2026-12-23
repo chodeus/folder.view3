@@ -2,6 +2,11 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Fixed: A click in the blank space below the page closes a container's preview popup
+- Fixed: With the browser's developer tools open, the server's log no longer gets an error about a missing chart.umd.min.js.map
+
 ## 2026.12.23.2 (beta)
 
 - Improved: A long folder name on Docker and VMs is cut short with "…" and shows in full on hover, so its open button stays in view
