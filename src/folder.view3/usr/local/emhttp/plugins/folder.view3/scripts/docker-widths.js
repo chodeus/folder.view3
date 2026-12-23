@@ -245,10 +245,8 @@ let _fv3WidthFixRuns = 0;
 // Diagnostic accessor: the locked column-width snapshot is otherwise a module-local.
 window.fv3GetWidthState = () => ({ snapshots: _fv3WidthSnapshots, runs: _fv3WidthFixRuns });
 
-// Recompute-and-diff: re-run the width-fix now (icons/fonts have since loaded) and diff the
-// freshly computed widths against what is currently locked. A non-zero delta proves the
-// applied layout was stale — the smoking gun for a measure-before-load race. Re-running is
-// safe: it is idempotent and already fires on window resize.
+// For the debug file: the columns measured again now, against the widths in use. A difference: those were measured too early, before
+// the icons or fonts loaded
 window.fv3WidthFixDiff = () => {
     const tbl = document.querySelector('#docker_containers');
     if (!tbl || !_fv3WidthSnapshots) return { available: false };
