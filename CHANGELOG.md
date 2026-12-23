@@ -4,12 +4,14 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: Docker's and the VMs' columns keep their proportions at browser zoom and display scaling
-- fix: Docker's columns narrow at browser zoom too; the debug file hides the server's domain and every IP in a URL
-- fix: Docker's and the VM list scroll sideways no further than their columns need
-- fix: banners clear of the incognito button; the server's own IP out of the debug file
-- fix: address-free debug file, local backup date, no extra scroll at fixed height
-- refactor: Docker's column widths in their own file
+- Improved: The debug file hides your server's address in links, and its local and Tailscale IPs
+- Fixed: Docker's list no longer scrolls sideways further than its text needs
+- Fixed: The Docker and VM columns keep their proportions at browser zoom and display scaling
+- Fixed: Long VM descriptions wrap on a phone instead of widening the list
+- Fixed: With a fixed listing height, the page no longer scrolls further than Unraid's own
+- Fixed: On Unraid 7.1, the Basic View switch is back in place and error banners no longer cover the headers
+- Fixed: On Unraid 7.0, the incognito button no longer covers the title bar in Gray and Azure
+- Fixed: Export Everything names its file with your local date
 
 ## 2026.12.22.3 (beta)
 
