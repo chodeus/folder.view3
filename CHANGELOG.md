@@ -2,6 +2,12 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: no nginx error for Chart.js's missing source map
+- fix: a drag from below the page into the preview keeps it open
+- fix: a click below the page closes the container preview
+
 ## 2026.12.23.2 (beta)
 
 - Improved: A long folder name on Docker and VMs is cut short with "…" and shows in full on hover, so its open button stays in view
