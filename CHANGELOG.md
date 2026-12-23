@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.23.1 (beta)
 
 - Improved: The debug file hides your server's address in links, and its local and Tailscale IPs
 - Fixed: Docker's list no longer scrolls sideways further than its text needs
