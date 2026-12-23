@@ -1179,7 +1179,7 @@ async function widthsHold(tab, v) {
         }
         await open(tab);
         await waitEvents(tab, opened).catch(() => { throw new Error(`Media did not open within 20 s (${opened.join(', ')})`); });
-        // Open, where FV3 sized the open columns to fit the list (shared.js: expanded within targetW): only Uptime (th.five) and Volume
+        // Open, where FV3 sized the open columns to fit the list (docker-widths.js: expanded within targetW): only Uptime (th.five) and Volume
         // Mappings (6, its volMappingsIdx) differ from the shut widths, Uptime taking what Volume gives. Else the list scrolls
         const openNow = await settled(tab, headerWidths);
         await lined('with Media open');

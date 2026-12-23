@@ -53,7 +53,7 @@ Custom files load **after** the plugin's built-in CSS, so your rules naturally o
 
 ```
 1. customEvents.js (shared utilities: escapeHtml, CSRF, event bus)
-2. shared.js (shared functions: debug, API, row separators, preview)
+2. shared.js (shared functions: debug, API, row separators, preview), then docker-widths.js on the Docker tab (column widths)
 3. Custom JS files (your scripts)
 4. Plugin JS (docker.js / vm.js / dashboard.js)
 5. folder-common.css (shared CSS variables and rules)

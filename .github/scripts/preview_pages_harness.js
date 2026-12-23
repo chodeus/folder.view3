@@ -1,4 +1,4 @@
-// The Docker, VMs and Dashboard pages in jsdom: the real customEvents, debug, shared, advanced-preview and docker.js, vm.js or dashboard.js, in page order.
+// The Docker, VMs and Dashboard pages in jsdom: the real customEvents, debug, shared, docker-widths (Docker), advanced-preview and docker.js, vm.js or dashboard.js, in page order.
 // Stubbed: HTTP ($.get/$.ajax), fetch (/graphql), WebSocket, NchanSubscriber (Unraid's dockerload), tooltipster, timers (a manual clock).
 'use strict';
 const fs = require('fs');
@@ -216,7 +216,8 @@ dockerload.on('message', function(msg){
     run(read('scripts/include/customEvents.js'), 'customEvents.js');
     run(read('scripts/debug.js'), 'debug.js');
     run(read('scripts/shared.js'), 'shared.js');
-    // A community extension from /boot/config/plugins/folder.view3/scripts (custom.php runs right after shared.js)
+    if (opts.page === 'docker') run(read('scripts/docker-widths.js'), 'docker-widths.js');
+    // A community extension from /boot/config/plugins/folder.view3/scripts (custom.php runs right after these)
     if (opts.extension) run(opts.extension, 'extension.js');
     run(read('scripts/advanced-preview.js'), 'advanced-preview.js');
     // Unraid's own VM list loader, which vm.js patches

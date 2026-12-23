@@ -30,6 +30,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 <script src="<?php autov('/plugins/folder.view3/scripts/include/customEvents.js')?>"></script>
 <script src="<?php autov('/plugins/folder.view3/scripts/debug.js')?>"></script>
 <script src="<?php autov('/plugins/folder.view3/scripts/shared.js')?>"></script>
+<script src="<?php autov('/plugins/folder.view3/scripts/docker-widths.js')?>"></script>
 <?php require_once('/usr/local/emhttp/plugins/folder.view3/scripts/custom.php') ?>
 
 <script src="<?php autov('/plugins/folder.view3/scripts/include/chart.min.js')?>"></script>
