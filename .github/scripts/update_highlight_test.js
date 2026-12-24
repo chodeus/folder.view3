@@ -29,6 +29,7 @@ const docker = async ({ outdated, settings, defaults = {} }) => {
         colours: marked.map((el) => [text(el), el.style.color, el.querySelector('a.exec').style.color]),
         elsewhere: names.filter((el) => !marked.includes(el) && (el.style.color || el.querySelector('a.exec').style.color)).map(text),
         folder: [folderName.classList.contains('orange-text'), folderName.style.color],
+        popups: page.p.tips.map((tip) => tip.o.trigger),
     };
 };
 
@@ -65,6 +66,12 @@ const docker = async ({ outdated, settings, defaults = {} }) => {
         check("a folder's own colour wins over the Defaults tab's; an empty one takes it", same(own.colours, [['c2', BLUE, BLUE]]) && same(own.folder, [true, BLUE]), own);
         const locked = await docker({ outdated: ['c2'], settings: { ...unsaved, lock_colors: true, preview_update_color: '', preview_update_folder_color: '#00aa00' }, defaults: YES });
         check('a folder that locks its colours keeps them, the unpicked orange too, whatever the Defaults tab holds', same(locked.colours, [['c2', '', '']]) && same(locked.folder, [true, GREEN]), locked);
+    }
+    {
+        const advanced = { preview: 1, context: 2, context_trigger: undefined };
+        const popups = async (defaults) => [...new Set((await docker({ outdated: [], settings: advanced, defaults })).popups)].join();
+        const [hover, click] = [await popups({ default_context_trigger: '1' }), await popups({ default_context_trigger: '0' })];
+        check("a folder saved without an activation mode opens its advanced popup as the Defaults tab says: on hover, or on a click", hover === 'hover' && click === 'click', [hover, click]);
     }
 
     // The Dashboard's folder d holds web and db; web has an update
