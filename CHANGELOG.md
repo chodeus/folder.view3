@@ -2,6 +2,34 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Improved: A long folder name on Docker and VMs ends in "…" and shows in full on hover, its open button in view
+- Improved: Long VM names get as much room as Unraid gives them
+- Improved: The debug file now records the settings that change how your lists are drawn
+- Improved: The debug file hides your server's address in links, and its local and Tailscale IPs
+- Fixed: A long container or VM name breaks onto more lines instead of making the list scroll sideways
+- Fixed: The Docker and VM columns keep their proportions at browser zoom and display scaling
+- Fixed: Docker's columns fit again when the page's scrollbar shows or a started container needs more room
+- Fixed: Docker's columns no longer move in some window sizes when the first CPU and memory stats arrive
+- Fixed: Long VM descriptions wrap on a phone instead of widening the list
+- Fixed: With a fixed listing height, Docker's rows and folder previews line up with their headers
+- Fixed: With a fixed listing height, a long VM list lines up with its headers and keeps its scroll position
+- Fixed: With a fixed listing height, the page no longer scrolls further than Unraid's own
+- Fixed: On Unraid 7.0 and 7.1, a fixed-height Docker list follows the window's height
+- Fixed: A dragged folder lands where it is dropped, and on the VMs page no longer hides the row after it
+- Fixed: The page no longer loads forever when Unraid's Docker or VM list request fails
+- Fixed: A click in the blank space below the page closes a container's preview popup
+- Fixed: Export Everything names its file with your local date
+- Fixed: On Unraid 7.0 and 7.1, the debug file and the settings page's folder exports now save
+- Fixed: On Unraid 7.0 and 7.1, error banners no longer cover the column headers
+- Fixed: On Unraid 7.1, the Basic View switch is back in place
+- Fixed: On Unraid 7.0, the incognito button no longer covers the title bar in Gray and Azure
+- Fixed: The CSS Tool's "Chevron color" now colors the folder's arrow
+- Fixed: The CSS Tool's "App name max width" is now "Folder name max width" under Dashboard, where it works
+- Removed: The CSS Tool's "Row separator bg", which did nothing; "Separator color" sets the line
+- fix: a click in a folder's menu runs only that item's action
+
 ## 2026.12.24.2 (beta)
 
 - fix: a click in a folder's menu runs only that item's action
