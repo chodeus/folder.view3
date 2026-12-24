@@ -11,6 +11,18 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 - Fixed: A long container or VM name breaks onto more lines instead of making the list scroll sideways
 - Fixed: At browser zoom or display scaling, Docker's Application column is wide enough for long names again
 
+## 2026.12.24
+
+- Improved: Long folder names on Docker and VMs are now shortened with "…". Hover to see the full name
+- Improved: The debug file records more of your display settings and hides more of your server's addresses
+- Fixed: A click in a folder's menu runs only that item's action
+- Fixed: Dragged folders land where you drop them
+- Fixed: The page no longer loads forever when Unraid's Docker or VM list request fails
+- Fixed: Many layout problems in the Docker and VM lists, including column widths, headers, long names, browser zoom and fixed listing heights
+- Fixed: On Unraid 7.0 and 7.1, exports and the debug file now save, and misplaced banners and buttons are back in place
+- Fixed: CSS Tool settings that didn't work or were mislabeled are fixed or removed
+- Fixed: Small fixes to the container preview popup and the Export Everything file name
+
 ## 2026.12.23.3 (beta)
 
 - Fixed: A click in the blank space below the page closes a container's preview popup
