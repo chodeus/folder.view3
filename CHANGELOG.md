@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.24.1 (beta)
 
 - Fixed: A long container or VM name breaks onto more lines instead of making the list scroll sideways
 - Fixed: At browser zoom or display scaling, Docker's Application column is wide enough for long names again
