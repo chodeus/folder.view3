@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.24
 
 - Improved: Long folder names on Docker and VMs are now shortened with "…". Hover to see the full name
 - Improved: The debug file records more of your display settings and hides more of your server's addresses
