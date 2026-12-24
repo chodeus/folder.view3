@@ -85,6 +85,13 @@
         if (source === 'network') return (name, facts) => (Array.isArray(facts?.networks) ? facts.networks : []).some(test);
         return (name) => re.test(name);
     };
+    // The #rrggbb a highlighted name shows on this page: its colour, or the orange when that is unset or no colour. Needs the page's rgbToHex
+    window.fv3HighlightHex = (color) => {
+        const $name = $('<span class="orange-text">').css('color', color || '').appendTo('body');
+        const hex = rgbToHex($name.css('color'));
+        $name.remove();
+        return hex;
+    };
     // switchButton labels in the pack's words, upper-cased like the English OFF/ON
     window.fv3SwitchLabels = () => ({ off_label: fv3I18nOr('off', 'Off').toUpperCase(), on_label: fv3I18nOr('on', 'On').toUpperCase() });
     if(typeof folderi18n === 'undefined' ) {

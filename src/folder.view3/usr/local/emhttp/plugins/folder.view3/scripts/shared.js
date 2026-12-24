@@ -42,6 +42,9 @@ window.fv3LoadFolderDefaults = async () => {
             preview_logs: settings.default_preview_logs === 'yes',
             preview_console: settings.default_preview_console === 'yes',
             preview_update: settings.default_preview_update === 'yes',
+            preview_update_color: settings.default_update_color || '',
+            preview_update_folder: settings.default_preview_update_folder === 'yes',
+            preview_update_folder_color: settings.default_update_folder_color || '',
             preview_vertical_bars: settings.default_preview_vertical_bars === 'yes',
             preview_vertical_bars_color: settings.default_vertical_bars_color || '',
             preview_border: settings.default_preview_border === 'yes',
@@ -68,11 +71,16 @@ window.fv3ApplyDefaults = (folder) => {
     var keys = Object.keys(fv3FolderDefaults);
     for (var i = 0; i < keys.length; i++) {
         var k = keys[i];
+        // A folder that locks its colours keeps an unset one unset
+        if (folder.settings.lock_colors && k.endsWith('_color')) continue;
         if (folder.settings[k] === undefined || folder.settings[k] === null || folder.settings[k] === '') {
             folder.settings[k] = fv3FolderDefaults[k];
         }
     }
 };
+
+// Highlights a name whose container has an update. Inline, or a theme's own .orange-text rule would win; '' leaves the theme's or Unraid's orange
+window.fv3HighlightUpdate = ($name, color) => $name.addClass('orange-text').css('color', color || '');
 
 // Call after the folder data is in, just before the folders are drawn: the function it returns scrolls back there before the next paint
 window.fv3KeepScroll = () => {

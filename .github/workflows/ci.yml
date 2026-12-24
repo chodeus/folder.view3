@@ -87,6 +87,7 @@ jobs:
           node vm_folder_end_line_test.js
           node docker_row_colours_test.js
           node autostart_mixed_test.js
+          node update_highlight_test.js
           node empty_pages_test.js
           node folder_placement_test.js
           node list_reload_test.js

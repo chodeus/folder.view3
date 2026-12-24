@@ -1,4 +1,4 @@
-// node .github/scripts/folder_editor_dom_test.js [plugin-dir] — the folder editor's regex-held rows, its regex warning and its Save, run through the real Folder.page and folder.js in jsdom (npm ci in this folder first)
+// node .github/scripts/folder_editor_dom_test.js [plugin-dir] — the folder editor's regex-held rows, its regex warning, its highlight colours and its Save, run through the real Folder.page and folder.js in jsdom (npm ci in this folder first)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +10,9 @@ const plugin = process.argv[2] || path.join(__dirname, '..', '..', 'src/folder.v
 const read = (rel) => fs.readFileSync(path.join(plugin, rel), 'utf8');
 const JQUERY = fs.readFileSync(require.resolve('jquery/dist/jquery.js'), 'utf8');
 
+// Unraid's own .orange-text
+const ORANGE = '#e68a00';
+
 // The editor's markup, without the PHP and the page's own script tags
 const pageHtml = () => {
     const page = read('Folder.page');
@@ -20,23 +23,24 @@ const pageHtml = () => {
 };
 
 // Only Unraid's side is stubbed: read.php gives `folders`, read_info.php the containers (raw: name => more fields of a Docker entry; with
-// type vm, VMs), and `answers` (file name => { status, body }) what a save gets back through jQuery's own $.post; any other gets {"success":true}
-const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, type = 'docker' }) => {
+// type vm, VMs), `settings` the settings page's (settings.json), and `answers` (file name => { status, body }) what a save gets back through jQuery's own $.post; any other gets {"success":true}
+// No id: a new folder
+const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, type = 'docker', settings = {} }) => {
     const errors = [];
     // jsdom cannot leave the page: each try to (the editor going back to its tab) is counted instead
     let left = 0;
     const vc = new VirtualConsole();
     vc.on('error', (...a) => errors.push(a.map(String).join(' ')));
     vc.on('jsdomError', (e) => { if (/navigation/i.test(String(e.message))) left++; else errors.push(`jsdom: ${e.message}`); });
-    const dom = new JSDOM(`<!doctype html><html><head></head><body>${pageHtml()}</body></html>`, {
-        url: `http://tower.local/Docker/Folder?type=${type}&id=${id}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
+    const dom = new JSDOM(`<!doctype html><html><head><style>.orange-text { color: ${ORANGE}; }</style></head><body>${pageHtml()}</body></html>`, {
+        url: `http://tower.local/Docker/Folder?type=${type}${id === undefined ? '' : `&id=${id}`}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
     });
     const w = dom.window;
     // Run as a classic script, so folder.js's top-level let/const are reachable as on the page
     const run = (src) => new vm.Script(src).runInContext(dom.getInternalVMContext());
-    // jsdom has no form.<name> lookup, which folder.js uses
+    // jsdom has no form.<name> lookup, which folder.js uses (use_global_defaults is a box folder.js itself adds)
     const form = w.document.querySelector('div.canvas > form');
-    for (const n of new Set([...form.querySelectorAll('[name]')].map((x) => x.getAttribute('name')))) {
+    for (const n of new Set(['use_global_defaults', ...[...form.querySelectorAll('[name]')].map((x) => x.getAttribute('name'))])) {
         Object.defineProperty(form, n, { configurable: true, get: () => form.elements.namedItem(n) });
     }
     w.eval(JQUERY);
@@ -58,7 +62,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         bodies.push([name, body]);
         return answers[name] || { status: 200, body: '{"success":true}', type: 'application/json' };
     });
-    w.fetch = async () => ({ json: async () => ({}) });
+    w.fetch = async (url) => new Response(JSON.stringify(String(url).includes('read_settings.php') ? settings : {}));
     $.i18n = (key) => key;
     run(scriptHelpers(read('langs/script.php')));
     // Unraid's dialog: what it was given, and the callback its OK button runs
@@ -78,6 +82,9 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
     };
     const change = (input, on) => { input.checked = on; input.dispatchEvent(new w.Event('change', { bubbles: true })); };
     const toggle = doc.querySelector('.fv3-regex-held-toggle');
+    // Runs an element's own on*= attribute, as the browser would (jsdom runs none here)
+    const inline = (el, attr) => run(`(function (event) { ${el.getAttribute(attr)} })`).call(el, { preventDefault() {} });
+    const shown = (el) => { for (let x = el; x; x = x.parentElement) if (x.style.display === 'none') return false; return true; };
     return {
         errors, row, toggle, loaded: run('fv3FolderLoaded'),
         show: (on) => change(toggle.querySelector('input'), on),
@@ -92,6 +99,14 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         setMatch: (value) => { doc.querySelector('select[name="regex_match"]').value = value; run('updateRegex')(form.regex); },
         setIgnoreCase: (on) => { doc.querySelector('input[name="regex_ignore_case"]').checked = on; run('updateRegex')(form.regex); },
         matchShown: () => doc.querySelector('select[name="regex_match"]').closest('div.basic').style.display !== 'none',
+        // A click on a switch: its own onchange, then the page's listener
+        flip: (name, on = true) => { form[name].checked = on; inline(form[name], 'onchange'); form[name].dispatchEvent(new w.Event('change', { bubbles: true })); },
+        // A highlight colour's row: the colour its picker shows, or null while the row is hidden; pick and reset as a user does them
+        picker: (name) => { const el = form[`${name}_picker`]; return shown(el) ? el.value : null; },
+        pick: (name, color) => { const el = form[`${name}_picker`]; el.value = color; inline(el, 'oninput'); el.dispatchEvent(new w.Event('input', { bubbles: true })); },
+        reset: (name) => inline(form[`${name}_picker`].nextElementSibling, 'onclick'),
+        useDefaults: async () => { form.use_global_defaults.checked = true; await run('fv3ToggleGlobalDefaults')(true); },
+        usesDefaults: () => form.use_global_defaults.checked,
         // The folder the last Save sent to update.php
         savedFolder: () => JSON.parse(new w.URLSearchParams(bodies.filter(([n]) => n === 'update.php').pop()?.[1] || '').get('content') || 'null'),
         // Submits the form as Save does: the requests it sent, the dialogs it showed, whether it went back to the tab, and
@@ -223,6 +238,52 @@ const check = (label, ok, detail) => {
     const vSaved = (await v.save(), v.savedFolder());
     check('a VM folder saves Match as Name', vSaved?.regexMatch === 'name' && vSaved?.regexIgnoreCase === true, vSaved);
     check('another VM folder\'s tag shows no Match: its regex read the name', v.row('web').held && v.row('web').tag.endsWith('\nWeb: ^web$'), v.row('web'));
+
+    // The colour rows under the two highlight switches
+    const NAME = 'preview_update_color', FOLDER = 'preview_update_folder_color';
+    const colours = async (ed) => { await ed.save(); const s = ed.savedFolder().settings; return [s[FOLDER], s[NAME]].join('|'); };
+    const pickers = (ed) => [ed.picker(FOLDER), ed.picker(NAME)].join('|');
+    const edit = (own, settings, type) => openEditor({ id: 'A', type, settings, containers: ['plex'], folders: { A: { name: 'Apps', regex: '', containers: [], settings: { preview: 1, ...own } } } });
+    const ON = { preview_update: true, preview_update_folder: true };
+    {
+        const ed = await edit({});
+        check('with both switches off, neither colour row shows', pickers(ed) === '|' && ed.errors.length === 0, [pickers(ed), ed.errors]);
+        ed.flip('preview_update_folder');
+        check('switching on the folder name shows its colour row alone, on the orange it would be drawn in', pickers(ed) === `${ORANGE}|`, pickers(ed));
+        ed.flip('preview_update');
+        check('switching on the container names shows theirs too', pickers(ed) === `${ORANGE}|${ORANGE}`, pickers(ed));
+        ed.flip('preview_update_folder', false);
+        check('switching the folder name off hides its row', pickers(ed) === `|${ORANGE}`, pickers(ed));
+        check('a Save with nothing picked saves no colour, not the orange shown', await colours(ed) === '|', await colours(ed));
+    }
+    {
+        const ed = await edit(ON);
+        ed.pick(NAME, '#00aa00');
+        check('a picked colour is saved, for its own names only', await colours(ed) === '|#00aa00', await colours(ed));
+        const again = await edit({ ...ON, [NAME]: '#00aa00', [FOLDER]: 'red' });
+        check('the editor opens on the saved colours', pickers(again) === '#ff0000|#00aa00', pickers(again));
+        check('and saves them as they were', await colours(again) === 'red|#00aa00', await colours(again));
+        again.reset(NAME);
+        check('the reset button goes back to orange and saves no colour', pickers(again) === `#ff0000|${ORANGE}` && await colours(again) === 'red|', [pickers(again), await colours(again)]);
+    }
+    {
+        const defaults = { default_preview_update: 'yes', default_preview_update_folder: 'yes', default_update_color: '#123456' };
+        const ed = await edit({ ...ON, [NAME]: '#00aa00', [FOLDER]: '#0000ff' }, defaults);
+        ed.reset(NAME);
+        check("with a colour on the Defaults tab, the reset button shows that one", pickers(ed) === '#0000ff|#123456', pickers(ed));
+        ed.flip('lock_colors');
+        check('locking the colours shows the orange instead: a locked folder takes no default', pickers(ed) === `#0000ff|${ORANGE}`, pickers(ed));
+        await ed.useDefaults();
+        check('Use Global Defaults leaves the colours of a folder that locks them', await colours(ed) === '#0000ff|', await colours(ed));
+        ed.flip('lock_colors', false);
+        await ed.useDefaults();
+        check('else it drops them, so the Defaults tab decides', pickers(ed) === `${ORANGE}|#123456` && await colours(ed) === '|', [pickers(ed), await colours(ed)]);
+        check('the box stays ticked until a colour is picked', ed.usesDefaults() && (ed.pick(FOLDER, '#0000ff'), !ed.usesDefaults()), ed.usesDefaults());
+        const fresh = await openEditor({ settings: defaults, containers: ['plex'], folders: {} });
+        check("a new folder opens with the Defaults tab's switches and colour", fresh.loaded && pickers(fresh) === `${ORANGE}|#123456`, [pickers(fresh), fresh.errors]);
+        const vmFolder = await edit(ON, defaults, 'vm');
+        check('a VM folder has no colour rows: VMs have no updates', vmFolder.loaded && pickers(vmFolder) === '|', [pickers(vmFolder), vmFolder.errors]);
+    }
 
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);

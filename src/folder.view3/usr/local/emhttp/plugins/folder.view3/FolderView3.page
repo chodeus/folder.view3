@@ -149,21 +149,39 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
             <div class="basic">
                 <dl>
-                    <dt><label for="dashboard-update-folder" data-i18n="dashboard-update-folder">Orange folder text on update</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-update-folder" type="checkbox" /></dd>
+                    <dt><label for="dashboard-update-folder" data-i18n="dashboard-update-folder">Highlight folder name on update</label></dt>
+                    <dd>
+                        <img class="img" style="visibility: hidden;">
+                        <input class="fv3-toggle" id="dashboard-update-folder" type="checkbox" />
+                        <div class="fv3-color-row" id="fv3-dashboard-update-folder-color-row" style="display: none;">
+                            <label for="dashboard-update-folder-color" data-i18n="highlight-color">Highlight color:</label>
+                            <input type="color" id="dashboard-update-folder-color" style="height:28px; vertical-align:middle;">
+                            <input type="text" id="dashboard-update-folder-color-text" style="width:80px;">
+                            <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                        </div>
+                    </dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-update-folder-tooltip">On the Dashboard, highlights the folder name in orange when any container in the folder has an update available.</p>
+                    <p data-i18n="dashboard-update-folder-tooltip">On the Dashboard, highlights the folder name when any container in the folder has an update available.</p>
                 </blockquote>
             </div>
 
             <div class="basic">
                 <dl>
-                    <dt><label for="dashboard-update-container" data-i18n="dashboard-update-container">Orange container text on update</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-update-container" type="checkbox" /></dd>
+                    <dt><label for="dashboard-update-container" data-i18n="dashboard-update-container">Highlight container names on update</label></dt>
+                    <dd>
+                        <img class="img" style="visibility: hidden;">
+                        <input class="fv3-toggle" id="dashboard-update-container" type="checkbox" />
+                        <div class="fv3-color-row" id="fv3-dashboard-update-container-color-row" style="display: none;">
+                            <label for="dashboard-update-container-color" data-i18n="highlight-color">Highlight color:</label>
+                            <input type="color" id="dashboard-update-container-color" style="height:28px; vertical-align:middle;">
+                            <input type="text" id="dashboard-update-container-color-text" style="width:80px;">
+                            <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_container_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                        </div>
+                    </dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-update-container-tooltip">On the Dashboard, highlights container names in the folder showcase in orange when an update is available.</p>
+                    <p data-i18n="dashboard-update-container-tooltip">On the Dashboard, highlights container names in the folder showcase when an update is available.</p>
                 </blockquote>
             </div>
 
@@ -315,11 +333,20 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
     <div class="basic">
         <dl>
-            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update-folder" data-i18n="preview-update-folder">Orange folder text on update</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-update-folder" type="checkbox" /></dd>
+            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update-folder" data-i18n="preview-update-folder">Highlight folder name on update</label></dt>
+            <dd>
+                <img class="img" style="visibility: hidden;">
+                <input class="fv3-toggle" id="default-preview-update-folder" type="checkbox" />
+                <div class="fv3-color-row" id="fv3-default-update-folder-color-row" style="display: none;">
+                    <label for="default-update-folder-color" data-i18n="highlight-color">Highlight color:</label>
+                    <input type="color" id="default-update-folder-color" style="height:28px; vertical-align:middle;">
+                    <input type="text" id="default-update-folder-color-text" style="width:80px;">
+                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ClearColor('default_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                </div>
+            </dd>
         </dl>
         <blockquote class="inline_help">
-            <p data-i18n="preview-update-folder-tooltip">On the Docker page, highlights the folder name in orange when any container in the folder has an update available.</p>
+            <p data-i18n="preview-update-folder-tooltip">On the Docker page, highlights the folder name when any container in the folder has an update available.</p>
         </blockquote>
     </div>
 
@@ -346,11 +373,20 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
     <div class="basic" data-fv3-show-preview="1 3 4">
         <dl>
-            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update" data-i18n="preview-update">Orange container text on update</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-update" type="checkbox" /></dd>
+            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update" data-i18n="preview-update">Highlight container names on update</label></dt>
+            <dd>
+                <img class="img" style="visibility: hidden;">
+                <input class="fv3-toggle" id="default-preview-update" type="checkbox" />
+                <div class="fv3-color-row" id="fv3-default-update-color-row" style="display: none;">
+                    <label for="default-update-color" data-i18n="highlight-color">Highlight color:</label>
+                    <input type="color" id="default-update-color" style="height:28px; vertical-align:middle;">
+                    <input type="text" id="default-update-color-text" style="width:80px;">
+                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ClearColor('default_update_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                </div>
+            </dd>
         </dl>
         <blockquote class="inline_help">
-            <p data-i18n="preview-update-tooltip">On the Docker page, highlights container names in the folder preview in orange when an update is available.</p>
+            <p data-i18n="preview-update-tooltip">On the Docker page, highlights container names in the folder preview when an update is available.</p>
         </blockquote>
     </div>
 

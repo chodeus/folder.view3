@@ -467,8 +467,13 @@
     grid-template-columns: 1fr 1fr;
 }
 
-.fv3-dashboard-col .basic dt {
-    white-space: nowrap;
+/* On one line this row is wider than its half of the column and would push the switches out of line */
+.fv3-dashboard-col .fv3-color-row {
+    flex-wrap: wrap;
+}
+
+.fv3-dashboard-col .fv3-color-row > label {
+    flex-basis: 100%;
 }
 
 .fv3-dashboard-global {

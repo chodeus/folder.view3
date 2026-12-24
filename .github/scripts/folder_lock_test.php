@@ -285,14 +285,14 @@ $mixed = [
     'bare' => ['name' => 'No settings', 'containers' => ['app-c']],
     'text' => 'not a folder',
 ];
-$patch = ['preview' => 2, 'preview_border_color' => '#aaaaaa', 'preview_vertical_bars_color' => '#bbbbbb', 'preview_row_separator_color' => '#cccccc', 'context_graph_time' => null];
+$patch = ['preview' => 2, 'preview_border_color' => '#aaaaaa', 'preview_vertical_bars_color' => '#bbbbbb', 'preview_row_separator_color' => '#cccccc', 'preview_update_color' => '#dddddd', 'preview_update_folder_color' => '#eeeeee', 'context_graph_time' => null];
 $prepare($savedSetup($mixed));
 $answer = $post('apply_defaults.php', ['type' => 'docker', 'settings' => json_encode($patch)]);
 $after = $dockerMap();
 $check('the defaults are merged into each folder\'s own settings; a folder that locks its colours keeps them; nothing else in the file changes',
     $answer === $ok
     && $after['plain'] === $folder('Plain', ['app-a'], ['preview' => 2, 'preview_border_color' => '#aaaaaa', 'expand_tab' => true,
-        'preview_vertical_bars_color' => '#bbbbbb', 'preview_row_separator_color' => '#cccccc', 'context_graph_time' => null])
+        'preview_vertical_bars_color' => '#bbbbbb', 'preview_row_separator_color' => '#cccccc', 'preview_update_color' => '#dddddd', 'preview_update_folder_color' => '#eeeeee', 'context_graph_time' => null])
     && $after['locked']['settings'] === ['lock_colors' => true, 'preview_border_color' => '#222222', 'preview_vertical_bars_color' => '#333333', 'preview' => 2, 'context_graph_time' => null]
     && $after['lockedText']['settings'] === ['lock_colors' => '0', 'preview_row_separator_color' => '#444444', 'preview' => 2, 'context_graph_time' => null]
     && $after['bare'] === ['name' => 'No settings', 'containers' => ['app-c'], 'settings' => $patch]

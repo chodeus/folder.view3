@@ -18,7 +18,9 @@ const part = (rel, from, to) => {
 };
 // The Dashboard and Defaults panels of the settings page: every control the settings form reads, and the Apply Defaults button
 const panels = part('FolderView3.page', '<div class="fv3-page-panel" id="fv3-panel-dashboard"', '<div class="fv3-page-panel" id="fv3-panel-autostart"');
-const dom = new JSDOM(`<!doctype html><html><body>${panels}</body></html>`,
+// Unraid's own .orange-text
+const ORANGE = '#e68a00';
+const dom = new JSDOM(`<!doctype html><html><head><style>.orange-text { color: ${ORANGE}; }</style></head><body>${panels}</body></html>`,
     { url: 'http://tower.local/Settings/FolderView3', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: new VirtualConsole() });
 const w = dom.window;
 const run = (src, filename) => new vm.Script(src, { filename }).runInContext(dom.getInternalVMContext());
@@ -60,6 +62,8 @@ const fillForm = () => {
     w.$('#default-border-color-text').val('#abcdef');
     w.$('#default-vertical-bars-color-text').val('#123456');
     w.$('#default-separator-color-text').val('rgba(0,0,0,0.5)');
+    w.$('#default-update-color-text').val('#00aa00');
+    w.$('#default-update-folder-color-text').val('#0000ff');
     w.$('#default-preview-text-width').val('30%');
     w.$('#default-context-graph-time').val('120');
 };
@@ -101,20 +105,22 @@ const apply = async (dockers, vms, answers, { save = OK, reloads = true } = {}) 
     check('the defaults are the form\'s values in the folder settings\' own shape, the same for both types',
         JSON.stringify(sent[0]) === JSON.stringify(sent[1]) && sent[0].preview === 2 && sent[0].preview_hover === true && sent[0].preview_overflow === 2
         && sent[0].context_graph_time === 120 && sent[0].preview_text_width === '30%' && sent[0].use_global_defaults === true, sent[0]);
-    check('the three colours are sent even though this page\'s copy of a folder locks them: the server decides, from the folder on disk',
-        [sent[0].preview_border_color, sent[0].preview_vertical_bars_color, sent[0].preview_row_separator_color].join('|') === '#abcdef|#123456|rgba(0,0,0,0.5)', sent[0]);
+    check('the colours are sent even though this page\'s copy of a folder locks them: the server decides, from the folder on disk',
+        [sent[0].preview_border_color, sent[0].preview_vertical_bars_color, sent[0].preview_row_separator_color, sent[0].preview_update_color, sent[0].preview_update_folder_color].join('|')
+        === '#abcdef|#123456|rgba(0,0,0,0.5)|#00aa00|#0000ff', sent[0]);
     check('then the page loads its folders again (four reads at load, four after) and says the defaults were applied',
         both.reads === 8 && both.dialog === 'success: Defaults applied to all folders.', both);
 
     // That request sent on to the shipped endpoint: every key and value the page posts is one the server takes
     const { config, server, cleanup } = phpServer('apply-defaults-test');
-    fs.writeFileSync(path.join(config, 'docker.json'), JSON.stringify({ a1: { name: 'Apps', containers: [], settings: { lock_colors: true, preview_border_color: '#000000' } } }));
+    fs.writeFileSync(path.join(config, 'docker.json'), JSON.stringify({ a1: { name: 'Apps', containers: [], settings: { lock_colors: true, preview_border_color: '#000000', preview_update_color: '#111111' } }, b1: { name: 'Media', containers: [], settings: {} } }));
     const answer = server('apply_defaults.php', 'POST', both.defaults[0].fields);
-    const landed = JSON.parse(fs.readFileSync(path.join(config, 'docker.json'), 'utf8')).a1.settings;
+    const { a1: { settings: landed }, b1: { settings: unlocked } } = JSON.parse(fs.readFileSync(path.join(config, 'docker.json'), 'utf8'));
     cleanup();
     check('the server takes the request as the page sent it: the defaults land, and the folder that locks its colours keeps its own',
         answer === '{"success":true}' && landed.preview === 2 && landed.use_global_defaults === true && landed.preview_text_width === '30%'
-        && landed.preview_border_color === '#000000', { answer, landed });
+        && landed.preview_border_color === '#000000' && landed.preview_update_color === '#111111' && !('preview_update_folder_color' in landed)
+        && unlocked.preview_update_color === '#00aa00' && unlocked.preview_update_folder_color === '#0000ff', { answer, landed, unlocked });
 
     const none = await apply({}, {}, [OK, OK]);
     check('a page that shows no folders still asks for both types: another tab may have made some since it loaded',
@@ -141,5 +147,35 @@ const apply = async (dockers, vms, answers, { save = OK, reloads = true } = {}) 
     check('when the settings save before it is refused, its reason is shown and no defaults are sent',
         unsaved.posted.map((p) => p.file).join() === 'update_settings_batch.php' && unsaved.reads === 4
         && unsaved.dialog === 'error: Failed to save settings: Could not write settings.json — the previous settings are unchanged', unsaved);
+
+    // The colour row under each highlight switch, on the Defaults and the Dashboard tab
+    for (const [toggle, color, key] of [['default-preview-update-folder', 'default-update-folder-color', 'default_update_folder_color'], ['default-preview-update', 'default-update-color', 'default_update_color'],
+        ['dashboard-update-folder', 'dashboard-update-folder-color', 'dashboard_update_folder_color'], ['dashboard-update-container', 'dashboard-update-container-color', 'dashboard_update_container_color']]) {
+        const row = w.document.getElementById(`${color}-text`).closest('.fv3-color-row');
+        const form = () => [row.style.display !== 'none', w.$(`#${color}`).val(), w.$(`#${color}-text`).val(), run('fv3CollectSettings()')[key]].join('|');
+        const type = (value) => w.$(`#${color}-text`).val(value).trigger('change');
+        run('fv3ApplyFormState({})');
+        const off = form();
+        w.$(`#${toggle}`).prop('checked', true).trigger('change');
+        const hint = w.$(`#${color}-text`).attr('placeholder');
+        check(`${toggle}: its colour row shows once it is on, unset and on Unraid's orange`, off === `false|${ORANGE}||` && form() === `true|${ORANGE}||` && hint === ORANGE, [off, form(), hint]);
+        w.$(`#${color}`).val('#00aa00').trigger('input');
+        const picked = form();
+        type('red');
+        const typed = form();
+        type('');
+        check(`${toggle}: a colour picked or typed is saved as it is shown, and an emptied field is unset again`,
+            picked === 'true|#00aa00|#00aa00|#00aa00' && typed === 'true|#ff0000|red|red' && form() === `true|${ORANGE}||`, [picked, typed, form()]);
+        run(`fv3ApplyFormState(${JSON.stringify({ [toggle.replace(/-/g, '_')]: 'yes', [key]: '#0000ff' })})`);
+        const loaded = form();
+        run(row.querySelector('button').getAttribute('onclick').replace('event.preventDefault();', ''));
+        check(`${toggle}: a saved colour is shown, and the reset button unsets it`, loaded === 'true|#0000ff|#0000ff|#0000ff' && form() === `true|${ORANGE}||`, [loaded, form()]);
+        // Sent on to the shipped endpoint and read back
+        const php = phpServer('highlight-colour-test');
+        const store = (value) => { const a = php.server('update_settings_batch.php', 'POST', { settings: JSON.stringify({ [key]: value }) }); return [a, JSON.parse(php.server('read_settings.php', 'GET', {}) || '{}')[key]]; };
+        const [kept, cleared] = [store('#0000ff'), store('')];
+        php.cleanup();
+        check(`${toggle}: the server keeps the colour, and drops it when it is emptied`, kept[1] === '#0000ff' && cleared[1] === undefined, [kept, cleared]);
+    }
     done();
 })();

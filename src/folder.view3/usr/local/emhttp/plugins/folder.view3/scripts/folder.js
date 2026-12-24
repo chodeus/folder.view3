@@ -48,6 +48,10 @@ const rgbToHex = (rgb) => {
     return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : rgb;
 };
 
+// Each highlight colour ('' = none picked) and its default on the Defaults tab, from the settings as the page loaded them
+const fv3HighlightColors = { preview_update_folder_color: 'default_update_folder_color', preview_update_color: 'default_update_color' };
+let fv3Settings = {};
+
 $('div.canvas > form')[0].preview_border_color.value = rgbToHex($('body').css('color'));
 $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body').css('color'));
 
@@ -121,6 +125,12 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
     const allNames = choose.map(e => e.Name);
     const factsOf = Object.fromEntries(choose.map(e => [e.Name, e.Facts]));
 
+    try {
+        fv3Settings = await (await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' })).json();
+    } catch (e) {
+        console.error('[FV3] Failed to load the default settings:', e);
+    }
+
     if (isEdit) {
         const currFolder = folders[folderId];
         if (!currFolder) {
@@ -139,6 +149,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         form.preview_hover.checked = currFolder.settings.preview_hover;
         form.preview_update.checked = currFolder.settings.preview_update;
         form.preview_update_folder.checked = currFolder.settings.preview_update_folder || false;
+        for (const name of Object.keys(fv3HighlightColors)) form[name].value = currFolder.settings[name] || '';
         form.preview_text_width.value = currFolder.settings.preview_text_width || '';
         form.preview_grayscale.checked = currFolder.settings.preview_grayscale;
         if (form.preview_status) form.preview_status.value = currFolder.settings.preview_status || 'none';
@@ -185,8 +196,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         updateIcon(form.icon);
     } else {
         try {
-            const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
-            const s = await resp.json();
+            const s = fv3Settings;
             const form = $('div.canvas > form')[0];
             if (s.default_preview) form.preview.value = s.default_preview;
             if (s.default_preview_hover === 'yes') form.preview_hover.checked = true;
@@ -218,7 +228,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         _fv3ApplyingDefaults = true;
         try {
             const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
-            const s = await resp.json();
+            const s = fv3Settings = await resp.json();
             const form = $('div.canvas > form')[0];
             form.preview.value = s.default_preview || '1';
             form.preview_hover.checked = s.default_preview_hover === 'yes';
@@ -236,6 +246,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
                 if (s.default_vertical_bars_color) form.preview_vertical_bars_color.value = s.default_vertical_bars_color;
                 if (s.default_border_color) form.preview_border_color.value = s.default_border_color;
                 if (s.default_separator_color) form.preview_row_separator_color.value = s.default_separator_color;
+                for (const name of Object.keys(fv3HighlightColors)) form[name].value = '';
             }
             form.preview_text_width.value = s.default_preview_text_width || '';
             if (s.default_overflow === 'expand') form.preview_overflow.value = '1';
@@ -254,7 +265,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         _fv3ApplyingDefaults = false;
     };
 
-    $(document).on('change input', 'select[name="preview"], select[name="preview_overflow"], select[name="context"], input[name="preview_hover"], input[name="preview_update"], input[name="preview_update_folder"], input[name="preview_grayscale"], input[name="preview_webui"], input[name="preview_logs"], input[name="preview_console"], input[name="preview_vertical_bars"], input[name="preview_vertical_bars_color"], input[name="preview_border"], input[name="preview_border_color"], input[name="preview_row_separator"], input[name="preview_row_separator_color"], input[name="preview_text_width"], input[name="lock_colors"], input[name="update_column"], select[name="context_trigger"], select[name="context_graph"], input[name="context_graph_time"]', function() {
+    $(document).on('change input', 'select[name="preview"], select[name="preview_overflow"], select[name="context"], input[name="preview_hover"], input[name="preview_update"], input[name="preview_update_folder"], input[name="preview_update_color"], input[name="preview_update_folder_color"], input[name="preview_grayscale"], input[name="preview_webui"], input[name="preview_logs"], input[name="preview_console"], input[name="preview_vertical_bars"], input[name="preview_vertical_bars_color"], input[name="preview_border"], input[name="preview_border_color"], input[name="preview_row_separator"], input[name="preview_row_separator_color"], input[name="preview_text_width"], input[name="lock_colors"], input[name="update_column"], select[name="context_trigger"], select[name="context_graph"], input[name="context_graph_time"]', function() {
         if (_fv3ApplyingDefaults) return;
         const cb = document.querySelector('input[name="use_global_defaults"]');
         if (cb && cb.checked) cb.checked = false;
@@ -380,6 +391,12 @@ const updateForm = () => {
             $('[constraint*="separator-color"]').show();
         }
     }
+    $('[constraint*="update-folder-color"]').toggle(form.preview_update_folder.checked);
+    $('[constraint*="update-color"]').toggle(form.preview_update.checked);
+    // A picker cannot be empty: with no colour picked it shows the one the name is drawn in
+    for (const [name, key] of Object.entries(fv3HighlightColors)) {
+        form[`${name}_picker`].value = fv3HighlightHex(form[name].value || (form.lock_colors.checked ? '' : fv3Settings[key]));
+    }
     $('[constraint*="folder-webui"]').hide();
     if(form.folder_webui.checked) {
         $('[constraint*="folder-webui"]').show();
@@ -388,6 +405,14 @@ const updateForm = () => {
     if (type !== 'docker') {
         $('[constraint*="docker"]').hide();
     }
+};
+
+// A highlight colour from its picker, or '' from its reset button
+const fv3PickHighlight = (name, color) => {
+    const form = $('div.canvas > form')[0];
+    form[name].value = color;
+    if (!color) updateForm();
+    $(form[name]).trigger('change');
 };
 
 // Container name -> the other folders whose specific regex matches it, read through each folder's Match (factsOf: fv3MatchFacts by name; docker
@@ -572,7 +597,9 @@ const submitForm = async (e) => {
             preview: parseInt(e.preview.value.toString()),
             preview_hover: e.preview_hover.checked,
             preview_update: e.preview_update.checked,
+            preview_update_color: e.preview_update_color.value,
             preview_update_folder: e.preview_update_folder.checked,
+            preview_update_folder_color: e.preview_update_folder_color.value,
             preview_text_width: e.preview_text_width.value,
             preview_grayscale: e.preview_grayscale.checked,
             preview_status: e.preview_status?.value || 'none',
