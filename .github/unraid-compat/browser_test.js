@@ -262,6 +262,8 @@ const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width ===
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
+// One click in a folder's menu, one action: every page in each browser, at the first theme and the narrowest width
+const menuView = (v) => v.theme === THEMES[0] && v.width === SIZES[2][0];
 // Unraid's list request on each page
 const LIST_URL = { Docker: '**/DockerContainers.php*', VMs: '**/VMMachines.php*', Dashboard: '**/DashboardApps.php*' };
 // Each list's rows that Unraid draws, and FV3's folders in that list
@@ -526,6 +528,56 @@ async function reloadsKeepPlace(tab, v) {
     } finally {
         await display({ resize: '0' }, "Unraid's own table header back");
     }
+}
+
+// A click in a folder's menu runs that item's action alone, also when Unraid's context.js draws one random id for every item. On the page as
+// drawn: see reloadsPaintFolders' call
+const RUNS_ACTION = /\/(Events|VMajax|StartCommand)\.php/;
+async function menuRunsOneAction(tab, v) {
+    const { where, page } = v;
+    const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
+    // The advanced preview, open from the step before, can lie over the icon
+    await tab.evaluate(() => $.tooltipster.instances().forEach((tip) => tip.close()));
+    await tab.waitForFunction(() => !document.querySelector('.tooltipster-base'), null, { timeout: 5000 }).catch(() => { throw new Error('the advanced preview did not close within 5 s'); });
+    const at = tab.url(), sent = [];
+    await tab.route(RUNS_ACTION, (route) => { sent.push(route.request().url().split('/').pop()); return route.abort(); });
+    try {
+        const [remove, asks] = await tab.evaluate(() => [$.i18n('remove'), $.i18n('remove-folder')]);
+        // The click on the icon builds the menu
+        await tab.evaluate(() => { const real = Math.random; Math.random = () => 0; window.fv3Test.realRandom = () => { Math.random = real; }; });
+        await press(tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`), `${folder}'s icon`);
+        await tab.evaluate(() => window.fv3Test.realRandom());
+        await press(tab.locator('ul.dropdown-context:visible > li > a', { hasText: remove }), `${folder}'s menu's Remove`);
+        // Long enough for a second action to send its request, leave the page or put its own dialog up
+        await tab.waitForTimeout(1500);
+        const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
+        check(tab.url() === at && !sent.length && dialog === `${asks}: ${folder}`,
+            `${where}: Remove in ${folder}'s menu showed "${dialog}", ${tab.url() === at ? 'stayed on the page' : `went to ${tab.url()}`} and sent ${sent.join(', ') || 'no action'}`);
+        await tab.evaluate(() => swal.close());
+    } finally {
+        await tab.unroute(RUNS_ACTION);
+    }
+    const ran = await tab.evaluate(() => {
+        const log = [], item = (text) => ({ text, icon: 'fa-bolt', action: (e) => { e.preventDefault(); log.push(text); } });
+        const clicks = () => [...document.querySelectorAll('#dropdown-fv3-menu-test a')].map((a) => { log.length = 0; a.click(); return `${a.textContent.trim()}: ${log.join(' and ') || 'nothing'}`; }).join(', ');
+        document.body.insertAdjacentHTML('beforeend', '<span id="fv3-menu-test"></span>');
+        const real = Math.random, attach = context.attach;
+        Math.random = () => 0;
+        window.fv3AttachMenu('#fv3-menu-test', [item('one'), { divider: true }, item('two'), { text: 'more', icon: 'fa-bars', subMenu: [item('three'), item('four')] }]);
+        Math.random = real;
+        const oneId = clicks();
+        // Menus another Unraid could build: an item more, an item more in the submenu, a link inside a label
+        const others = ['> li:first', 'ul > li:first', '> li:first > a'].map((at) => {
+            context.attach = (...menu) => { attach(...menu); const el = $('#dropdown-fv3-menu-test').find(at); if (el.is('a')) el.wrap('<b></b>'); else el.before('<li></li>'); };
+            window.fv3AttachMenu('#fv3-menu-test', [item('one'), { text: 'more', icon: 'fa-bars', subMenu: [item('two'), item('three')] }]);
+            context.attach = attach;
+            return clicks();
+        });
+        return { oneId, others };
+    });
+    check(ran.oneId === 'one: one, two: two, more: nothing, three: three, four: four', `${where}: with one id for every item, the clicks in a menu ran ${ran.oneId}`);
+    for (const [i, built] of ['an item more', 'an item more in the submenu', 'a link inside a label'].entries())
+        check(ran.others[i] === 'one: one, more: nothing, two: two, three: three', `${where}: in a menu that Unraid builds with ${built}, the clicks ran ${ran.others[i]}`);
 }
 
 // The folder editor's regex error, on its own line under the Regex field and lined up with it: beside it, it squeezes the field
@@ -823,6 +875,7 @@ async function fv3Steps(tab, v) {
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
     // On the page as drawn: leaving 7.4.1's Dashboard runs Unraid's beforeunload, which throws without the API (DashStats.page)
     if (flashView(v)) await reloadsPaintFolders(tab, v);
+    if (menuView(v)) await menuRunsOneAction(tab, v);
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);

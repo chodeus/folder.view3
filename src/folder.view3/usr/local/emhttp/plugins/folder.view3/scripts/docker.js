@@ -1060,7 +1060,7 @@ const addDockerFolderContext = (id) => {
     fv3Debug('addDockerFolderContext', id, 'Dispatching docker-folder-context event. Options:', opts);
     folderEvents.dispatchEvent(new CustomEvent('docker-folder-context', {detail: { id, opts }}));
 
-    context.attach('#' + id, opts);
+    fv3AttachMenu('#' + id, opts);
     fv3Debug('addDockerFolderContext', id, `Context menu attached to #${id}. Exit.`);
 };
 

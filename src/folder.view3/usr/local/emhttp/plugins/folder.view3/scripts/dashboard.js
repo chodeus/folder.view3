@@ -1042,7 +1042,7 @@ const addDockerFolderContext = (id) => {
 
     folderEvents.dispatchEvent(new CustomEvent('docker-folder-context', {detail: { id, opts }}));
 
-    context.attach(`#folder-id-${id}`, opts);
+    fv3AttachMenu(`#folder-id-${id}`, opts);
 };
 
 // Force-update all managed containers in a folder
@@ -1316,7 +1316,7 @@ const addVMFolderContext = (id) => {
 
     folderEvents.dispatchEvent(new CustomEvent('vm-folder-context', {detail: { id, opts }}));
 
-    context.attach(`#folder-id-${id}`, opts);
+    fv3AttachMenu(`#folder-id-${id}`, opts);
 };
 
 // Run a start/stop/pause/resume/restart action across all vms in a vm folder
