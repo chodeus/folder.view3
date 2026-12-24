@@ -406,10 +406,10 @@ async function listRequestsFail(tab, v) {
         await reloadList(tab, page, 0);
         // Unraid's timer starts the spinner half a second after its request: a list that lands later finds it on
         await tab.waitForTimeout(600);
-        check(asked === 2, `${where}: a list request that failed once was sent ${asked} times, not 2`);
         check(await spinner(false), `${where}: the spinner still turns 5 s after the list was loaded at the second try`);
         check(!(await banners()).length, `${where}: a list loaded at the second try showed a banner: ${(await banners()).join(' | ')}`);
         await kept('after a list request that failed once');
+        check(asked === 2, `${where}: a list request that failed once was sent ${asked} times, not 2`);
         [asked, cut, after] = [0, 2, 700];
         await tab.evaluate(() => window.loadlist());
         if (!await spinner(true)) throw new Error("Unraid's spinner did not start within 5 s of a slow list request");
