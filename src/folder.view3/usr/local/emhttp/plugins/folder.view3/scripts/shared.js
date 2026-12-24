@@ -217,6 +217,29 @@ window.fv3ListDrawer = (rows, draw, onFail, data) => {
 // jQuery's then would wait for a timer, and the bare list could paint in between
 window.fv3OnListLanded = (jqXHR, draw) => jqXHR.done(() => queueMicrotask(draw));
 
+// Unraid starts its spinner by a timer (timers[name]) with each list request, and stops it only when the list lands. The function this
+// returns takes each such request: one that fails is sent once more, and if that fails too the spinner stops and a banner says so until a list lands
+window.fv3WatchListRequests = (name) => {
+    const failed = () => fv3I18nOr('list-load-failed', 'Could not load the list. Try refreshing the page.');
+    let newest = null;
+    let spin = 0;
+    return (request, jqXHR) => {
+        const timer = typeof timers === 'undefined' ? 0 : timers[name];
+        // Unraid forgets the timer of a request still out when the next one starts: left running, it could start the spinner after both lists landed
+        if (timer !== spin) clearTimeout(spin);
+        spin = timer;
+        newest = jqXHR;
+        jqXHR.done(() => fv3HideBanner(failed())).fail(() => {
+            if (newest !== jqXHR) return;
+            // jQuery hands the mark back here with the second request's options
+            if (!request.fv3Again) { $.ajax({ ...request, fv3Again: true }); return; }
+            clearTimeout(spin);
+            $('div.spinner.fixed').hide('slow');
+            fv3ShowBanner(failed(), 'error');
+        });
+    };
+};
+
 // A jQuery request as a native promise, settled from done/fail: jQuery's then waits for a timer, and the browser can paint in between
 window.fv3Native = (jq) => new Promise((resolve, reject) => { jq.done(resolve).fail(reject); });
 
@@ -378,6 +401,7 @@ window.fv3Incognito = false;
             if (name) knownNames.push(name);
             el.setAttribute('data-fv3-real', name);
             el.textContent = getAnon(name, 'folder');
+            if (el.title) el.title = el.textContent;
         });
 
         document.querySelectorAll('.appname').forEach(function(el) {
@@ -585,6 +609,7 @@ window.fv3Incognito = false;
         document.body.classList.remove('fv3-incognito');
         document.querySelectorAll('[data-fv3-real]').forEach(function(el) {
             el.textContent = el.getAttribute('data-fv3-real');
+            if (el.matches('.folder-appname, .fv3-folder-appname') && el.title) el.title = el.textContent;
             el.removeAttribute('data-fv3-real');
         });
         document.querySelectorAll('[data-fv3-real-src]').forEach(function(el) {
@@ -655,9 +680,13 @@ window.fv3Incognito = false;
         var table = document.querySelector('table#docker_containers, table#kvm_table');
         if (table) {
             var wrapper = document.createElement('div');
-            wrapper.className = 'fv3-incognito-bar';
+            // Unraid 7.0 and 7.1 pull the table up to the title in black and white only: the bar takes that place
+            wrapper.className = 'fv3-incognito-bar' + (parseFloat(getComputedStyle(table).marginTop) < 0 ? ' fv3-incognito-bar-pulled' : '');
             wrapper.appendChild(createBtn());
-            table.parentNode.insertBefore(wrapper, table);
+            // Above a banner shown before it: the margins between the bar and the table are the bar's own
+            var below = table;
+            while (below.previousElementSibling?.classList.contains('fv3-banner')) below = below.previousElementSibling;
+            table.parentNode.insertBefore(wrapper, below);
             return;
         }
     }
@@ -684,8 +713,7 @@ window.fv3Incognito = false;
 var _fv3BannerShown = {};
 window.fv3ShowBanner = (message, level) => {
     if (_fv3BannerShown[message]) return;
-    _fv3BannerShown[message] = true;
-    var banner = document.createElement('div');
+    var banner = _fv3BannerShown[message] = document.createElement('div');
     banner.className = 'fv3-banner fv3-banner-' + (level || 'warn');
     var text = document.createElement('span');
     text.textContent = message;
@@ -717,6 +745,10 @@ window.fv3ShowBanner = (message, level) => {
     var host = list ? list.parentNode : (document.querySelector('div.content') || document.body);
     host.insertBefore(banner, list || host.firstChild);
     fv3Error('Banner', message);
+};
+window.fv3HideBanner = (message) => {
+    _fv3BannerShown[message]?.remove();
+    delete _fv3BannerShown[message];
 };
 
 window.fv3EditFolder = (type, basePath, id) => {
@@ -750,6 +782,19 @@ window.fv3RmFolder = (type, globalFolders, loadlist, id) => {
         }
         setTimeout(loadlist, 500);
     });
+};
+
+// Unraid's context.js ties an item's click to a random id, and two items that draw the same one run both actions: a folder's are bound to the item
+window.fv3AttachMenu = (selector, opts) => {
+    const withoutActions = (items) => items.map(({ action, subMenu, ...item }) => (subMenu ? { ...item, subMenu: withoutActions(subMenu) } : item));
+    const bind = (menu, items) => menu.children().length === items.length && items.every(({ action, subMenu }, i) => {
+        const item = menu.children().eq(i), link = item.children('a');
+        if (action) link.on('click', action);
+        return (!action || link.length === 1) && (!subMenu || bind(item.children('ul'), subMenu));
+    });
+    context.attach(selector, withoutActions(opts));
+    // An Unraid that builds its menus another way binds the clicks itself
+    if (!bind($(document.getElementById(`dropdown-${selector.slice(1)}`)), opts)) context.attach(selector, opts);
 };
 
 window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
@@ -841,7 +886,6 @@ window.fv3SanitizeContainersInfo = (containersInfo) => {
 };
 
 window.fv3CollectEnv = () => {
-    const getCookie = (n) => { try { return (typeof $ !== 'undefined' && $.cookie) ? $.cookie(n) : null; } catch (_) { return null; } };
     const sample = (sel) => {
         const el = document.querySelector(sel);
         if (!el) return null;
@@ -1052,7 +1096,7 @@ window.fv3CollectEnv = () => {
                 .filter(r => want.test(r.name))
                 .slice(-80)
                 .map(r => ({
-                    name: r.name.replace(/^https?:\/\//, '').slice(0, 90),
+                    name: r.name.slice(0, 200),
                     type: r.initiatorType,
                     start: Math.round(r.startTime),
                     end: Math.round(r.responseEnd),
@@ -1066,9 +1110,9 @@ window.fv3CollectEnv = () => {
         return out;
     };
     // Table + ancestor widths — to spot a container/table forcing an unexpected width, or a
-    // duplicate/nested #docker_containers table that the folder rows might land in.
+    // duplicate/nested list table that the folder rows might land in.
     const collectTableGeom = () => {
-        const t = document.getElementById('docker_containers');
+        const t = document.querySelector('#docker_containers, #kvm_table');
         if (!t) return null;
         const cs = getComputedStyle(t);
         const chain = [];
@@ -1129,7 +1173,7 @@ window.fv3CollectEnv = () => {
             });
         });
         return {
-            count: document.querySelectorAll('#docker_containers').length,
+            count: document.querySelectorAll(`#${t.id}`).length,
             nestedTables: t.querySelectorAll('table').length,
             tableLayout: cs.tableLayout, width: cs.width, minWidth: cs.minWidth,
             offsetWidth: t.offsetWidth, clientWidth: t.clientWidth, chain, overflow,
@@ -1172,18 +1216,18 @@ window.fv3CollectEnv = () => {
             };
         } catch (e) { return { error: String(e) }; }
     };
-    // Foreign inline <style> blocks (not FV3's own) that touch the docker table / layout / preview —
+    // Foreign inline <style> blocks (not FV3's own) that touch the lists, the Dashboard's tiles or the preview —
     // collectForeignStylesheets only sees <link>s, so an inline community-CSS override was invisible.
     const collectForeignInlineStyles = () => {
-        // Require a docker-table-specific selector; a bare `width:`/`nth-child` matched unrelated
+        // Require a selector of the lists' or tiles'; a bare `width:`/`nth-child` matched unrelated
         // libraries (Vaul drawer, readmore.js) and produced misleading "touchesTable" noise.
-        const re = /docker_containers|table-layout|folder-preview|\.folder\b|colspan/i;
+        const re = /docker_containers|docker_list|kvm_table|kvm_list|docker_view|vm_view|table\.dashboard|table-layout|folder-preview|\.folder\b|colspan/i;
         return [...document.querySelectorAll('style')]
             .filter(s => !(s.id && s.id.indexOf('fv3-') === 0) && !(typeof s.className === 'string' && s.className.indexOf('fv3-') === 0))
             .map(s => {
                 const txt = s.textContent || '';
-                const hit = re.test(txt);
-                return { id: s.id || '', len: txt.length, touchesTable: hit, snippet: hit ? txt.replace(/\s+/g, ' ').slice(0, 300) : '' };
+                const at = txt.search(re), hit = at >= 0;
+                return { id: s.id || '', len: txt.length, touchesTable: hit, snippet: hit ? txt.slice(Math.max(0, at - 60)).replace(/\s+/g, ' ').slice(0, 300) : '' };
             })
             .filter(x => x.touchesTable)
             .slice(0, 8);
@@ -1195,7 +1239,8 @@ window.fv3CollectEnv = () => {
         try { g.jQuery = (typeof window.jQuery !== 'undefined') ? ((window.jQuery.fn && window.jQuery.fn.jquery) || true) : false; } catch (_) { g.jQuery = false; }
         try { g.Chart = (typeof window.Chart !== 'undefined') ? (window.Chart.version || true) : false; } catch (_) { g.Chart = false; }
         try { g.i18n = !!(window.jQuery && window.jQuery.i18n); } catch (_) { g.i18n = false; }
-        try { g.widthFix = typeof window.fv3InstallDockerTableWidthFix === 'function'; } catch (_) { g.widthFix = false; }
+        // docker-widths.js: only the Docker page loads it
+        try { if (document.getElementById('docker_containers')) g.widthFix = typeof window.fv3InstallDockerTableWidthFix === 'function'; } catch (_) { g.widthFix = false; }
         try { g.detectApi = typeof window.fv3DetectApi === 'function'; } catch (_) { g.detectApi = false; }
         return g;
     };
@@ -1206,8 +1251,8 @@ window.fv3CollectEnv = () => {
         path: location.pathname,
         unraidTheme: window.fv3UnraidTheme,
         graphqlAvailable: window.fv3ApiAvailable,
-        advancedViewDocker: getCookie('display') === 'advanced',
-        advancedViewVM: getCookie('display_vm') === 'advanced',
+        advancedViewDocker: fv3CurrentDockerView() === 'advanced',
+        pageState: fv3CollectPageState(),
         bodyFv3Attrs: {
             unraid: document.body.getAttribute('data-fv3-unraid'),
             preset: document.body.getAttribute('data-fv3-preset'),
@@ -1224,6 +1269,7 @@ window.fv3CollectEnv = () => {
         },
         tables: { docker: tableSize('docker_containers'), vm: tableSize('kvm_table') },
         unraidRelease: window.fv3UnraidRelease || null,
+        misaligned: fv3ListMisfits(),
         tableLayout: collectTableLayout(),
         tableGeom: collectTableGeom(),
         foldersRendered: collectFolders(),
@@ -1935,9 +1981,6 @@ window.fv3CurrentDockerView = () => {
     return /(?:^|;\s*)docker_listview_mode=advanced(?:;|$)/.test(document.cookie) ? 'advanced' : 'basic';
 };
 
-// Per-view (basic|advanced) width snapshot cache: { collapsed, expanded, genuine flags, ... }.
-let _fv3ViewCache = {};
-
 // An element's style attribute put back as it was read (null: it had none)
 window.fv3PutStyle = (el, style) => { if (style === null) el.removeAttribute('style'); else el.setAttribute('style', style); };
 
@@ -1966,6 +2009,103 @@ window.fv3WithMembersIn = (tbl, measure) => {
     }
 };
 
+// "Listing height: fixed" (thead/tbody.fixed): the room the rows leave for the list's own scrollbar (folder-common.css); null when not fixed
+window.fv3ListGutter = (tbl) => {
+    const body = tbl.tBodies[0];
+    if (!body || !body.classList.contains('fixed')) return null;
+    const cs = getComputedStyle(body);
+    return body.offsetWidth - body.clientWidth - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.borderRightWidth) || 0);
+};
+
+// The width of the list's box that its columns were last fitted to
+let _fv3FittedWidth = 0;
+
+// fit() sizes a list's columns to its box, and again when the box then has another width: columns that make the page taller or shorter show
+// or hide its scrollbar. The first refit may be to a wider box; wider after that, the narrower fit is kept: the two would take turns
+window.fv3FitToBox = (box, fit) => {
+    fit();
+    for (let refits = 0; refits < 3 && box.clientWidth && box.clientWidth !== _fv3FittedWidth; refits++) {
+        if (refits && box.clientWidth > _fv3FittedWidth) return;
+        fit();
+    }
+};
+
+// measure(gutter) run with the list drawn as one table: at a fixed height (fv3ListGutter) its header is laid out apart from the rows.
+// fv3WithMembersIn goes inside it: rows added while the list still scrolls on its own move the reader. Returns what measure() returns
+window.fv3AsOneTable = (tbl, measure) => {
+    const gutter = fv3ListGutter(tbl);
+    const parts = [tbl.tHead, ...tbl.tBodies].filter(el => el && el.classList.contains('fixed'));
+    const box = tbl.parentElement;
+    const boxStyle = box.getAttribute('style');
+    const unpinned = document.createElement('style');
+    // !important: Unraid pins each cell inline at its last drawn width, a VM's details' too
+    unpinned.textContent = `#${tbl.id} > tbody td, #${tbl.id} > tbody th { width: auto !important; }`;
+    try {
+        // The list drawn for measuring is taller or shorter: the page's scrollbar that shows or goes with it must not change the box
+        box.style.width = getComputedStyle(box).width;
+        _fv3FittedWidth = box.clientWidth;
+        if (gutter !== null) document.head.appendChild(unpinned);
+        parts.forEach(el => el.classList.remove('fixed'));
+        return measure(gutter);
+    } finally {
+        unpinned.remove();
+        parts.forEach(el => el.classList.add('fixed'));
+        fv3PutStyle(box, boxStyle);
+    }
+};
+
+// A fixed-height list's rows are a table of their own: each cell gets its headers' widths. Unpinned: an orphan image's middle cell, and
+// the cells inside a VM's details. ownCells, over the rules before them: [selector, first column, last column]
+window.fv3PinRows = (tbl, widths, ownCells) => {
+    let sheet = document.getElementById('fv3-row-widths');
+    if (!sheet) {
+        sheet = document.createElement('style');
+        sheet.id = 'fv3-row-widths';
+        document.head.appendChild(sheet);
+    }
+    // jQuery UI's stand-in for a dragged row has a folder's class on the row but none on its cells
+    const rows = `#${tbl.id} > tbody.fixed > tr`, row = `${rows}:not(.ui-sortable-placeholder)`;
+    const last = widths.length - 1;
+    const rule = ([cell, from, to]) => {
+        const w = widths.slice(from, to + 1).reduce((a, b) => a + b, 0);
+        // !important: Unraid's inline pins, and folder-common.css's max-width on a folder's preview
+        return `${row}${cell} { box-sizing: border-box !important; width: ${w}px !important; max-width: ${w}px !important; }`;
+    };
+    // First and last cells after the middle ones: an orphan image's last cell is its third
+    sheet.textContent = [
+        ...widths.slice(1, last).map((w, i) => rule([`:not(.folder) > td:nth-child(${i + 2})`, i + 1, i + 1])),
+        rule([' > td:first-child:not([colspan])', 0, 0]),
+        rule([' > td:last-child:not([colspan])', last, last]),
+        // !important: Unraid's inline pins, and the rules above
+        `${row}:not(.folder) > td[colspan], ${row} td td, ${row} td th { width: auto !important; max-width: none !important; }`,
+        // A cell across the whole row: the empty list's line has no other row to widen it. !important: the rule above
+        `${row}:not(.folder) > td[colspan]:only-child { width: ${widths.reduce((a, b) => a + b, 0)}px !important; box-sizing: border-box; }`,
+        ...ownCells.map(rule),
+        // The stand-in draws the cells its view hides too, a column more than the other rows
+        `${rows}.ui-sortable-placeholder > td + td { display: none; }`,
+    ].join('\n');
+};
+
+// lock() run when the list's box is not as wide as its columns were fitted to: the page's scrollbar showing, or a window resize. A box
+// hidden in a tab has no width. In the callback, before the frame paints: a timer would draw the list past its narrower box first
+let _fv3ListBox = null;
+window.fv3WatchListBox = (box, lock) => {
+    if (_fv3ListBox === box) return;
+    _fv3ListBox = box;
+    const observer = new ResizeObserver(() => { if (box.clientWidth && box.clientWidth !== _fv3FittedWidth) lock(); });
+    observer.observe(box);
+    fv3Cleanups.push(() => observer.disconnect());
+};
+
+// Unraid keeps a dragged row inside the list, so a folder held by its handle stops short of the middle of a shorter first or last row
+// and cannot take its place: the row may go out as far as the pointer needs to reach either end
+$(document).on('sortstart', '#docker_list, #kvm_list', (e) => {
+    const drag = $(e.currentTarget).sortable('instance');
+    if (!drag.containment) return;
+    drag.containment[1] -= drag.offset.click.top;
+    drag.containment[3] += drag.helperProportions.height - drag.offset.click.top;
+});
+
 // The rows' widest autostart switch line, a folder's or a member's: the cell's padding, then the track and its labels with their margins
 // (FV3's toggle styles add some). Its widest label counts, shown or not: a switch flipped later shows another, and nothing re-measures
 window.fv3WidestSwitchLine = (rows) => {
@@ -1990,364 +2130,44 @@ window.fv3WidestSwitchLine = (rows) => {
     return widest;
 };
 
-// Docker table column-width lock
-window.fv3InstallDockerTableWidthFix = () => {
-    _fv3WidthFixRuns++;
-    window.fv3Mark('widthfix');
-    fv3Debug('WidthFix', 'run #' + _fv3WidthFixRuns);
-    const STYLE_ID = 'fv3-width-style';
-    const tbl = document.querySelector('#docker_containers');
-    if (!tbl) return;
-    const headers = Array.from(tbl.querySelectorAll('thead > tr > th'));
-    if (!headers.length) return;
+// px taken from the columns, each in proportion to its room above its narrowest
+window.fv3TakeWidth = (cols, least, px) => {
+    const room = cols.map((w, i) => Math.max(w - least[i], 0));
+    const total = room.reduce((a, b) => a + b, 0);
+    const take = Math.min(px, total);
+    return cols.map((w, i) => (room[i] ? w - take * room[i] / total : w));
+};
 
-    document.getElementById(STYLE_ID)?.remove();
-    // A width-0 column's label and cells are shrunk away too (fv3ApplyCachedWidths): they are measured at their own size
-    document.getElementById('fv3-zerocol-style')?.remove();
-    headers.forEach(th => { th.style.width = ''; th.style.boxSizing = ''; th.style.padding = ''; th.style.fontSize = ''; th.style.overflow = ''; });
-    tbl.style.tableLayout = '';
-    tbl.style.minWidth = '';
-    void tbl.offsetHeight;
-    void document.body.offsetHeight;
+// Container and VM names broken onto another line, for a list too wide for its box. Off while names are measured on one line
+window.fv3BreakNames = (tbl, on) => {
+    const old = document.getElementById('fv3-name-breaks');
+    if (!on) old?.remove();
+    if (!on || old) return;
+    const sheet = document.createElement('style');
+    sheet.id = 'fv3-name-breaks';
+    // 55px: the icon's room, as in folder-common.css, or a broken name drops below its icon
+    sheet.textContent = `#${tbl.id} > tbody > tr:not(.folder) > :is(.ct-name, .vm-name) .inner { max-width: calc(100% - 55px); overflow-wrap: anywhere; }`;
+    document.head.appendChild(sheet);
+};
 
-    const firstFolder = tbl.querySelector('tr.folder');
-    if (!firstFolder) return;
-
-    const targetW = fv3DockerListWidth(tbl);
-
-    // The narrowest column that holds a cell's text, border-box as fv3ApplyCachedWidths sets it: the text may take its own
-    // right padding and still end inside its column, but a narrower column runs it into the next one
-    const fitW = (cell) => {
-        const text = document.createRange();
-        text.selectNodeContents(cell);
-        const cs = getComputedStyle(cell);
-        return Math.ceil(text.getBoundingClientRect().width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0));
-    };
-    const labelW = headers.map(fitW);
-    // Middle columns' widest one-line value (Unraid's nowrap cells; Volume Mappings wraps), for when containers show
-    const valueW = headers.map(() => 0);
-    // The widest switch line, a folder's or a container's (fv3WidestSwitchLine)
-    let autostartW = 0;
-    const measureValues = (rows) => rows.forEach(row => {
-        for (let i = 2; i <= 6; i++) {
-            const td = row.cells[i];
-            if (td && getComputedStyle(td).whiteSpace === 'nowrap') valueW[i] = Math.max(valueW[i], fitW(td));
-        }
-    });
-    // CPU & Memory holds its widest text while measured (advanced-preview.js fv3CpuText, fv3MemText): stats arriving later fit,
-    // unless a tight window narrows it (distributeSlack, fv3RefitStatsWidths)
-    const stats = Array.from(fv3StatsSpans()).map(span => ({ span, text: span.textContent, style: span.getAttribute('style') }));
-    const widestStats = { cpu: fv3CpuText(100), mem: fv3MemText(1023.99 * 2 ** 20, 1023.99 * 2 ** 20) };
-    const loadIdx = headers.findIndex(h => h.classList.contains('load'));
-    let maxCols;
-    let statsNow = 0;
-    let verContentMax = 0;
-    const measure = () => {
-        // !important: a theme's or custom CSS's wrap would read the stats text narrower than one line
-        stats.forEach(({ span }) => { span.style.cssText += ';white-space:nowrap !important;'; });
-        // CPU & Memory's width with the text it shows now: in a tight window its reserve gives way down to this (distributeSlack)
-        if (loadIdx >= 0) statsNow = Math.ceil(headers[loadIdx].getBoundingClientRect().width);
-        stats.forEach(({ span }) => { span.textContent = span.className.startsWith('cpu-') ? widestStats.cpu : widestStats.mem; });
-        void tbl.offsetHeight;
-        const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
-        const members = rows.filter(r => !r.classList.contains('folder'));
-        maxCols = headers.map(h => h.getBoundingClientRect().width);
-        measureValues(members);
-        autostartW = fv3WidestSwitchLine(rows);
-        members.forEach(row => {
-            const verTd = row.querySelector('td:nth-child(2)');
-            if (!verTd) return;
-            Array.from(verTd.children).forEach(el => {
-                // Force inline-block to read intrinsic width, so verCap covers the advanced
-                // "force update" content and stays deterministic.
-                const disp = getComputedStyle(el).display;
-                const shrink = disp !== 'inline' && disp !== 'inline-block';
-                const prevDisplay = el.style.display;
-                if (shrink) el.style.display = 'inline-block';
-                const w = el.getBoundingClientRect().width;
-                if (shrink) el.style.display = prevDisplay;
-                if (w > verContentMax) verContentMax = w;
-            });
-        });
-    };
-    // Every folder's members in at once, for one layout (fv3WithMembersIn)
+// The name column's width where the other columns leave it room px: whole if that fits or the list has no folders, else with its names
+// broken, never under what a folder's name may take (--fv3-folder-name-max-width)
+window.fv3NameWidth = (tbl, whole, room) => {
+    const cell = tbl.querySelector(':scope > tbody > tr.folder > td.folder-name');
+    if (whole <= room || !cell) return whole;
+    const cs = getComputedStyle(cell);
+    const folder = Math.ceil((parseFloat(getComputedStyle(cell.querySelector('.folder-name-sub')).maxWidth) || 0) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight));
+    if (whole <= folder) return whole;
+    const style = tbl.getAttribute('style');
+    fv3BreakNames(tbl, true);
     try {
-        fv3WithMembersIn(tbl, measure);
+        ['width', 'min-width'].forEach(p => tbl.style.setProperty(p, '0px', 'important'));
+        const least = fv3WithMembersIn(tbl, () => tbl.querySelector('thead > tr > th').getBoundingClientRect().width);
+        return Math.min(whole, Math.max(room, folder, Math.ceil(least)));
     } finally {
-        stats.forEach(({ span, text, style }) => { span.textContent = text; fv3PutStyle(span, style); });
+        fv3PutStyle(tbl, style);
+        fv3BreakNames(tbl, false);
     }
-    void tbl.offsetHeight;
-
-    let verCap = 0;
-    if (verContentMax > 0) {
-        verCap = Math.ceil(verContentMax + 2);
-        const verCell = firstFolder.querySelector('td.folder-update');
-        if (verCell) {
-            const verCs = getComputedStyle(verCell);
-            const verPad = parseFloat(verCs.paddingLeft || '0') + parseFloat(verCs.paddingRight || '0');
-            const verHint = Math.ceil(verCap + verPad + 2);
-            maxCols[1] = verHint;
-        }
-    }
-
-    // Advanced-only columns (.advanced) are hidden in basic — detect from the cookie, not computed
-    // display (which lags mid-toggle).
-    const advancedView = fv3CurrentDockerView() === 'advanced';
-    const displayHidden = headers.map(h =>
-        (!advancedView && h.classList.contains('advanced'))
-        || (h.offsetParent === null && h.getBoundingClientRect().width === 0));
-    displayHidden.forEach((hidden, i) => { if (hidden) maxCols[i] = 0; });
-
-    const autostartIdx = headers.findIndex(h => h.classList && h.classList.contains('nine'));
-    if (autostartIdx >= 0 && !displayHidden[autostartIdx]) {
-        const need = Math.ceil(autostartW);
-        // Capped at the widest switch line or 100 px, whichever is wider, and raised to the line: a hidden label is not in the header's width
-        maxCols[autostartIdx] = Math.min(Math.max(maxCols[autostartIdx], need), Math.max(need, 100));
-    }
-    // Before distributeSlack: no shown column below its label, so the room it shares already counts Version's and Autostart's
-    maxCols.forEach((w, i) => { if (w > 0) maxCols[i] = Math.max(w, labelW[i]); });
-
-    // CPU & Memory's reserve for its widest text gives way, down to the text it shows now, when that lets the row fit
-    const giveWay = (widths, mid, floor) => {
-        const short = mid.reduce((a, i) => a + floor(i), 0) + widths.reduce((a, w, i) => a + (mid.includes(i) ? 0 : w), 0) - targetW;
-        if (mid.length && short > 0 && loadIdx >= 0 && widths[loadIdx] - short >= statsNow) widths[loadIdx] -= short;
-    };
-    // Size middle columns (2-6): grow to fill the window if the content fits, else shrink to fit with none below its label
-    // (mode 'natural', containers shown: nor below its one-line values), else keep content widths and scroll.
-    const distributeSlack = (cols, mode) => {
-        const floor = mode === 'natural' ? (i => Math.max(labelW[i], valueW[i])) : (i => labelW[i]);
-        const sum = cols.reduce((a, b) => a + b, 0);
-        const widths = cols.map(Math.ceil);
-        if (sum < targetW) {
-            // content fits: grow the flexible middle columns (2-6) to fill the window
-            const extra = targetW - sum;
-            let flex = 0;
-            for (let i = 2; i <= 6; i++) if (cols[i] > 0) flex += cols[i];
-            if (flex > 0) {
-                for (let i = 2; i <= 6; i++) {
-                    if (cols[i] > 0) widths[i] = Math.floor(cols[i] + extra * (cols[i] / flex));
-                }
-            }
-            let diff = targetW - widths.reduce((a, b) => a + b, 0);
-            if (diff > 0 && widths[6] + diff >= 60) widths[6] += diff;
-            // The other columns rounded up can overshoot the window by a few px: taken back only above a middle column's floor
-            for (let i = 6; diff < 0 && i >= 2; i--) {
-                const take = Math.min(Math.max(widths[i] - floor(i), 0), -diff);
-                widths[i] -= take;
-                diff += take;
-            }
-            return widths;
-        }
-        // One factor for every middle column; a column it would take below its floor stays at the floor, and the rest
-        // share what is left. null when none is shown (a hidden table) or the floors alone overflow
-        const mid = [2, 3, 4, 5, 6].filter(i => cols[i] > 0);
-        giveWay(widths, mid, floor);
-        const room = targetW - widths.reduce((a, w, i) => a + (mid.includes(i) ? 0 : w), 0);
-        const shrink = (floor) => {
-            if (!mid.length || mid.reduce((a, i) => a + floor(i), 0) > room) return null;
-            let free = mid;
-            let scale = 0;
-            for (;;) {
-                const pinned = mid.filter(i => !free.includes(i)).reduce((a, i) => a + floor(i), 0);
-                scale = (room - pinned) / free.reduce((a, i) => a + cols[i], 0);
-                const low = free.filter(i => cols[i] * scale < floor(i));
-                if (!low.length) break;
-                free = free.filter(i => !low.includes(i));
-            }
-            const fit = widths.slice();
-            mid.forEach(i => { fit[i] = free.includes(i) ? Math.floor(cols[i] * scale) : floor(i); });
-            // The rounding's few px go to the last middle column, so the row fills the window exactly
-            fit[mid[mid.length - 1]] += targetW - fit.reduce((a, b) => a + b, 0);
-            return fit;
-        };
-        return shrink(floor) || widths;
-    };
-
-    const uptimeIdx = headers.findIndex(h => h.classList && h.classList.contains('five'));
-    const volMappingsIdx = 6;
-    const widthsExpanded = distributeSlack(maxCols, 'natural');
-    // Standalone collapsed fit, for when expanded overflows: without Uptime the folders-only view may still fit.
-    const collapsedColsFit = maxCols.slice();
-    if (uptimeIdx >= 0) collapsedColsFit[uptimeIdx] = 0;
-    const widthsCollapsedFit = distributeSlack(collapsedColsFit, 'fit');
-
-    // COLLAPSED is EXPANDED with Uptime's width given to Volume, so opening a folder moves only Volume (#31); its own fit only
-    // when EXPANDED overflows the list
-    const view = fv3CurrentDockerView();
-    const expanded = widthsExpanded.slice();
-    let collapsed;
-    if (expanded.reduce((a, b) => a + b, 0) <= targetW + 1) {
-        collapsed = expanded.slice();
-        if (uptimeIdx >= 0 && !displayHidden[uptimeIdx] && collapsed[uptimeIdx] > 0
-            && volMappingsIdx < collapsed.length) {
-            collapsed[volMappingsIdx] += collapsed[uptimeIdx];
-            collapsed[uptimeIdx] = 0;
-        }
-    } else {
-        collapsed = widthsCollapsedFit.slice();
-    }
-    const entry = {
-        expanded,
-        collapsed,
-        displayHidden,
-        verCap,
-        targetW,
-        // CPU & Memory narrower than its widest text in either snapshot: stats that outgrow it measure again (fv3RefitStatsWidths)
-        statsEased: loadIdx >= 0 && Math.min(expanded[loadIdx], collapsed[loadIdx]) < Math.ceil(maxCols[loadIdx]),
-        headerCount: headers.length,
-    };
-    // Pin anchor columns (App, Version) to one width across both snapshots so the preview's left edge
-    // can't shift between collapsed/expanded.
-    for (let i = 0; i <= 1; i++) {
-        const m = Math.max(entry.collapsed[i] || 0, entry.expanded[i] || 0);
-        entry.collapsed[i] = m;
-        entry.expanded[i] = m;
-    }
-    _fv3ViewCache[view] = entry;
-    _fv3WidthSnapshots = entry;
-
-    fv3ApplyCachedWidths();
-
-    if (verCap > 0) {
-        const style = document.createElement('style');
-        style.id = STYLE_ID;
-        style.textContent = `
-            #docker_containers td.folder-update *,
-            #docker_containers tr:not(.folder) > td:nth-child(2) * {
-                max-width: ${verCap}px;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-        `;
-        document.head.appendChild(style);
-    }
-    fv3Debug('WidthFix', `targetW=${targetW} verCap=${verCap} expanded=`, widthsExpanded, 'collapsed=', collapsed);
-    // Widths measured in a fallback font: once the page's fonts load, every view's are dropped and the view on screen measured again
-    if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(() => { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); });
-};
-
-let _fv3WidthSnapshots = null;
-let _fv3WidthFixRuns = 0;
-
-// Diagnostic accessor: the locked column-width snapshot is otherwise a module-local.
-window.fv3GetWidthState = () => ({ snapshots: _fv3WidthSnapshots, runs: _fv3WidthFixRuns });
-
-// Recompute-and-diff: re-run the width-fix now (icons/fonts have since loaded) and diff the
-// freshly computed widths against what is currently locked. A non-zero delta proves the
-// applied layout was stale — the smoking gun for a measure-before-load race. Re-running is
-// safe: it is idempotent and already fires on window resize.
-window.fv3WidthFixDiff = () => {
-    const tbl = document.querySelector('#docker_containers');
-    if (!tbl || !_fv3WidthSnapshots) return { available: false };
-    const before = { expanded: [..._fv3WidthSnapshots.expanded], collapsed: [..._fv3WidthSnapshots.collapsed] };
-    try { fv3InstallDockerTableWidthFix(); } catch (e) { return { available: false, error: String(e) }; }
-    const after = { expanded: [..._fv3WidthSnapshots.expanded], collapsed: [..._fv3WidthSnapshots.collapsed] };
-    const delta = before.expanded.map((w, i) => (after.expanded[i] ?? 0) - w);
-    const changed = delta.some(d => Math.abs(d) > 1);
-    return { available: true, changed, delta, before, after };
-};
-
-window.fv3AnyNonFolderRowVisible = () => {
-    const tbl = document.querySelector('#docker_containers');
-    if (!tbl) return false;
-    const rows = tbl.querySelectorAll('tbody > tr:not(.folder)');
-    for (const r of rows) {
-        if (getComputedStyle(r).display === 'none') continue;
-        return true;
-    }
-    return false;
-};
-
-// The width Docker's columns fill: the list's, less 2 px. A page scrollbar that comes or goes changes it with no resize event
-const fv3DockerListWidth = (tbl) => ((tbl.parentElement && tbl.parentElement.clientWidth) || tbl.clientWidth) - 2;
-
-// Containers' and folders' CPU & Memory text
-const fv3StatsSpans = () => document.querySelectorAll('#docker_list td.advanced > span[class^="cpu-"], #docker_list td.advanced > span[class^="mem-"]');
-
-// True when the current view has a cached snapshot for the live column count and list width — lets a loadlist
-// rebuild REPLAY it instead of re-measuring (re-measuring on every rebuild makes Volume snap around).
-window.fv3HasWidthSnapshot = () => {
-    const snap = _fv3ViewCache[fv3CurrentDockerView()];
-    if (!snap) return false;
-    const tbl = document.querySelector('#docker_containers');
-    if (!tbl) return false;
-    return tbl.querySelectorAll('thead > tr > th').length === snap.headerCount && snap.targetW === fv3DockerListWidth(tbl);
-};
-
-// The view's cached snapshot replayed, else the table measured
-window.fv3ReplayOrMeasureWidths = () => (fv3HasWidthSnapshot() ? fv3ApplyCachedWidths() : fv3InstallDockerTableWidthFix());
-
-// Stats that outgrow a CPU & Memory column narrowed for a tight window measure the table again
-window.fv3RefitStatsWidths = () => {
-    if (!_fv3ViewCache[fv3CurrentDockerView()]?.statsEased) return;
-    const overruns = Array.from(fv3StatsSpans()).some(span => {
-        const lines = span.getClientRects();
-        return lines.length > 1 || (lines.length === 1 && lines[0].right > span.parentElement.getBoundingClientRect().right + 0.5);
-    });
-    if (overruns) fv3ScheduleWidthFix();
-};
-
-// Forget every view's snapshot so the next build re-measures — for content changes a replay can't see.
-window.fv3ResetWidthSnapshots = () => {
-    _fv3ViewCache = {};
-    _fv3WidthSnapshots = null;
-};
-
-window.fv3ApplyCachedWidths = () => {
-    // Current view's cached snapshot; fall back to the last-measured one until this view is measured.
-    const snap = _fv3ViewCache[fv3CurrentDockerView()] || _fv3WidthSnapshots;
-    if (!snap) return;
-    const tbl = document.querySelector('#docker_containers');
-    if (!tbl) return;
-    const headers = Array.from(tbl.querySelectorAll('thead > tr > th'));
-    if (headers.length !== snap.headerCount) return;
-    const widths = fv3AnyNonFolderRowVisible() ? snap.expanded : snap.collapsed;
-    headers.forEach((th, i) => {
-        if (snap.displayHidden[i]) return;
-        th.style.boxSizing = 'border-box';
-        th.style.width = widths[i] + 'px';
-        if (widths[i] === 0) {
-            th.style.padding = '0';
-            th.style.fontSize = '0';
-            // clip the sort-arrow sliver so a width-0 column can't extend the table (Firefox #177)
-            th.style.overflow = 'hidden';
-        } else {
-            th.style.padding = '';
-            th.style.fontSize = '';
-            th.style.overflow = '';
-        }
-    });
-    // Zero the body-cell padding of any width-0 column too, else it overflows and Firefox shows a
-    // phantom scrollbar (#177). Trailing columns, so nth-last-child is colspan-safe.
-    const zeroCols = [];
-    widths.forEach((w, i) => { if (w === 0 && !snap.displayHidden[i]) zeroCols.push(i); });
-    let zeroStyle = document.getElementById('fv3-zerocol-style');
-    if (zeroCols.length) {
-        const sel = zeroCols
-            .map(i => `#docker_containers > tbody > tr > td:nth-last-child(${snap.headerCount - i})`)
-            .join(', ');
-        if (!zeroStyle) {
-            zeroStyle = document.createElement('style');
-            zeroStyle.id = 'fv3-zerocol-style';
-            document.head.appendChild(zeroStyle);
-        }
-        zeroStyle.textContent = `${sel} { padding-left: 0; padding-right: 0; }`;
-    } else if (zeroStyle) {
-        zeroStyle.textContent = '';
-    }
-    // Pin min-width to the snapshot total so the table reaches full width and the container can scroll
-    tbl.style.minWidth = widths.reduce((a, b) => a + b, 0) + 'px';
-    tbl.style.tableLayout = fv3LockedLayout();
-    if (window.fv3SchedulePillSize) window.fv3SchedulePillSize();
-};
-
-let _fv3WidthFixTimer;
-window.fv3ScheduleWidthFix = () => {
-    clearTimeout(_fv3WidthFixTimer);
-    _fv3WidthFixTimer = setTimeout(() => {
-        try { fv3InstallDockerTableWidthFix(); } catch (e) { fv3DebugWarn('WidthFix', e.message); }
-    }, 150);
 };
 
 // Pill height invariants (do not break):
@@ -2394,11 +2214,6 @@ window.fv3SchedulePillSize = () => {
         folderEvents.addEventListener('vm-post-folders-creation', fv3SchedulePillSize);
         folderEvents.addEventListener('docker-post-folder-expansion', fv3SchedulePillSize);
         folderEvents.addEventListener('vm-post-folder-expansion', fv3SchedulePillSize);
-        // A folder opened or shut replays the view's snapshot, measuring only without one for this width (re-measuring jitters the
-        // preview pills), at once, with the rows: a moment later moves the page a second time
-        folderEvents.addEventListener('docker-post-folder-expansion', () => {
-            try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('WidthFix', e.message); }
-        });
     }
     window.addEventListener('resize', fv3SchedulePillSize);
 })();
@@ -2500,10 +2315,9 @@ function fv3RedrawFolderAutostart(id, $boxes, wasMixed = fv3AutostartDrawnMixed(
         try { $input.switchButton('option', 'checked', all); } finally { fv3AutostartQuiet.delete(id); }
     }
     fv3MarkAutostartMixed(id, mixed);
-    // Each list's autostart column is sized to the widest label: measure again, every Docker view, or the VMs page's (vm.js)
+    // Each list's autostart column is sized to the widest label: measure again, every Docker view (docker-widths.js), or the VMs page's (vm.js)
     if (mixed !== wasMixed) {
-        fv3ResetWidthSnapshots();
-        fv3ScheduleWidthFix();
+        if (typeof fv3ResetWidthSnapshots === 'function') { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); }
         if (typeof fv3ScheduleVmWidths === 'function') fv3ScheduleVmWidths();
     }
 }

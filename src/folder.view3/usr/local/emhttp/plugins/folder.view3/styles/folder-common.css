@@ -55,6 +55,8 @@
     /* Density / compact layout */
     --fv3-row-padding: 8px;
     --fv3-folder-name-min-width: 220px;
+    /* 120px: Unraid's side menu and margins, so a phone shows the whole block */
+    --fv3-folder-name-max-width: min(300px, 100vw - 120px);
     --fv3-folder-name-gap: 4px;
 
     /* Internal aliases (replacing hardcoded grays) */
@@ -65,10 +67,8 @@
     --fv3-panel-bg: rgba(128, 128, 128, 0.08);
 }
 
-/* Reduce Unraid's default page title margin (2rem → 1rem).
-   Scoped to modern (7.2+) only — 7.0.x needs the 2rem default so the
-   .fv3-incognito-bar's -30px pull-up lands between title and table. */
-body[data-fv3-unraid="modern"] div.title {
+/* Unraid 7.2+ only: 7.0 and 7.1 (each page in .tabs) place the title's view switch and pull the table up by its own margins */
+body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
     margin: 1rem 0;
 }
 
@@ -156,6 +156,8 @@ body[data-fv3-unraid="modern"] div.title {
     gap: var(--fv3-folder-name-gap);
     box-sizing: border-box;
     width: 100%;
+    /* Icon, name and button together. The CSS Tool's min width goes up to 400px and wins */
+    max-width: max(var(--fv3-folder-name-max-width), var(--fv3-folder-name-min-width));
 }
 
 .folder .folder-hand > .folder-img {
@@ -166,9 +168,21 @@ body[data-fv3-unraid="modern"] div.title {
 td.folder-name .folder-outer {
     overflow: visible;
     white-space: nowrap;
-    display: block;
+    display: flex;
+    align-items: flex-start;
+    min-width: 0;
     width: auto;
     margin-bottom: 0;
+}
+
+td.folder-name .folder-hand {
+    flex-shrink: 0;
+}
+
+td.folder-name .folder-inner {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .folder-appname,
@@ -199,6 +213,11 @@ body[data-fv3-preset] .folder-preview-wrapper .inner > a:not(.orange-text) {
     margin-left: auto;
     flex-shrink: 0;
     font-size: var(--fv3-chevron-size);
+}
+
+/* :where() lets a theme's own arrow color win; a hovered arrow keeps the button's text color */
+:where(.folder-dropdown:not(:hover)) > i {
+    color: var(--fv3-chevron-color);
 }
 
 /* When a custom CSS preset is active, override button colors */
@@ -406,7 +425,7 @@ body[data-fv3-toggle] .switch-button-label {
 }
 
 /* One line for an autostart switch and its label, in a mixed folder and under an FV3 toggle style: Unraid floats both, so a label the
-   cell cannot hold drops below the track. nowrap too: a line may break between two inline-blocks. shared.js sizes Docker's column to it */
+   cell cannot hold drops below the track. nowrap too: a line may break between two inline-blocks. docker-widths.js sizes Docker's column to it */
 td.fv3-autostart-mixed,
 body[data-fv3-toggle] #docker_list td:has(> .switch-button-background),
 body[data-fv3-toggle] #kvm_list td:has(> .switch-button-background) {
@@ -432,9 +451,22 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     display: none;
 }
 
-#docker_containers tr.folder > td:nth-child(3),
-#kvm_table tr.folder > td:nth-child(3) {
+/* A folder's preview, whichever column it starts in, never widens the list */
+#docker_containers tr.folder > td[colspan],
+#kvm_table tr.folder > td[colspan] {
     max-width: 0;
+}
+
+/* "Listing height: fixed": the list's scrollbar keeps its room, shown or not, and fv3PinRows ends the rows there */
+#docker_containers > tbody.fixed,
+#kvm_table > tbody.fixed {
+    scrollbar-gutter: stable;
+}
+
+/* The header, then a table of its own, keeps the widths set on it when a label needs more */
+#docker_containers > thead.fixed,
+#kvm_table > thead.fixed {
+    table-layout: fixed;
 }
 
 .folder-preview {
@@ -595,6 +627,11 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     margin-left: auto;
 }
 
+/* Adds no height to the row: Listing height: Fixed leaves room for Unraid's own row only */
+.ToggleViewMode > .fv3-incognito-btn {
+    margin-block: -14px;
+}
+
 /* Incognito mode toggle button */
 .fv3-incognito-btn {
     min-width: 0;
@@ -634,15 +671,19 @@ body[data-fv3-toggle] .folder-autostart div[style*="clear"] {
     margin-bottom: 0.25rem;
 }
 
-.fv3-incognito-bar + table.tablesorter {
+.fv3-incognito-bar ~ #docker_containers,
+.fv3-incognito-bar ~ #kvm_table {
     margin-top: 0;
 }
 
-/* Unraid 7.0.x applies table { margin: -30px 0 0 0 } globally.
-   The incognito bar sits between the title and table, so it needs the
-   negative margin the table used to have to close the gap above it. */
-body[data-fv3-unraid="legacy"] .fv3-incognito-bar {
+/* Between the title and a table Unraid pulls up by this margin (7.0 and 7.1, black and white) */
+.fv3-incognito-bar-pulled {
     margin-top: -30px;
+}
+
+/* 7.0 and 7.1, Listing height: Fixed: Unraid's list height, max(330px, window - 340px), less the bar's */
+.tabs .fv3-incognito-bar ~ table > tbody.fixed {
+    max-height: max(330px, calc(100vh - 340px - 28px - 0.25rem));
 }
 
 /* ===== Toggle switches (used on Docker, VM, Folder, and Settings pages) ===== */

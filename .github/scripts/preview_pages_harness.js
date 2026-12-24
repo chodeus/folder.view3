@@ -1,4 +1,4 @@
-// The Docker, VMs and Dashboard pages in jsdom: the real customEvents, debug, shared, advanced-preview and docker.js, vm.js or dashboard.js, in page order.
+// The Docker, VMs and Dashboard pages in jsdom: the real customEvents, debug, shared, docker-widths (Docker), advanced-preview and docker.js, vm.js or dashboard.js, in page order.
 // Stubbed: HTTP ($.get/$.ajax), fetch (/graphql), WebSocket, NchanSubscriber (Unraid's dockerload), tooltipster, timers (a manual clock).
 'use strict';
 const fs = require('fs');
@@ -41,7 +41,7 @@ const fakeXhr = (w, route) => {
     };
 };
 
-// opts: page 'dashboard'|'docker'|'vm'; api true|false; graphql; graphqlHangs; unraidDivisor (Unraid's Docker page handler); decimal '.'|','; cpuPhp; answers
+// opts: page 'dashboard'|'docker'|'vm'; origin (the server's address); api true|false; graphql; graphqlHangs; unraidDivisor (Unraid's Docker page handler); decimal '.'|','; cpuPhp; answers
 const makePage = async (opts = {}) => {
     const errors = [];
     const vc = new VirtualConsole();
@@ -53,7 +53,7 @@ const makePage = async (opts = {}) => {
         ? '<table id="docker_containers"><tbody id="docker_list"></tbody></table>'
         : '<div class="Dashboard"><table><tbody id="docker_view"></tbody></table></div>';
     const dom = new JSDOM(`<!doctype html><html><head></head><body>${body}</body></html>`, {
-        url: `http://tower.local/${opts.page === 'docker' ? 'Docker' : 'Dashboard'}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
+        url: `${opts.origin || 'http://tower.local'}/${opts.page === 'docker' ? 'Docker' : 'Dashboard'}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
     });
     const w = dom.window;
     const run = (src, filename) => new vm.Script(src, { filename }).runInContext(dom.getInternalVMContext());
@@ -160,6 +160,7 @@ const makePage = async (opts = {}) => {
         if (typeof o === 'string') return this;
         const origin = this;
         const tip = { o, origin, el: null };
+        const instance = { reposition() {}, close: () => tip.close() };
         tip.open = () => {
             tip.el = w.document.createElement('div');
             tip.el.className = 'tooltipster-base';
@@ -168,9 +169,9 @@ const makePage = async (opts = {}) => {
             $(tip.el).append(o.content);
             const helper = { origin: origin[0], tooltip: tip.el };
             o.functionBefore && o.functionBefore({}, helper);
-            o.functionReady({ reposition() {} }, helper);
+            o.functionReady(instance, helper);
         };
-        tip.ready = () => o.functionReady({ reposition() {} }, { origin: origin[0], tooltip: tip.el });
+        tip.ready = () => o.functionReady(instance, { origin: origin[0], tooltip: tip.el });
         tip.close = () => {
             o.functionAfter({}, { origin: origin[0] });
             if (tip.el) { $(o.content).detach(); tip.el.remove(); }
@@ -216,7 +217,8 @@ dockerload.on('message', function(msg){
     run(read('scripts/include/customEvents.js'), 'customEvents.js');
     run(read('scripts/debug.js'), 'debug.js');
     run(read('scripts/shared.js'), 'shared.js');
-    // A community extension from /boot/config/plugins/folder.view3/scripts (custom.php runs right after shared.js)
+    if (opts.page === 'docker') run(read('scripts/docker-widths.js'), 'docker-widths.js');
+    // A community extension from /boot/config/plugins/folder.view3/scripts (custom.php runs right after these)
     if (opts.extension) run(opts.extension, 'extension.js');
     run(read('scripts/advanced-preview.js'), 'advanced-preview.js');
     // Unraid's own VM list loader, which vm.js patches
@@ -293,7 +295,7 @@ const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${nam
 // work once its rows are in, before its listview() draws the folders (its loadlist builds every member's switch there)
 const drawDocker = async ({ folders, containers, prefs, listed, api = false, graphql, autostart, compose = [], switchButton, raw = {}, listDrawn }) => {
     const sid = (i) => String(i).padStart(12, 'a');
-    const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] }]));
+    const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS, ...f.settings }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
     const missing = containers.filter((n) => !prefs.includes(n));
     // Unraid draws saved containers in userprefs.cfg order and one missing from it on top (DockerContainers.php: array_search

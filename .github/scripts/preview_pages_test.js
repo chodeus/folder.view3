@@ -368,6 +368,35 @@ const addRow = (p, id) => p.$(`<table><tr><td><span class="cpu-${id}">0%</span><
         tip.close();
     }
 
+    // Tooltipster closes the popup on a click in <body>; FV3 on one pressed and let go on <html>, the blank space below the page
+    {
+        const p = await makePage({ page: 'docker', api: true });
+        const tip = p.attach(p.ct(A));
+        const close = tip.close;
+        let closes = 0;
+        tip.close = () => { closes++; close(); };
+        const html = p.w.document.documentElement;
+        const send = (el, ...types) => types.forEach((type) => el.dispatchEvent(new p.w.MouseEvent(type, { bubbles: true })));
+        const click = (el) => send(el, 'mousedown', 'mouseup', 'click');
+        // As a browser can send it: a press let go elsewhere clicks what holds both elements
+        const drag = (from, to) => { send(from, 'mousedown'); send(to, 'mouseup'); send(html, 'click'); };
+        tip.open();
+        click(tip.el);
+        check('A click in the popup: FV3 leaves it open', closes === 0 && tip.el, closes);
+        send(html, 'mousedown', 'mouseup');
+        send(tip.el, 'click');
+        check('A press on the scrollbar, which sends no click, then a key press on a link in the popup: it stays open', closes === 0 && tip.el, closes);
+        drag(tip.el, html);
+        check('Text dragged over in the popup and let go below the page: it stays open', closes === 0 && tip.el, closes);
+        drag(html, tip.el);
+        check('A drag from below the page let go in the popup: it stays open', closes === 0 && tip.el, closes);
+        click(html);
+        check('A click below the page: the popup closes', closes === 1 && !tip.el, closes);
+        click(html);
+        check('A click below the page once it is closed: FV3 no longer listens', closes === 1, closes);
+        check('Clicks below the page: no page errors', p.errors.length === 0, p.errors);
+    }
+
     // Unraid 7.4 makes .tooltipster-content white-space: pre-line; the popup's markup is written over many lines
     for (const sheet of ['docker.css', 'dashboard.css']) {
         check(`${sheet}: the popup resets the tooltip's white-space`, /(^|\n)\.preview-outbox \{[^}]*white-space: normal;/.test(read(`styles/${sheet}`)));

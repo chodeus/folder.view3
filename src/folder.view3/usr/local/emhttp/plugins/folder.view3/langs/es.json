@@ -186,6 +186,7 @@
     "importing-folders": "Importando carpetas…",
     "import-failed": "Error al importar: $1",
     "folder-order-load-failed": "No se pudo cargar el orden de las carpetas. Recarga la página.",
+    "list-load-failed": "No se pudo cargar la lista. Recarga la página.",
     "reset-order-failed": "No se pudo restablecer el orden de las carpetas. Inténtalo de nuevo.",
     "request-dropped": "Unraid no aceptó la solicitud. Recarga la página e inténtalo de nuevo.",
     "dashboard-settings-load-failed": "No se pudo cargar la configuración del panel, así que se muestran los diseños predeterminados. Recarga la página.",

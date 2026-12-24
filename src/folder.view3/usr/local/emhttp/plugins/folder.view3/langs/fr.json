@@ -186,6 +186,7 @@
     "importing-folders": "Importation des dossiers…",
     "import-failed": "Échec de l'importation : $1",
     "folder-order-load-failed": "Impossible de charger l'ordre des dossiers. Rechargez la page.",
+    "list-load-failed": "Impossible de charger la liste. Rechargez la page.",
     "reset-order-failed": "Impossible de réinitialiser l'ordre des dossiers. Réessayez.",
     "request-dropped": "Unraid n'a pas accepté la requête. Rechargez la page et réessayez.",
     "dashboard-settings-load-failed": "Impossible de charger les paramètres du tableau de bord, les dispositions par défaut sont donc affichées. Rechargez la page.",

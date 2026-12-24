@@ -2,6 +2,65 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Improved: Long folder names on Docker and VMs are now shortened with "…". Hover to see the full name
+- Improved: The debug file records more of your display settings and hides more of your server's addresses
+- Fixed: A click in a folder's menu runs only that item's action
+- Fixed: Dragged folders land where you drop them
+- Fixed: The page no longer loads forever when Unraid's Docker or VM list request fails
+- Fixed: Many layout problems in the Docker and VM lists, including column widths, headers, long names, browser zoom and fixed listing heights
+- Fixed: On Unraid 7.0 and 7.1, exports and the debug file now save, and misplaced banners and buttons are back in place
+- Fixed: CSS Tool settings that didn't work or were mislabeled are fixed or removed
+- Fixed: Small fixes to the container preview popup and the Export Everything file name
+
+## 2026.12.24.2 (beta)
+
+- fix: a click in a folder's menu runs only that item's action
+
+## 2026.12.24.1 (beta)
+
+- Fixed: A long container or VM name breaks onto more lines instead of making the list scroll sideways
+- Fixed: At browser zoom or display scaling, Docker's Application column is wide enough for long names again
+
+## 2026.12.23.3 (beta)
+
+- Fixed: A click in the blank space below the page closes a container's preview popup
+- Fixed: With the browser's developer tools open, the server's log no longer gets an error about a missing chart.umd.min.js.map
+
+## 2026.12.23.2 (beta)
+
+- Improved: A long folder name on Docker and VMs is cut short with "…" and shows in full on hover, so its open button stays in view
+- Improved: Long VM names get as much room as Unraid gives them
+- Fixed: Docker's column headers no longer run together when the list scrolls sideways
+- Fixed: Docker's columns no longer move when the first CPU and memory stats arrive
+- Fixed: The CSS Tool's "Chevron color" now colors the folder's arrow
+- Fixed: The CSS Tool's "App name max width" did nothing on Docker and VMs. It is now "Folder name max width" under Dashboard, where it works
+- Removed: The CSS Tool's "Row separator bg", which did nothing; "Separator color" sets the line
+
+## 2026.12.23.1 (beta)
+
+- Improved: The debug file hides your server's address in links, and its local and Tailscale IPs
+- Fixed: Docker's list no longer scrolls sideways further than its text needs
+- Fixed: The Docker and VM columns keep their proportions at browser zoom and display scaling
+- Fixed: Long VM descriptions wrap on a phone instead of widening the list
+- Fixed: With a fixed listing height, the page no longer scrolls further than Unraid's own
+- Fixed: On Unraid 7.1, the Basic View switch is back in place and error banners no longer cover the headers
+- Fixed: On Unraid 7.0, the incognito button no longer covers the title bar in Gray and Azure
+- Fixed: Export Everything names its file with your local date
+
+## 2026.12.22.3 (beta)
+
+- Improved: The debug file now records the settings that change how your lists are drawn
+- Fixed: With a fixed listing height, Docker's rows and folder previews line up with their headers
+- Fixed: With a fixed listing height, a long VM list lines up with its headers and keeps its scroll position
+- Fixed: Docker's columns fit again when the page's scrollbar shows or a started container needs more room
+- Fixed: On Unraid 7.0 and 7.1, a fixed-height Docker list follows the window's height
+- Fixed: A dragged folder lands where it is dropped, first and last place included
+- Fixed: Dragging a folder on the VMs page no longer hides the VM or folder after it
+- Fixed: The page no longer loads forever when Unraid's Docker or VM list request fails
+- Fixed: On Unraid 7.0 and 7.1, the debug file and the settings page's folder exports now save
+
 ## 2026.12.22
 
 - New: A folder regex can match a container's image, network or Compose project instead of its name

@@ -19,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r'[0-9a-f]{40}\Z')
 RETRY = (429, 500, 502, 503, 504)
+# The last line of a built .js or .css that names its source map, unless the map is in the line itself
+SOURCE_MAP = re.compile(rb'\n(?://|/\*)[#@] ?sourceMappingURL=(?!data:)[^\n]*\n*\Z')
 
 
 def get(url, api=False):
@@ -90,9 +92,12 @@ def from_github(lib):
     return {src: github_file(lib['github'], lib['commit'], src) for src in lib['files']}
 
 
-def lf(data):
-    # The checkout is LF (.gitattributes: text=auto eol=lf), so compare text the way git stores it
-    return data if b'\0' in data[:8000] else data.replace(b'\r\n', b'\n')
+def as_kept(data):
+    """An upstream file the way this repo keeps it."""
+    if b'\0' in data[:8000]:
+        return data
+    # LF, as git stores it (.gitattributes). No source map line: the map isn't bundled, so nginx logs an error when a browser asks for it
+    return SOURCE_MAP.sub(b'\n', data.replace(b'\r\n', b'\n'))
 
 
 def plugin_root(repo=ROOT):
@@ -124,7 +129,7 @@ def main():
             raise SystemExit(f'vendor.json: a library needs an npm or github source: {lib}')
         for src, data in files.items():
             dest = destination(manifest, root, lib['files'][src])
-            data = lf(data)
+            data = as_kept(data)
             if dest.is_file() and dest.read_bytes() == data:
                 continue
             rel = dest.relative_to(ROOT)

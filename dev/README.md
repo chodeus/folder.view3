@@ -53,7 +53,7 @@ Custom files load **after** the plugin's built-in CSS, so your rules naturally o
 
 ```
 1. customEvents.js (shared utilities: escapeHtml, CSRF, event bus)
-2. shared.js (shared functions: debug, API, row separators, preview)
+2. shared.js (shared functions: debug, API, row separators, preview), then docker-widths.js on the Docker tab (column widths)
 3. Custom JS files (your scripts)
 4. Plugin JS (docker.js / vm.js / dashboard.js)
 5. folder-common.css (shared CSS variables and rules)
@@ -71,12 +71,12 @@ Override these in your custom CSS by redefining them in `:root`. All are defined
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `--fv3-folder-name-width` | `220px` | Width of the folder name cell |
 | `--fv3-folder-preview-height` | `3.5em` | Height of the collapsed folder preview bar |
 | `--fv3-folder-preview-radius` | `4px` | Border radius of the preview bar |
 | `--fv3-folder-icon-spacing` | `4px` | Gap between container icons in preview |
 | `--fv3-folder-preview-wrapper-margin` | `10px` | Left margin of each preview icon wrapper |
 | `--fv3-folder-name-min-width` | `220px` | Minimum width of folder name cell |
+| `--fv3-folder-name-max-width` | `min(300px, 100vw - 120px)` | Maximum width of a folder's icon, name and button together; a longer name ends in "…". A wider min width wins |
 | `--fv3-folder-name-gap` | `4px` | Gap between folder name elements |
 | `--fv3-folder-row-padding` | `0` | Padding around folder rows |
 | `--fv3-folder-row-radius` | `0` | Border radius on folder rows |
@@ -118,15 +118,13 @@ Override these in your custom CSS by redefining them in `:root`. All are defined
 | `--fv3-chevron-color` | `inherit` | Expand/collapse chevron color |
 | `--fv3-preview-border-color` | `currentColor` | Preview area border color |
 | `--fv3-vertical-bars-color` | `currentColor` | Vertical divider bar color |
-| `--fv3-separator-color` | `rgba(128, 128, 128, 0.3)` | Row separator color (expand mode) |
-| `--fv3-separator-bg` | `rgba(128, 128, 128, 0.15)` | Row separator background |
+| `--fv3-separator-color` | `rgba(128, 128, 128, 0.5)` | Row separator color (expand mode) |
 | `--fv3-folder-row-border-color` | `transparent` | Folder row border color |
 | `--fv3-preview-row-border-width` | `0` | Preview area row border width |
 | `--fv3-preview-row-border-color` | `transparent` | Preview area row border color |
 | `--fv3-scrollbar-color` | `rgba(255, 140, 47, 0.5)` | Scroll overflow scrollbar thumb |
 | `--fv3-folder-preview-bg` | `transparent` | Preview bar background color |
 | `--fv3-preview-icon-size` | `32px` | Container icon size in preview |
-| `--fv3-appname-max-width` | `120px` | Max width before container names truncate |
 | `--fv3-appname-size` | `inherit` | Container name font size in previews |
 | `--fv3-chevron-size` | `14px` | Chevron button font size |
 | `--fv3-row-bg` | `transparent` | Background of the odd rows |
@@ -202,6 +200,12 @@ FolderView3 adds layout classes to the container `<td>` when a non-classic dashb
 
 These variables can be set on the layout class (e.g., `.fv3-layout-inset`) or `:root` to customize dashboard panels.
 
+**Folder tiles (Classic, Inset and Embossed layouts):**
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `--fv3-appname-max-width` | `120px` | How wide a folder's name can get before it is cut short |
+
 **Inset Panel (SVG borders):**
 
 | Variable | Default | Description |
@@ -220,7 +224,6 @@ These variables can be set on the layout class (e.g., `.fv3-layout-inset`) or `:
 | `--fv3-embossed-border` | `rgba(128,128,128,0.3)` | Outer wrapper border color |
 | `--fv3-embossed-accent` | `var(--color-orange, #f0a30a)` | Outer left accent border color |
 | `--fv3-embossed-bg` | `transparent` | Outer wrapper background color |
-| `--fv3-embossed-shadow` | `none` | Outer wrapper inset shadow |
 | `--fv3-embossed-inner-border` | `rgba(128,128,128,0.2)` | Inner showcase border color |
 | `--fv3-embossed-inner-bg` | `rgba(128,128,128,0.08)` | Inner showcase background color |
 
@@ -240,7 +243,6 @@ These variables can be set on the layout class (e.g., `.fv3-layout-inset`) or `:
     --fv3-embossed-border: #cfcfcf;
     --fv3-embossed-accent: #bababa;
     --fv3-embossed-bg: #ebebeb;
-    --fv3-embossed-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
     --fv3-embossed-inner-border: #c1c1c1;
     --fv3-embossed-inner-bg: #fbf5e3;
 }
@@ -534,7 +536,7 @@ The outer `.tooltipster-base` is now `background: transparent;` so the tooltipst
 
 | Goal | CSS |
 |------|-----|
-| Change folder name width | `:root { --fv3-folder-name-width: 180px; }` |
+| Give long folder names more room | `:root { --fv3-folder-name-max-width: 400px; }` |
 | Change preview bar height | `:root { --fv3-folder-preview-height: 2.5em; }` |
 | Style folder name text | `.folder-name-sub .folder-appname { font-size: 1.5rem; font-weight: bold; }` |
 | Style folder icon | `.folder-img { width: 36px; height: 36px; }` |

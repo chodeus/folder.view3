@@ -38,17 +38,16 @@
         'fv3-folder-name-min-width': { type: 'dimension', group: 'dimensions', label: 'Folder name min width', desc: 'Minimum width of folder name cell\nRange: 100px – 400px', pages: ['docker', 'vm'], min: 100, max: 400, unit: 'px' },
         'fv3-folder-preview-bg': { type: 'text', group: 'preview', label: 'Preview background', desc: 'Background of the folder preview area\nFormat: rgba(r,g,b,a) or #hex', pages: ['docker', 'vm'] },
         'fv3-preview-icon-size': { type: 'dimension', group: 'preview', label: 'Preview icon size', desc: 'Size of container/VM icons in folder preview\nRange: 16px – 64px', pages: ['docker', 'vm'], min: 16, max: 64, unit: 'px' },
-        'fv3-appname-max-width': { type: 'dimension', group: 'preview', label: 'App name max width', desc: 'Maximum width before container names truncate\nRange: 60px – 300px', pages: ['docker', 'vm'], min: 60, max: 300, unit: 'px' },
         'fv3-appname-size': { type: 'text', group: 'preview', label: 'App name size', desc: 'Container/VM name font size in folder previews\nFormat: 1.2rem, 12px, inherit', pages: ['docker', 'vm'], noSwatch: true },
         'fv3-preview-border-color': { type: 'text', group: 'preview', label: 'Preview border', desc: 'Default preview area border color (overridden by per-folder setting)\nFormat: #hex, rgba(), currentColor', pages: ['docker', 'vm'] },
         'fv3-vertical-bars-color': { type: 'text', group: 'preview', label: 'Vertical bars', desc: 'Default vertical divider bar color (overridden by per-folder setting)\nFormat: #hex, rgba(), currentColor', pages: ['docker', 'vm'] },
         'fv3-separator-color': { type: 'text', group: 'preview', label: 'Separator color', desc: 'Default row separator color in expand mode (overridden by per-folder setting)\nFormat: #hex, rgba()', pages: ['docker', 'vm'] },
-        'fv3-separator-bg': { type: 'text', group: 'preview', label: 'Row separator bg', desc: 'Row separator background in expand mode (legacy)\nFormat: rgba(r,g,b,a) or #hex', pages: ['docker', 'vm'] },
         'fv3-scrollbar-color': { type: 'text', group: 'preview', label: 'Scrollbar color', desc: 'Scrollbar thumb in scroll-overflow folders\nFormat: rgba(r,g,b,a) or #hex', pages: ['docker', 'vm'] },
         'folder-view3-graph-cpu': { type: 'color', group: 'graphs', label: 'Graph CPU color', desc: 'CPU usage graph line color\nFormat: #hex', pages: ['docker'] },
         'folder-view3-graph-mem': { type: 'color', group: 'graphs', label: 'Graph memory color', desc: 'Memory usage graph line color\nFormat: #hex', pages: ['docker'] },
 
         /* ===== Dashboard — panel and layout styling ===== */
+        'fv3-appname-max-width': { type: 'dimension', group: 'dimensions', label: 'Folder name max width', desc: 'How wide a folder\'s name can get before it is cut short, in the Classic, Inset and Embossed layouts\nRange: 60px – 300px', pages: ['dashboard'], min: 60, max: 300, unit: 'px' },
         'fv3-panel-border': { type: 'text', group: 'panels', label: 'Panel border', desc: 'Fullwidth/accordion expanded panel border\nFormat: rgba(r,g,b,a) or #hex', pages: ['dashboard'] },
         'fv3-panel-bg': { type: 'text', group: 'panels', label: 'Panel background', desc: 'Fullwidth/accordion expanded panel background\nFormat: rgba(r,g,b,a) or #hex', pages: ['dashboard'] },
         'fv3-tab-active-bg': { type: 'text', group: 'panels', label: 'Active tab bg', desc: 'Dashboard expanded tab background\nFormat: rgba(r,g,b,a) or #hex', pages: ['dashboard'] },
@@ -152,7 +151,6 @@
                 'fv3-preview-border-color': '#9ca3af',
                 'fv3-vertical-bars-color': 'rgba(156,163,175,0.3)',
                 'fv3-separator-color': 'rgba(156,163,175,0.2)',
-                'fv3-separator-bg': 'rgba(128,128,128,0.1)',
                 'fv3-panel-border': 'rgba(128,128,128,0.15)',
                 'fv3-panel-bg': 'rgba(128,128,128,0.05)',
                 'folder-view3-graph-cpu': '#6b7280',
@@ -812,12 +810,7 @@
     }
 
     function exportConfig() {
-        const blob = new Blob([JSON.stringify(cssConfig, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'fv3-css-config.json';
-        a.click();
-        URL.revokeObjectURL(a.href);
+        fv3SaveFile('fv3-css-config.json', JSON.stringify(cssConfig, null, 2));
     }
 
     function savePreset() {

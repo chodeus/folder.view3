@@ -1,6 +1,6 @@
 // node .github/scripts/incognito_test.js — incognito mode on the Docker page, through the real page scripts in jsdom (npm ci in this folder first)
 'use strict';
-const { makePage, check, done } = require('./preview_pages_harness.js');
+const { makePage, check, done, read } = require('./preview_pages_harness.js');
 
 // Unraid's Tailscale badge in the network cell (DockerContainers.php): 7.3 puts HTML in data-tstitle, 7.4 plain text
 const V73 = "<div class='ui-tailscale-row'><span class='ui-tailscale-label'>Hostname:</span><span class='ui-tailscale-value'>demo-app</span></div>" +
@@ -39,12 +39,15 @@ const badgeIntact = (b) => !!b.querySelector('img') && b.textContent.trim() === 
         const b74 = add('demo-web', V74);
         b73.classList.add('tooltipstered');
 
+        // A folder's name as docker.js writes it: cut short in the list, whole in its title
+        const folder = p.$('<tr class="folder"><td class="folder-name"><a class="folder-appname" title="Media &amp; more">Media &amp; more</a></td></tr>').appendTo('#docker_list').find('a')[0];
         p.g('fv3IncognitoToggle()');
         check('on: the 7.3 tooltip text is hidden', opened(p, b73) === '[hidden]', opened(p, b73));
         check('on: the 7.4 tooltip text is hidden', opened(p, b74) === '[hidden]', opened(p, b74));
         check('on: the badge keeps its icon and label', badgeIntact(b73) && badgeIntact(b74), b73.innerHTML);
         check('on: the row name is hidden', p.$(b73).closest('tr').find('.appname a').text() !== 'demo-app', p.$(b73).closest('tr').find('.appname a').text());
         check('on: an open tooltip is swapped in place, and only on a badge tooltipster set up', contents.length === 1 && contents[0][0] === b73 && contents[0][1] === '[hidden]', contents.map((c) => c[1]));
+        check("on: a folder's name is hidden on hover too", folder.textContent !== 'Media & more' && folder.title === folder.textContent, folder.outerHTML);
 
         p.g('fv3IncognitoApply()');
         check('a second pass keeps the real text stashed', b73.getAttribute('data-fv3-real-tstitle') === V73 && opened(p, b73) === '[hidden]', b73.getAttribute('data-fv3-real-tstitle'));
@@ -56,6 +59,7 @@ const badgeIntact = (b) => !!b.querySelector('img') && b.textContent.trim() === 
 
         contents.length = 0;
         p.g('fv3IncognitoToggle()');
+        check("off: a folder's name is back, on hover too", folder.textContent === 'Media & more' && folder.title === 'Media & more', folder.outerHTML);
         check('off: the real text is back', opened(p, b73) === V73 && opened(p, b74) === V74 && opened(p, later) === V74, [opened(p, b73), opened(p, b74), opened(p, later)]);
         check('off: an open tooltip gets the real text back', contents.length === 1 && contents[0][0] === b73 && contents[0][1] === V73, contents.map((c) => c[1]));
         check('off: no stashed copy left', !p.w.document.querySelector('[data-fv3-real-tstitle]'));
@@ -76,6 +80,14 @@ const badgeIntact = (b) => !!b.querySelector('img') && b.textContent.trim() === 
         check('failed render: the row name is hidden', p.$(b).closest('tr').find('.appname a').text() !== 'demo-app', p.$(b).closest('tr').find('.appname a').text());
         await new Promise((r) => setTimeout(r, 0));
         check('failed render: no unhandled promise rejection', unhandled.length === 0, unhandled);
+    }
+    // 7.0 and 7.1 without tabs: another plugin's table is on the same page as the list, after the button's row
+    {
+        const { p } = await setup({});
+        p.$('<style>').text(`table.tablesorter.shift{margin-top:-30px} ${read('styles/folder-common.css')}`).appendTo('head');
+        p.$('<div><div class="fv3-incognito-bar"></div><table id="docker_containers" class="tablesorter shift"></table><table id="other" class="tablesorter shift"></table></div>').prependTo(p.w.document.body);
+        const margins = ['#docker_containers', '#other'].map((t) => p.w.getComputedStyle(p.$(`.fv3-incognito-bar ~ ${t}`)[0]).marginTop);
+        check("the button's row: the list below it is not pulled up, another plugin's table stays as Unraid places it", JSON.stringify(margins) === '["0px","-30px"]', margins);
     }
     done();
 // the rejection handler above would otherwise swallow a throw here and exit 0 without a verdict

@@ -136,12 +136,12 @@ const buildOrderedExport = async (folders, type) => {
 
 const downloadDocker = async (id) => {
     if (id !== undefined) {
-        downloadFile(`${dockers[id].name}.json`, JSON.stringify(dockers[id]));
+        fv3SaveFile(`${dockers[id].name}.json`, JSON.stringify(dockers[id]));
     } else {
         try {
-            downloadFile(`Docker.json`, JSON.stringify(await buildOrderedExport(dockers, 'docker')));
+            fv3SaveFile(`Docker.json`, JSON.stringify(await buildOrderedExport(dockers, 'docker')));
         } catch (error) {
-            downloadFile(`Docker.json`, JSON.stringify(dockers));
+            fv3SaveFile(`Docker.json`, JSON.stringify(dockers));
         }
     }
 };
@@ -344,27 +344,14 @@ const clearVm = (id) => clearFolders('vm', id);
 
 const downloadVm = async (id) => {
     if (id !== undefined) {
-        downloadFile(`${vms[id].name}.json`, JSON.stringify(vms[id]));
+        fv3SaveFile(`${vms[id].name}.json`, JSON.stringify(vms[id]));
     } else {
         try {
-            downloadFile(`VM.json`, JSON.stringify(await buildOrderedExport(vms, 'vm')));
+            fv3SaveFile(`VM.json`, JSON.stringify(await buildOrderedExport(vms, 'vm')));
         } catch (error) {
-            downloadFile(`VM.json`, JSON.stringify(vms));
+            fv3SaveFile(`VM.json`, JSON.stringify(vms));
         }
     }
-};
-
-const downloadFile = (name, content) => {
-    const blob = new Blob([content], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const element = document.createElement('a');
-    element.href = url;
-    element.download = name;
-    element.style.display = 'none';
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
-    URL.revokeObjectURL(url);
 };
 
 const fileManager = async (type) => {
@@ -605,12 +592,7 @@ const fv3ExportAll = async () => {
             fv3SwalError(data.error || fv3I18nOr('server-returned-status', 'Server returned $1', resp.status), 'SETTINGS', fv3I18nOr('export-failed-title', 'Export Failed'));
             return;
         }
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'fv3-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-        a.click();
-        URL.revokeObjectURL(a.href);
+        fv3SaveFile(`fv3-backup-${fv3FileTime().slice(0, 10)}.json`, JSON.stringify(data, null, 2));
         if (data.css_skipped) {
             swal({ title: fv3I18nOr('partial-export', 'Partial Export'), text: data.css_skipped_reason || fv3I18nOr('css-skipped-export', 'Custom CSS files were too large and were excluded. Export them manually via File Manager.'), type: 'warning' });
         }
