@@ -107,6 +107,7 @@
     "dashboard-update-container-tooltip": "在仪表板上，当有可用更新时，高亮文件夹展示区中的容器名称。",
     "dashboard-update-folder": "有更新时高亮文件夹名称",
     "dashboard-update-folder-tooltip": "在仪表板上，当文件夹内任一容器有可用更新时，高亮文件夹名称。",
+    "reset-color": "重置颜色",
     "highlight-color": "高亮颜色：",
     "highlight-color-tooltip": "设置高亮名称的颜色。<br><i class=\"fa fa-repeat\" aria-hidden=\"true\"></i> 按钮将重置为插件设置 > 文件夹默认值中的颜色；如果那里未设置颜色或此文件夹锁定了颜色，则重置为橙色。",
     "preview-grayscale": "预览灰度图标：",

@@ -85,7 +85,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
     const inline = (el, attr) => run(`(function (event) { ${el.getAttribute(attr)} })`).call(el, { preventDefault() {} });
     const shown = (el) => { for (let x = el; x; x = x.parentElement) if (x.style.display === 'none') return false; return true; };
     return {
-        errors, row, toggle, loaded: run('fv3FolderLoaded'),
+        doc, errors, row, toggle, loaded: run('fv3FolderLoaded'),
         show: (on) => change(toggle.querySelector('input'), on),
         tick: (name, on = true) => change(doc.querySelector(`table.sortable input.container-switch[value="${name}"]`), on),
         // The warning under the regex field as shown; '' while it is hidden
@@ -310,6 +310,22 @@ const check = (label, ok, detail) => {
         const plain = await openEditor({ containers: ['plex'], folders: {} });
         plain.setName('Plain');
         check('with nothing on the Defaults tab a new folder starts plain', (await saved(plain)).startsWith('1|false|1|0|1|60|#'), [await saved(plain), plain.errors]);
+    }
+
+    {
+        const action = { name: 'Say "hi" <b>', type: 1, script: 'hi.sh', script_args: '--to="all"', script_sync: false };
+        const e = await openEditor({ id: 'A', containers: ['plex'], folders: { A: { name: 'Media', containers: ['plex'], settings: {}, actions: [action] } } });
+        const row = e.doc.querySelector('.custom-action-n-0');
+        const named = row && [...row.querySelectorAll('button')].map((b) => [b.type, b.title, b.dataset.i18n]);
+        check('a custom action has its name and an Edit and a Delete button that say so', row && row.querySelector('span').textContent.trim() === action.name
+            && JSON.stringify(named) === '[["button","Edit action","[title]action-edit"],["button","Delete","[title]delete"]]', [row && row.outerHTML, e.errors]);
+        await e.save();
+        check('and a Save keeps it as it was', JSON.stringify(e.savedFolder()?.actions) === JSON.stringify([action]), e.savedFolder());
+    }
+    for (const file of ['Folder.page', 'FolderView3.page']) {
+        const buttons = [...new JSDOM(read(file)).window.document.querySelectorAll('.fv3-color-reset')];
+        const nameless = buttons.filter((b) => !b.title || b.dataset.i18n !== '[title]reset-color').map((b) => b.outerHTML);
+        check(`${file}: its colour reset buttons, icons only, have a translated name`, buttons.length && !nameless.length, nameless);
     }
 
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');

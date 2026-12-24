@@ -107,6 +107,7 @@
     "dashboard-update-container-tooltip": "Auf der Übersichtsseite werden Container-Namen in der Ordner-Ansicht hervorgehoben, wenn eine Aktualisierung verfügbar ist.",
     "dashboard-update-folder": "Ordner-Namen bei Aktualisierung hervorheben",
     "dashboard-update-folder-tooltip": "Auf der Übersichtsseite werden Ordner-Namen hervorgehoben, wenn eine Aktualisierung für einen Container in dem Ordner verfügbar ist.",
+    "reset-color": "Farbe zurücksetzen",
     "highlight-color": "Hervorhebungsfarbe:",
     "highlight-color-tooltip": "Legt die Farbe eines hervorgehobenen Namens fest.<br>Der <i class=\"fa fa-repeat\" aria-hidden=\"true\"></i>-Button setzt auf die Farbe aus Plugin-Einstellungen > Ordner-Standardwerte zurück, oder auf Orange, wenn dort keine festgelegt ist oder dieser Ordner seine Farben sperrt.",
     "preview-grayscale": "Vorschausymbol in Graustufen:",

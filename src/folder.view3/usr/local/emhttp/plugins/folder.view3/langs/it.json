@@ -107,6 +107,7 @@
     "dashboard-update-container-tooltip": "Nella Dashboard, evidenzia i nomi dei container nella vetrina della cartella quando è disponibile un aggiornamento.",
     "dashboard-update-folder": "Evidenzia il nome della cartella se aggiornabile",
     "dashboard-update-folder-tooltip": "Nella Dashboard, evidenzia il nome della cartella quando un container al suo interno ha un aggiornamento disponibile.",
+    "reset-color": "Ripristina colore",
     "highlight-color": "Colore di evidenziazione:",
     "highlight-color-tooltip": "Imposta il colore di un nome evidenziato.<br>Il pulsante <i class=\"fa fa-repeat\" aria-hidden=\"true\"></i> ripristina il colore di Impostazioni plugin > Valori predefiniti, o l'arancione se lì non ne è impostato nessuno o se questa cartella blocca i suoi colori.",
     "preview-grayscale": "Icone binaco e nero in anteprima:",

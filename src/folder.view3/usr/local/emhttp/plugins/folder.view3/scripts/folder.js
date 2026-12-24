@@ -52,6 +52,12 @@ const rgbToHex = (rgb) => {
 const fv3HighlightColors = { preview_update_folder_color: 'default_update_folder_color', preview_update_color: 'default_update_color' };
 let fv3Settings = {};
 
+// A custom action's row in the editor: its name, Edit and Delete, and the action itself as submitForm reads it
+const fv3ActionRow = (n, cfg) => {
+    const button = (onclick, icon, key, name) => `<button type="button" onclick="return ${onclick}(${n});" title="${escapeHtml(fv3I18nOr(key, name))}" data-i18n="[title]${key}"><i class="fa ${icon}" aria-hidden="true"></i></button>`;
+    return `<div class="custom-action-n-${n}"><span>${escapeHtml(cfg.name)} </span>${button('customAction', 'fa-pencil', 'action-edit', 'Edit action')}${button('rCcustomAction', 'fa-trash', 'delete', 'Delete')}<input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(cfg))}"></div>`;
+};
+
 $('div.canvas > form')[0].preview_border_color.value = rgbToHex($('body').css('color'));
 $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body').css('color'));
 
@@ -179,7 +185,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         hiddenPreview = currFolder.hidden_preview || [];
 
         currFolder.actions?.forEach((e, i) => {
-            $('.custom-action-wrapper').append(`<div class="custom-action-n-${i}"><span>${escapeHtml(e.name)} </span><button type="button" onclick="return customAction(${i});"><i class="fa fa-pencil" aria-hidden="true"></i></button><button type="button" onclick="return rCcustomAction(${i});"><i class="fa fa-trash" aria-hidden="true"></i></button><input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(e))}"></div>`);
+            $('.custom-action-wrapper').append(fv3ActionRow(i, e));
         });
 
 
@@ -748,7 +754,7 @@ const customAction = (action = undefined) => {
             $(`.custom-action-n-${action} > input[type="hidden"]`).val(JSON.stringify(cfg));
             $(`.custom-action-n-${action} > span`).text(cfg.name + ' ');
         } else {
-            $('.custom-action-wrapper').append(`<div class="custom-action-n-${(action !== undefined) ? action : customNumber}"><span>${escapeHtml(cfg.name)} </span><button type="button" onclick="return customAction(${(action !== undefined) ? action : customNumber});"><i class="fa fa-pencil" aria-hidden="true"></i></button><button type="button" onclick="return rCcustomAction(${(action !== undefined) ? action : customNumber});"><i class="fa fa-trash" aria-hidden="true"></i></button><input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(cfg))}"></div>`);
+            $('.custom-action-wrapper').append(fv3ActionRow(customNumber, cfg));
         }
         $(this).dialog("close");
     };

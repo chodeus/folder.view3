@@ -107,6 +107,7 @@
     "dashboard-update-container-tooltip": "Na pulpicie podświetla nazwy kontenerów w prezentacji folderu, gdy dostępna jest aktualizacja.",
     "dashboard-update-folder": "Podświetl nazwę folderu przy aktualizacji",
     "dashboard-update-folder-tooltip": "Na pulpicie podświetla nazwę folderu, gdy którykolwiek kontener w folderze ma dostępną aktualizację.",
+    "reset-color": "Przywróć kolor",
     "highlight-color": "Kolor podświetlenia:",
     "highlight-color-tooltip": "Ustawia kolor podświetlonej nazwy.<br>Przycisk <i class=\"fa fa-repeat\" aria-hidden=\"true\"></i> przywraca kolor z Ustawienia wtyczki > Wartości domyślne albo pomarańczowy, jeśli nie ustawiono tam żadnego lub ten folder blokuje swoje kolory.",
     "preview-grayscale": "Skala szarości ikon w podglądzie:",

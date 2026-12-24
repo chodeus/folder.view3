@@ -107,6 +107,7 @@
     "dashboard-update-container-tooltip": "En el Dashboard, resalta los nombres de los contenedores en el escaparate de la carpeta cuando hay una actualización disponible.",
     "dashboard-update-folder": "Resaltar el nombre de la carpeta al actualizar",
     "dashboard-update-folder-tooltip": "En el Dashboard, resalta el nombre de la carpeta cuando algún contenedor de la carpeta tiene una actualización disponible.",
+    "reset-color": "Restablecer color",
     "highlight-color": "Color de resaltado:",
     "highlight-color-tooltip": "Establece el color de un nombre resaltado.<br>El botón <i class=\"fa fa-repeat\" aria-hidden=\"true\"></i> restablece el color de Ajustes del plugin > Valores predeterminados, o el naranja si allí no hay ninguno o si esta carpeta bloquea sus colores.",
     "preview-grayscale": "Vista previa del icono en escala de grises:",

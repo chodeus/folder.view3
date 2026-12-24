@@ -107,6 +107,7 @@
     "dashboard-update-container-tooltip": "Sur le tableau de bord, met en évidence les noms des conteneurs dans la vitrine du dossier lorsqu'une mise à jour est disponible.",
     "dashboard-update-folder": "Mettre en évidence le nom du dossier lors d'une mise à jour",
     "dashboard-update-folder-tooltip": "Sur le tableau de bord, met en évidence le nom du dossier lorsqu'un conteneur du dossier a une mise à jour disponible.",
+    "reset-color": "Réinitialiser la couleur",
     "highlight-color": "Couleur de mise en évidence :",
     "highlight-color-tooltip": "Définit la couleur d'un nom mis en évidence.<br>Le bouton <i class=\"fa fa-repeat\" aria-hidden=\"true\"></i> réinitialise à la couleur de Paramètres du plugin > Valeurs par défaut, ou à l'orange si aucune n'y est définie ou si ce dossier verrouille ses couleurs.",
     "preview-grayscale": "Icône d'aperçu grisée :",

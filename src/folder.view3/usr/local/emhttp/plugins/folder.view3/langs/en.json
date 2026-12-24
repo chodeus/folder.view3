@@ -107,6 +107,7 @@
     "dashboard-update-container-tooltip": "On the Dashboard, highlights container names in the folder showcase when an update is available.",
     "dashboard-update-folder": "Highlight folder name on update",
     "dashboard-update-folder-tooltip": "On the Dashboard, highlights the folder name when any container in the folder has an update available.",
+    "reset-color": "Reset color",
     "highlight-color": "Highlight color:",
     "highlight-color-tooltip": "Set the color of a highlighted name.<br>The <i class=\"fa fa-repeat\" aria-hidden=\"true\"></i> button will reset to the color from Plugin Settings > Defaults, or to orange if none is set there or this folder locks its colors.",
     "preview-grayscale": "Preview icon greyscale:",

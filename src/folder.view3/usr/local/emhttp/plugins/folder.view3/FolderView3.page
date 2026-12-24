@@ -157,7 +157,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                             <label for="dashboard-update-folder-color" data-i18n="highlight-color">Highlight color:</label>
                             <input type="color" id="dashboard-update-folder-color" style="height:28px; vertical-align:middle;">
                             <input type="text" id="dashboard-update-folder-color-text" style="width:80px;">
-                            <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                            <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                         </div>
                     </dd>
                 </dl>
@@ -176,7 +176,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                             <label for="dashboard-update-container-color" data-i18n="highlight-color">Highlight color:</label>
                             <input type="color" id="dashboard-update-container-color" style="height:28px; vertical-align:middle;">
                             <input type="text" id="dashboard-update-container-color-text" style="width:80px;">
-                            <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_container_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                            <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_container_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                         </div>
                     </dd>
                 </dl>
@@ -341,7 +341,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                     <label for="default-update-folder-color" data-i18n="highlight-color">Highlight color:</label>
                     <input type="color" id="default-update-folder-color" style="height:28px; vertical-align:middle;">
                     <input type="text" id="default-update-folder-color-text" style="width:80px;">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ClearColor('default_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('default_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                 </div>
             </dd>
         </dl>
@@ -381,7 +381,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                     <label for="default-update-color" data-i18n="highlight-color">Highlight color:</label>
                     <input type="color" id="default-update-color" style="height:28px; vertical-align:middle;">
                     <input type="text" id="default-update-color-text" style="width:80px;">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ClearColor('default_update_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('default_update_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                 </div>
             </dd>
         </dl>
@@ -477,7 +477,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                     <label for="default-vertical-bars-color" data-i18n="bars-color">Color:</label>
                     <input type="color" id="default-vertical-bars-color" style="height:28px; vertical-align:middle;">
                     <input type="text" id="default-vertical-bars-color-text" style="width:80px;" placeholder="#000000">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-vertical-bars-color', 'default-vertical-bars-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-vertical-bars-color', 'default-vertical-bars-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                 </div>
             </dd>
         </dl>
@@ -496,7 +496,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                     <label for="default-border-color" data-i18n="border-color">Color:</label>
                     <input type="color" id="default-border-color" style="height:28px; vertical-align:middle;">
                     <input type="text" id="default-border-color-text" style="width:80px;" placeholder="#000000">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-border-color', 'default-border-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-border-color', 'default-border-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                 </div>
             </dd>
         </dl>
@@ -532,7 +532,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                     <label for="default-separator-color" data-i18n="separator-color">Color:</label>
                     <input type="color" id="default-separator-color" style="height:28px; vertical-align:middle;">
                     <input type="text" id="default-separator-color-text" style="width:80px;" placeholder="#808080">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-separator-color', 'default-separator-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-separator-color', 'default-separator-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                 </div>
             </dd>
         </dl>
