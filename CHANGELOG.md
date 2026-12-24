@@ -2,6 +2,10 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: a long container or VM name breaks onto another line instead of widening the list
+
 ## 2026.12.23.3 (beta)
 
 - Fixed: A click in the blank space below the page closes a container's preview popup
