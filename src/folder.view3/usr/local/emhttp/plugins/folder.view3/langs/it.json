@@ -186,6 +186,7 @@
     "importing-folders": "Importazione delle cartelle…",
     "import-failed": "Importazione non riuscita: $1",
     "folder-order-load-failed": "Impossibile caricare l'ordine delle cartelle. Ricarica la pagina.",
+    "list-load-failed": "Impossibile caricare l'elenco. Ricarica la pagina.",
     "reset-order-failed": "Impossibile reimpostare l'ordine delle cartelle. Riprova.",
     "request-dropped": "Unraid non ha accettato la richiesta. Ricarica la pagina e riprova.",
     "dashboard-settings-load-failed": "Impossibile caricare le impostazioni della dashboard, quindi vengono mostrati i layout predefiniti. Ricarica la pagina.",

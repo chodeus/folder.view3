@@ -38,64 +38,24 @@ const fv3VmNameFit = (rows) => {
     }
 };
 
-// Under "Listing height: fixed" the rows are a table of their own: each cell gets its headers' widths, over Unraid's pins and
-// folder-common.css's max-width on a folder's third cell. A cell across the whole row (a VM's details, the empty line) or in a cell: unpinned
-const fv3PinVmRows = (widths) => {
-    let sheet = document.getElementById('fv3-vm-row-widths');
-    if (!sheet) {
-        sheet = document.createElement('style');
-        sheet.id = 'fv3-vm-row-widths';
-        document.head.appendChild(sheet);
-    }
-    const row = '#kvm_table > tbody.fixed > tr';
-    const last = widths.length - 1;
-    // !important: Unraid pins each cell's width inline, and folder-common.css sets a max-width on a folder's third cell
-    const rule = (cell, w) => `${row}${cell} { box-sizing: border-box !important; width: ${w}px !important; max-width: none !important; }`;
-    sheet.textContent = [
-        rule(' > td:first-child:not([colspan])', widths[0]),
-        rule(' > td:last-child:not([colspan])', widths[last]),
-        rule('.folder > td[colspan]', widths.slice(1, last).reduce((a, b) => a + b, 0)),
-        ...widths.slice(1, last).map((w, i) => rule(`:not(.folder) > td:nth-child(${i + 2})`, w)),
-        // !important: over Unraid's inline pins
-        `${row} > td[colspan]:only-child, ${row} td td, ${row} td th { width: auto !important; }`,
-    ].join('\n');
-};
-// px taken from the middle columns, each in proportion to its room above its narrowest
-const fv3TakeFromMiddle = (cols, least, px) => {
-    const last = cols.length - 1;
-    const room = cols.map((w, j) => (j === 0 || j === last ? 0 : Math.max(w - least[j], 0)));
-    const total = room.reduce((a, b) => a + b, 0);
-    const take = Math.min(px, total);
-    return cols.map((w, j) => (room[j] ? w - take * room[j] / total : w));
-};
+// px taken from the middle columns only (fv3TakeWidth)
+const fv3TakeFromMiddle = (cols, least, px) => fv3TakeWidth(cols, cols.map((w, j) => (j && j < cols.length - 1 ? least[j] : w)), px);
 // The VM list's columns, measured with every folder's VMs in on each draw, box resize, font or FV3 style load and folder switch turning
-// mixed or back. Name fits its longest name within 300 px and Unraid's 25%, no narrower than its cells allow; Autostart fits its widest switch
+// mixed or back. Name fits its longest name within Unraid's own width for it, no narrower than its cells allow; Autostart fits its widest switch
 let fv3VmWidthRuns = 0;
 const fv3LockVmWidths = () => {
     const tbl = document.querySelector('#kvm_table');
     const headers = tbl ? Array.from(tbl.querySelectorAll(':scope > thead > tr > th')) : [];
     if (!headers.length) return;
-    headers.forEach(th => { th.style.removeProperty('width'); th.style.removeProperty('box-sizing'); });
+    headers.forEach(th => ['width', 'min-width', 'box-sizing'].forEach(p => th.style.removeProperty(p)));
     tbl.style.removeProperty('table-layout');
     tbl.style.removeProperty('min-width');
+    fv3BreakNames(tbl, false);
     const last = headers.length - 1;
-    const { cols, gutter } = fv3WithMembersIn(tbl, () => {
+    const { cols, gutter } = fv3AsOneTable(tbl, (room) => fv3WithMembersIn(tbl, () => {
         const style = tbl.getAttribute('style');
-        const body = tbl.tBodies[0];
-        const bodyStyle = body && getComputedStyle(body);
-        // "Listing height: fixed": the rows end at the list's scrollbar room (vm.css), the header runs on over it
-        const gutter = body && body.classList.contains('fixed')
-            ? body.offsetWidth - body.clientWidth - parseFloat(bodyStyle.borderLeftWidth) - parseFloat(bodyStyle.borderRightWidth) : 0;
-        // Measured as one table: "Listing height: fixed" (thead/tbody.fixed) lays the header out apart from the rows
-        const parts = [tbl.tHead, ...tbl.tBodies].filter(Boolean);
-        const classes = parts.map(el => el.className);
-        const unpinned = document.createElement('style');
-        // Unraid's fixed height pins each cell, a VM's details' too, at its last drawn width (7.0-7.1 before FV3 measures a resize).
-        // !important: measured without those inline pins
-        if (tbl.tHead && tbl.tHead.classList.contains('fixed')) unpinned.textContent = '#kvm_table > tbody td, #kvm_table > tbody th { width: auto !important; }';
+        const gutter = room || 0;
         try {
-            document.head.appendChild(unpinned);
-            parts.forEach(el => el.classList.remove('fixed'));
             const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr')).filter(r => r.getClientRects().length);
             const read = () => headers.map(th => th.getBoundingClientRect().width);
             const unraidName = read()[0];
@@ -104,43 +64,50 @@ const fv3LockVmWidths = () => {
             const least = read();
             fv3PutStyle(tbl, style);
             // Name pinned, the other columns share the rest as Unraid's styles lay them out
-            const name = Math.max(least[0], Math.min(fv3VmNameFit(rows), 300, unraidName));
+            const switchW = Math.ceil(fv3WidestSwitchLine(rows));
+            const whole = Math.max(least[0], Math.min(fv3VmNameFit(rows), unraidName));
+            const switchFloor = Math.max(least[last], switchW);
+            // Unraid's list is never narrower than its own min-width
+            const listW = Math.max(tbl.parentElement.clientWidth, parseFloat(getComputedStyle(tbl).minWidth) || 0);
+            // Too wide with the other columns at their narrowest: names break onto another line
+            const name = fv3NameWidth(tbl, whole, listW - least.slice(1, last).reduce((a, b) => a + b, switchFloor + gutter));
+            if (name < whole) {
+                fv3BreakNames(tbl, true);
+                least[0] = name;
+            }
             headers[0].style.boxSizing = 'border-box';
             headers[0].style.width = name + 'px';
             let drawn = read();
-            [[0, name], [last, Math.ceil(fv3WidestSwitchLine(rows))]].forEach(([i, floor]) => {
+            [[0, name], [last, switchW]].forEach(([i, floor]) => {
                 if (floor <= drawn[i]) return;
                 drawn = fv3TakeFromMiddle(drawn, least, floor - drawn[i]);
                 drawn[i] = floor;
             });
-            return { cols: fv3TakeFromMiddle(drawn, least, gutter), gutter };
+            const cols = fv3TakeFromMiddle(drawn, least, gutter);
+            // The middle columns have no more to give: Autostart's room past its switch goes too
+            const over = cols.reduce((a, b) => a + b, gutter) - listW;
+            if (over > 0) cols[last] = Math.max(cols[last] - over, Math.min(cols[last], switchFloor));
+            return { cols, gutter };
         } finally {
-            unpinned.remove();
             fv3PutStyle(tbl, style);
-            parts.forEach((el, i) => { el.className = classes[i]; });
         }
+    }));
+    headers.forEach((th, i) => {
+        th.style.boxSizing = 'border-box';
+        // min-width too: in auto layout (fv3LockedLayout) Unraid's inline 220 px on the VMs' name cells outranks the header's width
+        th.style.width = th.style.minWidth = cols[i] + (i === last ? gutter : 0) + 'px';
     });
-    headers.forEach((th, i) => { th.style.boxSizing = 'border-box'; th.style.width = cols[i] + (i === last ? gutter : 0) + 'px'; });
     tbl.style.minWidth = cols.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();
-    fv3PinVmRows(cols);
-    fv3WatchVmBox(tbl.parentElement);
+    fv3PinRows(tbl, cols, [['.folder > td[colspan]', 1, last - 1]]);
+    fv3WatchListBox(tbl.parentElement, fv3TryLockVmWidths);
     fv3VmWidthRuns++;
     // Widths measured in a fallback font: measured again once the page's fonts load
     if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(fv3ScheduleVmWidths);
 };
 const fv3TryLockVmWidths = () => {
-    try { fv3LockVmWidths(); } catch (e) { fv3DebugWarn('vmWidths', e.message); }
-};
-// The list's box, measured again when its width changes: a window resize, or the page's scrollbar showing as a folder opens
-let fv3VmBox = null;
-let fv3VmBoxWidth = 0;
-const fv3WatchVmBox = (box) => {
-    fv3VmBoxWidth = box.clientWidth;
-    if (fv3VmBox === box) return;
-    fv3VmBox = box;
-    // Locked in the callback, before the frame paints: a timer would draw the list past its narrower box first
-    new ResizeObserver(() => { if (box.clientWidth !== fv3VmBoxWidth) fv3TryLockVmWidths(); }).observe(box);
+    const box = document.querySelector('#kvm_table')?.parentElement;
+    try { if (box) fv3FitToBox(box, fv3LockVmWidths); } catch (e) { fv3DebugWarn('vmWidths', e.message); }
 };
 let fv3VmWidthTimer;
 const fv3ScheduleVmWidths = () => {
@@ -312,7 +279,7 @@ const createFolder = (folder, id, position, order, vmInfo, foldersDone) => {
 
     const totalCols = document.querySelector("#kvm_table > thead > tr").childElementCount;
     const colspan = totalCols - 2;
-    const fld = `<tr parent-id="${escapeHtml(id)}" class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder"><td class="vm-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick='addVMFolderContext(${fv3JsArg(id)})' class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><a class="folder-appname" href="#" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><a class="folder-appname-id">folder-${escapeHtml(id)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick='dropDownButton(${fv3JsArg(id)})'><i class="fa fa-chevron-down" aria-hidden="true"></i></button></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="folder-autostart"><input class="autostart" type="checkbox" id="folder-${escapeHtml(id)}-auto" style="display:none"></td></tr>`;
+    const fld = `<tr parent-id="${escapeHtml(id)}" class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder"><td class="vm-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick='addVMFolderContext(${fv3JsArg(id)})' class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><a class="folder-appname" title="${escapeHtml(folder.name)}" href="#" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><a class="folder-appname-id">folder-${escapeHtml(id)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick='dropDownButton(${fv3JsArg(id)})'><i class="fa fa-chevron-down" aria-hidden="true"></i></button></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="folder-autostart"><input class="autostart" type="checkbox" id="folder-${escapeHtml(id)}-auto" style="display:none"></td></tr>`;
 
     fv3PlaceFolder($('#kvm_list'), $('#kvm_list > tr.sortable'), position, $(fld), ($item) => $item.add(fv3RowsUnder($item)).last());
 
@@ -839,7 +806,7 @@ const addVMFolderContext = (id) => {
 
     folderEvents.dispatchEvent(new CustomEvent('vm-folder-context', {detail: { id, opts }}));
 
-    context.attach('#' + id, opts);
+    fv3AttachMenu('#' + id, opts);
 };
 
 // Global variables
@@ -877,6 +844,17 @@ window.loadlist = (x) => {
     if (typeof window.loadlist_original === 'function') { loadlist_original(x); }
 };
 
+// Unraid hides the row after a dragged one as its VM's details. After a folder that is the next VM or folder: shown again here,
+// before the sortable measures how far the folder may move
+const unraidSortableHelper = window.sortableHelper;
+window.sortableHelper = (e, $row) => {
+    const helper = unraidSortableHelper(e, $row);
+    if ($row.hasClass('folder')) $row.next('.unhide').removeClass('unhide').show();
+    return helper;
+};
+// A VM let go in its own place gets its open details back: Unraid shows them again only when the order changes
+$(document).on('sortstop', '#kvm_list', () => $('.unhide').removeClass('unhide').show());
+
 fv3SetupResizeListeners(() => globalFolders, 'vm_listview_mode');
 
 const createFolderBtn = () => fv3CreateFolderBtn('vm', '/VMs/Folder');
@@ -885,6 +863,7 @@ const createFolderBtn = () => fv3CreateFolderBtn('vm', '/VMs/Folder');
 // Intercept Unraid's UserPrefs request to rewrite folder/order numbers — required for autostart and draw order.
 let fv3OrderSnapshotChain = Promise.resolve();
 let fv3OrderSnapshotGen = 0;
+const fv3WatchVmList = fv3WatchListRequests('vm');
 $.ajaxPrefilter((options, originalOptions, jqXHR) => {
     if (options.url === "/plugins/dynamix.vm.manager/include/UserPrefs.php") {
         const data = new URLSearchParams(options.data);
@@ -918,8 +897,8 @@ $.ajaxPrefilter((options, originalOptions, jqXHR) => {
             // Reorder itself already saved via stock UserPrefs — only the durability copy failed
             console.warn('[FV3] VM order snapshot save failed; layout restore after a reinstall may use an older order.');
         });
-        $('.unhide').show();
     } else if (options.url === "/plugins/dynamix.vm.manager/include/VMMachines.php") {
         fv3OnListLanded(jqXHR, fv3DrawList);
+        fv3WatchVmList(originalOptions, jqXHR);
     }
 });

@@ -160,9 +160,9 @@ foreach ($exact as $path => $want) {
     [$status, $body] = req('GET', "/plugins/folder.view3/server/$path");
     check($status === 200 && json_encode(json_decode($body)) === $want, "$path: status $status, " . substr($body, 0, 200));
 }
-// All 49 of the CSS tool's defaults, two of them by value
+// All 48 of the CSS tool's defaults, two of them by value
 $defaults = get_json('read_css_defaults.php', $status);
-check($status === 200 && is_array($defaults) && count($defaults) === 49 && ($defaults['folder-view3-graph-cpu'] ?? null) === '#2b8da3'
+check($status === 200 && is_array($defaults) && count($defaults) === 48 && ($defaults['folder-view3-graph-cpu'] ?? null) === '#2b8da3'
     && ($defaults['fv3-folder-name-min-width'] ?? null) === '220px', "read_css_defaults: status $status, " . substr(json_encode($defaults), 0, 200));
 // The backup: the seeded folders and nothing else of FV3's yet, stamped with this Unraid, this FV3 and the time
 $export = get_json('export_all.php', $status);
@@ -176,6 +176,18 @@ check($stamp !== false && abs($stamp - time()) < 300, 'export_all: not stamped w
 $raw = trim((string)@file_get_contents("$flash/error.log"));
 $log = get_json('read_error_log.php', $status);
 check($status === 200 && $log === ['log' => implode("\n", array_slice($raw === '' ? [] : explode("\n", $raw), -200))], "read_error_log: status $status, not the log's tail");
+// Unraid's settings for the debug file: the asked keys as this fake has them, nothing else of dynamix.cfg, docker.cfg or domain.cfg
+$unraid = get_json('read_unraid_settings.php', $status);
+$keys = array_keys($unraid['display'] ?? []);
+sort($keys);
+check($status === 200 && ($unraid['version'] ?? null) === $version && $keys === ['font', 'locale', 'resize', 'rtl', 'tabs', 'theme', 'width']
+    && $unraid['display']['resize'] === '0' && $unraid['docker'] === ['DOCKER_ENABLED' => 'yes', 'DOCKER_READMORE' => 'yes'] && $unraid['vm'] === ['SERVICE' => 'enable'],
+    "read_unraid_settings: status $status, " . json_encode($unraid));
+rename('/boot/config/domain.cfg', '/boot/config/domain.cfg.away');
+$unraid = get_json('read_unraid_settings.php', $status);
+rename('/boot/config/domain.cfg.away', '/boot/config/domain.cfg');
+check($status === 200 && $unraid['version'] === $version && $unraid['docker']['DOCKER_ENABLED'] === 'yes' && array_key_exists('vm', $unraid) && $unraid['vm'] === null,
+    "read_unraid_settings with no domain.cfg: status $status, " . json_encode($unraid));
 [$status, $body] = req('GET', '/plugins/folder.view3/server/version.php');
 check($status === 200 && $body === '2099.01.01', "version: status $status, $body");
 // Logical CPUs, as this container's /proc/cpuinfo lists them

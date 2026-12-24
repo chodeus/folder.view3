@@ -72,7 +72,7 @@ window.fv3RecordIconLoads = function(root) {
         var rec = function(ev) {
             if (window.fv3IconLoads.length > 200) return;
             window.fv3IconLoads.push({
-                src: src.slice(0, 120),
+                src: src.slice(0, 200),
                 at: Math.round((typeof performance !== 'undefined' && performance.now ? performance.now() : 0) * 10) / 10,
                 event: ev,
                 cached: img.complete && img.naturalWidth > 0 && ev === 'attach'
@@ -259,6 +259,75 @@ if (typeof $ !== 'undefined' && $(document).ajaxError) {
     };
 })();
 
+// What the page shows of the settings, saved choices and browser features that change how its lists are drawn
+window.fv3CollectPageState = () => {
+    const cookie = (name) => (window.$ && $.cookie ? $.cookie(name) : undefined);
+    const media = (query) => !!window.matchMedia && matchMedia(query).matches;
+    const drawn = (el) => el.getClientRects().length > 0;
+    const ticked = (id) => document.getElementById(id)?.checked ?? null;
+    const tile = (id) => {
+        const body = document.getElementById(id), column = body?.parentElement;
+        return body && { shown: drawn(body), open: [...body.rows].slice(1).some(drawn), column: column.id, place: [...column.tBodies].indexOf(body) + 1 };
+    };
+    const list = document.querySelector('#docker_list, #kvm_list');
+    const root = document.documentElement;
+    let storage = true;
+    try { localStorage.setItem('fv3-probe', '1'); localStorage.removeItem('fv3-probe'); } catch (_) { storage = false; }
+    return {
+        listingHeightFixed: list && list.classList.contains('fixed'),
+        unlocked: cookie('lockbutton') != null,
+        startedOnly: { apps: ticked('apps'), vms: ticked('vms') },
+        tiles: { docker: tile('docker_view'), vm: tile('vm_view'), vmUsage: tile('vm_view_usage') },
+        fontSize: getComputedStyle(root).fontSize,
+        lang: root.lang,
+        direction: getComputedStyle(root).direction,
+        browser: {
+            // Marks Chrome's and Edge's own page translation leave
+            translated: /\btranslated-(ltr|rtl)\b/.test(root.className) || !!document.querySelector('[_msttexthash]'),
+            darkReader: root.hasAttribute('data-darkreader-mode'),
+            forcedColors: media('(forced-colors: active)'),
+            reducedMotion: media('(prefers-reduced-motion: reduce)'),
+            touch: media('(pointer: coarse)'),
+            storage
+        }
+    };
+};
+
+// Adds a row's cells over 1 px off their headers to `lines`, one line a column; `edge` is the most right a header counts
+window.fv3RowMisfits = (row, heads, edge, lines) => {
+    const at = (left, right) => `${Math.round(right - left)} px wide at ${Math.round(left)} px`;
+    const kind = row.matches('.folder') ? 'folder row' : 'row';
+    let next = 0;
+    for (const cell of row.cells) {
+        const from = next, box = cell.getBoundingClientRect();
+        next += cell.colSpan;
+        if (!box.width || lines.has(from)) continue;
+        const spanned = heads.slice(from, next).filter((head) => head.box.width);
+        const label = heads[from]?.label || `column ${from + 1}`;
+        if (!spanned.length) { lines.set(from, `${label}: no header shown, ${kind} ${at(box.left, box.right)}`); continue; }
+        const left = spanned[0].box.left, right = Math.min(spanned[spanned.length - 1].box.right, edge);
+        if (Math.max(Math.abs(box.left - left), Math.abs(box.right - right)) > 1) lines.set(from, `${label}: header ${at(left, right)}, ${kind} ${at(box.left, box.right)}`);
+    }
+};
+
+// Each list's columns whose header and shown rows are over 1 px apart, a line each: none when every row sits under its headers
+window.fv3ListMisfits = () => {
+    const out = {};
+    for (const [tableId, listId] of [['docker_containers', 'docker_list'], ['kvm_table', 'kvm_list']]) {
+        const list = document.getElementById(listId);
+        if (!list) continue;
+        const heads = [...document.querySelectorAll(`#${tableId} > thead > tr > th`)].map((th) => ({ label: th.textContent.trim(), box: th.getBoundingClientRect() }));
+        // A list scrolling in its own box ends its rows at its scrollbar, under a header that runs on over it
+        const edge = getComputedStyle(list).overflowY === 'visible' ? Infinity : list.getBoundingClientRect().left + list.clientLeft + list.clientWidth;
+        const lines = new Map();
+        // The placeholder is the unseen stand-in that keeps a dragged row's place
+        const shown = [...list.rows].filter((row) => row.getClientRects().length && !row.matches('.ui-sortable-placeholder'));
+        shown.forEach((row) => fv3RowMisfits(row, heads, edge, lines));
+        out[tableId] = [...lines.values()];
+    }
+    return out;
+};
+
 // Page-agnostic env snapshot for the folder editor and settings page; shared.js replaces it on the tabs.
 window.fv3CollectEnv = () => ({
     capturedAt: new Date().toISOString(),
@@ -266,6 +335,7 @@ window.fv3CollectEnv = () => ({
     userAgent: navigator.userAgent,
     path: location.pathname,
     unraidTheme: window.fv3UnraidTheme,
+    pageState: fv3CollectPageState(),
     milestones: Object.assign({}, window.fv3Milestones),
     traceBuffer: [...(window.fv3TraceBuffer || [])],
     recentFailures: [...(window.fv3FailureBuffer || [])]
@@ -301,27 +371,51 @@ window.fv3CollectCssDebug = async () => {
     return { cssConfig, themes, loadedCss, customScripts };
 };
 
-// Saves `data` plus a fresh env() as folder.view3-<source>-<local time>-<theme>.json
-window.fv3DownloadDebugJSON = (source, data) => {
-    const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    const ts = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
-    const themeTag = window.fv3UnraidTheme || (document.documentElement.className.match(/\bTheme--([a-z]+)\b/) || [])[1] || 'theme-unknown';
-    const filename = `folder.view3-${source}-${ts}-${themeTag}.json`;
-    // One redaction pass over the whole report: this is the only export path, so every captured surface is covered
-    const body = fv3RedactString(JSON.stringify(Object.assign({}, data, { env: window.fv3CollectEnv() }), null, 2));
-    const blob = new Blob([body], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const el = document.createElement('a');
-    el.href = url;
-    el.download = filename;
-    el.style.display = 'none';
-    document.body.appendChild(el);
-    el.click();
-    document.body.removeChild(el);
-    URL.revokeObjectURL(url);
+// Saves JSON text as a file. The link stays off the page: Unraid 7.0 and 7.1 stop a click on one in it as an external link
+window.fv3SaveFile = (name, content) => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
 };
 
-// On-demand capture: the page's stashed payload, a FRESH env() at click time, and the server error-log tail.
+// The browser's local time as YYYY-MM-DD_HH-MM-SS, for a file's name
+window.fv3FileTime = () => {
+    const d = new Date(), p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+};
+
+// The text without the server's address as the browser has it (a URL there becomes its path, any other mention [server]), the domain that name
+// is under, local, Tailscale and link-local IPv4 addresses, and any IP address a URL goes to: a WebUI link holds the server's own
+window.fv3HideAddress = (text) => {
+    const name = location.hostname.replace(/^\[|\]$/g, '');
+    // An address starts a line (in JSON, after \n) or follows no letter, digit or hyphen; a name under the server's own ends in [server]
+    const start = '(^|\\\\[bfnrt]|%[\\dA-F]{2}|[^\\w-])';
+    // A one-word name can be a folder's or container's name too, so it is taken out of URLs only
+    const before = /[.:]/.test(name) ? start : '(//(?:[^\\s/"@]*@)?)';
+    const end = '(?![\\w-]|\\.\\w)';
+    // nas.example.net also as example.net, the end of the server's other names
+    const labels = name.split('.').map((label) => `${label}\\.`);
+    const known = /^[\d.]+$|:/.test(name) || labels.length < 3 ? name.replaceAll('.', '\\.')
+        : labels.slice(0, -2).reduce((outer, label) => `(?:${outer}${label})?`, '') + labels.slice(-2).join('').slice(0, -2);
+    const host = new RegExp(`${before}\\[?${known}\\]?${end}`, 'gi');
+    const range = '(?:10\\.\\d{1,3}|192\\.168|169\\.254|172\\.(?:1[6-9]|2\\d|3[01])|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7]))';
+    const lan = new RegExp(`${start}${range}(?:\\.\\d{1,3}){2}${end}`, 'g');
+    const inUrl = /(\/\/(?:[^\s/"@]*@)?)(?:\[[\da-f:.]+(?:%[\w-]+)?\]|\d{1,3}(?:\.\d{1,3}){3}(?![\w.-]))/gi;
+    return text.replaceAll(`${location.origin}/`, '/').replace(host, '$1[server]').replace(inUrl, '$1x.x.x.x').replace(lan, '$1x.x.x.x');
+};
+
+// Saves `data` plus a fresh env() as folder.view3-<source>-<local time>-<theme>.json
+window.fv3DownloadDebugJSON = (source, data) => {
+    const themeTag = window.fv3UnraidTheme || (document.documentElement.className.match(/\bTheme--([a-z]+)\b/) || [])[1] || 'theme-unknown';
+    const filename = `folder.view3-${source}-${fv3FileTime()}-${themeTag}.json`;
+    // One redaction pass over the whole report: this is the only export path, so every captured surface is covered
+    const body = fv3HideAddress(fv3RedactString(JSON.stringify(Object.assign({}, data, { env: window.fv3CollectEnv() }), null, 2)));
+    fv3SaveFile(filename, body);
+};
+
+// On-demand capture: the page's stashed payload, a fresh env(), FV3's version and settings, Unraid's, and the server error-log tail.
 window.fv3DebugPayloads = {};
 window.fv3DebugSource = null;
 window.fv3CaptureDebug = async (source) => {
@@ -340,13 +434,26 @@ window.fv3CaptureDebug = async (source) => {
         try { live = (typeof globalFolders !== 'undefined' && globalFolders) || window.globalFolders || {}; } catch (_) {}
         payload = { _note: 'no stored payload for ' + source + '; arm debug (type fv3debug) and reload for full data', folders: live };
     }
-    try {
-        const res = await fetch('/plugins/folder.view3/server/read_error_log.php', { credentials: 'same-origin' });
-        const j = await res.json();
-        payload.serverErrorLog = j && typeof j.log === 'string' ? j.log : '_fetchError: ' + ((j && j.error) || ('HTTP ' + res.status));
-    } catch (e) {
-        payload.serverErrorLog = '_fetchError: ' + String(e);
-    }
+    const ask = async (file, read) => {
+        try {
+            const res = await fetch('/plugins/folder.view3/server/' + file, { credentials: 'same-origin', signal: AbortSignal.timeout?.(10000) });
+            const text = await res.text();
+            let body = null;
+            try { body = JSON.parse(text); } catch (_) {}
+            const answer = res.ok ? read(body, text) : undefined;
+            return answer !== undefined ? answer : '_fetchError: ' + ((body && body.error) || (res.ok ? 'unexpected answer' : 'HTTP ' + res.status));
+        } catch (e) {
+            return '_fetchError: ' + String(e);
+        }
+    };
+    const settings = (body) => (body && typeof body === 'object' ? body : undefined);
+    const asked = {
+        version: ask('version.php', (_, text) => (/^[\w.-]{1,40}$/.test(text.trim()) ? text.trim() : undefined)),
+        fv3Settings: ask('read_settings.php', settings),
+        unraidSettings: ask('read_unraid_settings.php', settings),
+        serverErrorLog: ask('read_error_log.php', (body) => (body && typeof body.log === 'string' ? body.log : undefined))
+    };
+    for (const key of Object.keys(asked)) payload[key] = await asked[key];
     fv3DownloadDebugJSON('debug-' + source, payload);
     return true;
 };

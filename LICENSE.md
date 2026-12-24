@@ -1,3 +1,10 @@
+The MIT License below covers the code written for this fork, FolderView3, from release v2026.02.03 on, by chodeus and this fork's contributors.
+
+It does not cover:
+
+- Code that comes from [scolcipitato/folder.view](https://github.com/scolcipitato/folder.view) and [VladoPortos/folder.view2](https://github.com/VladoPortos/folder.view2). Neither project has a license, so the rights to that code stay with its authors. The git history shows which lines are theirs.
+- The bundled third-party libraries (Chart.js, jquery.i18n, jQuery UI MultiSelect). Each keeps its own license.
+
 MIT License
 
 Copyright (c) 2026 chodeus

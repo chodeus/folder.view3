@@ -186,6 +186,7 @@
     "importing-folders": "Importing folders…",
     "import-failed": "Import failed: $1",
     "folder-order-load-failed": "Could not load folder order. Try refreshing the page.",
+    "list-load-failed": "Could not load the list. Try refreshing the page.",
     "reset-order-failed": "Could not reset the folder order. Try again.",
     "request-dropped": "Unraid did not accept the request. Reload the page and try again.",
     "dashboard-settings-load-failed": "Could not load Dashboard settings, so the default layouts are shown. Try refreshing the page.",

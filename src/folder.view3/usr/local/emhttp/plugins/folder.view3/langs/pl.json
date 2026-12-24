@@ -186,6 +186,7 @@
     "importing-folders": "Importowanie folderów…",
     "import-failed": "Import nie powiódł się: $1",
     "folder-order-load-failed": "Nie można wczytać kolejności folderów. Odśwież stronę.",
+    "list-load-failed": "Nie można wczytać listy. Odśwież stronę.",
     "reset-order-failed": "Nie można zresetować kolejności folderów. Spróbuj ponownie.",
     "request-dropped": "Unraid nie przyjął żądania. Odśwież stronę i spróbuj ponownie.",
     "dashboard-settings-load-failed": "Nie można wczytać ustawień pulpitu, więc wyświetlane są układy domyślne. Odśwież stronę.",

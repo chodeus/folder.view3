@@ -50,6 +50,9 @@ jobs:
       - name: Variables tab tests
         run: node .github/scripts/variables_tab_test.js
 
+      - name: CSS Tool settings tests
+        run: node .github/scripts/css_tool_settings_test.js
+
       - name: Autostart tab tests
         run: node .github/scripts/autostart_api_test.js
 
@@ -98,11 +101,12 @@ jobs:
           node rename_update_test.js
           node list_scroll_test.js
           node add_folder_button_test.js
+          node debug_capture_test.js
 
       - name: Validate plugin manifest (XML)
         run: xmllint --noout folder.view3.plg
 
-      # Each bundled library must match the upstream file vendor.json names; text is compared with LF endings, as git stores it.
+      # Each bundled library must match the upstream file vendor.json names, with LF endings and without a last line naming a source map file.
       - name: Bundled libraries match vendor.json
         env:
           GH_TOKEN: ${{ github.token }}

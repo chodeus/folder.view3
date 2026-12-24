@@ -191,7 +191,7 @@ const createFolders = async () => {
     }}));
 
     // Unraid rebuilds this list after each action, and every 5s while Docker's service script runs: replay the view's snapshot
-    // (re-measuring makes Volume snap), measuring only without one for this list width (fv3HasWidthSnapshot)
+    // (re-measuring makes Volume snap), measuring when none fits or a value outgrew its column (fv3ReplayOrMeasureWidths)
     try {
         if (fv3RemeasureWidths) {
             fv3RemeasureWidths = false;
@@ -272,7 +272,7 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
     fv3Debug('createFolder', id, 'combinedContainers', [...combinedContainers]);
 
     const colspan = document.querySelector("#docker_containers > thead > tr").childElementCount - 5;
-    const fld = `<tr class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder"><td class="ct-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick="addDockerFolderContext(${fv3JsArg(id)})" class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><span class="appname" style="display: none;"><a>folder-${escapeHtml(id)}</a></span><a class="exec folder-appname" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick="dropDownButton(${fv3JsArg(id)})" ><i class="fa fa-chevron-down" aria-hidden="true"></i></button></div></td><td class="updatecolumn folder-update"><span class="green-text folder-update-text"><i class="fa fa-check fa-fw"></i> ${$.i18n('up-to-date')}</span><div class="advanced" style="display: ${advanced ? 'block' : 'none'};"><a class="exec" onclick="forceUpdateFolder(${fv3JsArg(id)});"><span style="white-space:nowrap;"><i class="fa fa-cloud-download fa-fw"></i> ${$.i18n('force-update')}</span></a></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="advanced folder-advanced" ${advanced ? 'style="display: table-cell;"' : ''}><span class="cpu-folder-${escapeHtml(id)} folder-cpu">0%</span><div class="usage-disk mm folder-load"><span id="cpu-folder-${escapeHtml(id)}" class="folder-cpu-bar" style="width:0%"></span><span></span></div><br><span class="mem-folder-${escapeHtml(id)} folder-mem">0 / 0</span></td><td class="folder-autostart"><input type="checkbox" id="folder-${escapeHtml(id)}-auto" class="autostart" style="display:none"><div style="clear:left"></div></td><td></td></tr>`;
+    const fld = `<tr class="sortable folder-id-${escapeHtml(id)} ${folder.settings.preview_hover ? 'hover' : ''} folder"><td class="ct-name folder-name"><div class="folder-name-sub"><i class="fa fa-arrows-v mover orange-text"></i><span class="outer folder-outer"><span id="${escapeHtml(id)}" onclick="addDockerFolderContext(${fv3JsArg(id)})" class="hand folder-hand"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner"><span class="appname" style="display: none;"><a>folder-${escapeHtml(id)}</a></span><a class="exec folder-appname" title="${escapeHtml(folder.name)}" onclick='editFolder(${fv3JsArg(id)})'>${escapeHtml(folder.name)}</a><br><i id="load-folder-${escapeHtml(id)}" class="fa fa-square stopped red-text folder-load-status"></i><span class="state folder-state"> ${$.i18n('stopped')}</span></span></span><button class="dropDown-${escapeHtml(id)} folder-dropdown" onclick="dropDownButton(${fv3JsArg(id)})" ><i class="fa fa-chevron-down" aria-hidden="true"></i></button></div></td><td class="updatecolumn folder-update"><span class="green-text folder-update-text"><i class="fa fa-check fa-fw"></i> ${$.i18n('up-to-date')}</span><div class="advanced" style="display: ${advanced ? 'block' : 'none'};"><a class="exec" onclick="forceUpdateFolder(${fv3JsArg(id)});"><span style="white-space:nowrap;"><i class="fa fa-cloud-download fa-fw"></i> ${$.i18n('force-update')}</span></a></div></td><td colspan="${colspan}"><div class="folder-storage"></div><div class="folder-preview"></div></td><td class="advanced folder-advanced" ${advanced ? 'style="display: table-cell;"' : ''}><span class="cpu-folder-${escapeHtml(id)} folder-cpu">0%</span><div class="usage-disk mm folder-load"><span id="cpu-folder-${escapeHtml(id)}" class="folder-cpu-bar" style="width:0%"></span><span></span></div><br><span class="mem-folder-${escapeHtml(id)} folder-mem">0 / 0</span></td><td class="folder-autostart"><input type="checkbox" id="folder-${escapeHtml(id)}-auto" class="autostart" style="display:none"><div style="clear:left"></div></td><td></td></tr>`;
     fv3Debug('createFolder', id, `colspan=${colspan}. Generated folder HTML (fld).`);
 
     fv3Debug('createFolder', id, `Inserting folder HTML at position ${positionInMainOrder}.`);
@@ -1060,7 +1060,7 @@ const addDockerFolderContext = (id) => {
     fv3Debug('addDockerFolderContext', id, 'Dispatching docker-folder-context event. Options:', opts);
     folderEvents.dispatchEvent(new CustomEvent('docker-folder-context', {detail: { id, opts }}));
 
-    context.attach('#' + id, opts);
+    fv3AttachMenu('#' + id, opts);
     fv3Debug('addDockerFolderContext', id, `Context menu attached to #${id}. Exit.`);
 };
 
@@ -1086,7 +1086,7 @@ window.listview = () => {
 };
 
 window.loadlist_original = window.loadlist;
-window.loadlist = () => {
+window.loadlist = (init) => {
     fv3Debug('Patched loadlist', 'Entry.');
 
     fv3OrganizerSyncDone = false;
@@ -1104,7 +1104,8 @@ window.loadlist = () => {
     fv3Debug('Patched loadlist', 'folderReq initialized with 5 promises.');
 
     if (typeof window.loadlist_original === 'function') {
-        window.loadlist_original();
+        // init has Unraid's resize() (7.0 and 7.1) keep the list as tall as the window; from 7.2 it only pins every cell on each resize
+        window.loadlist_original(init && typeof window.resize === 'function');
         fv3Debug('Patched loadlist', 'Called original loadlist.');
     } else {
         fv3DebugWarn('Patched loadlist', 'window.loadlist_original is not a function!');
@@ -1139,7 +1140,6 @@ const fv3UpdateFolderStats = (load) => {
         $(`span.cpu-folder-${id}`).text(fv3CpuText(loadCpu));
         $(`span#cpu-folder-${id}`).css('width', `${Math.min(100, loadCpu).toFixed(2)}%`);
     }
-    fv3RefitStatsWidths();
 };
 
 // WebSocket stats state (fv3UsingWebSocket lives in advanced-preview.js as window global)
@@ -1206,9 +1206,10 @@ $(document).on('change', '.advancedview', function () {
     // old→new so the table re-flows smoothly in one motion instead of the native slide-then-snap.
     const firstW = ths.map(th => th.getBoundingClientRect().width);
     try { if (typeof $ !== 'undefined') $('#docker_containers .advanced').finish(); } catch (e) {}
-    // Replay this view's snapshot (a→b→a lands byte-identical); measure without one for the current list width (fv3HasWidthSnapshot)
+    // Replay this view's snapshot (a→b→a lands byte-identical), measuring when none fits or a value outgrew its column (fv3ReplayOrMeasureWidths)
     try { fv3ReplayOrMeasureWidths(); } catch (e) { fv3DebugWarn('viewToggle', e.message); }
-    if (tbl && ths.length) {
+    // Not under "Listing height: fixed": its rows are a table of their own, and only the header would glide
+    if (tbl && ths.length && fv3ListGutter(tbl) === null) {
         const lastW = ths.map(th => th.getBoundingClientRect().width);
         ths.forEach((th, i) => { th.style.transition = 'none'; th.style.width = firstW[i] + 'px'; });
         void tbl.offsetHeight;
@@ -1224,6 +1225,7 @@ const createFolderBtn = () => fv3CreateFolderBtn('docker', '/Docker/Folder');
 // Intercept Unraid's UserPrefs request to rewrite folder/order numbers — required for autostart and draw order.
 let fv3OrderSnapshotChain = Promise.resolve();
 let fv3OrderSnapshotGen = 0;
+const fv3WatchDockerList = fv3WatchListRequests('docker');
 $.ajaxPrefilter((options, originalOptions, jqXHR) => {
     if (options.url === "/plugins/dynamix.docker.manager/include/UserPrefs.php") {
         fv3Debug('ajaxPrefilter', 'UserPrefs intercepted', {...options});
@@ -1257,6 +1259,8 @@ $.ajaxPrefilter((options, originalOptions, jqXHR) => {
             // Reorder itself already saved via stock UserPrefs — only the durability copy failed
             console.warn('[FV3] Docker order snapshot save failed; layout restore after a reinstall may use an older order.');
         });
+    } else if (options.url === "/plugins/dynamix.docker.manager/include/DockerContainers.php") {
+        fv3WatchDockerList(originalOptions, jqXHR);
     }
 });
 

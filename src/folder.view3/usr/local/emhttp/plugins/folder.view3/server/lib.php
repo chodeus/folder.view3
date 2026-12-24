@@ -462,6 +462,17 @@
         return json_encode(fv3_normalize_settings($data), JSON_FORCE_OBJECT);
     }
 
+    // Unraid's settings that change how its Docker, VMs and Dashboard pages draw, for the debug file: these keys alone, null for a file not read
+    function fv3_unraid_settings(): array {
+        $pick = fn($cfg, array $keys): ?array => is_array($cfg) ? array_intersect_key($cfg, array_flip($keys)) : null;
+        return [
+            'version' => $pick(@parse_ini_file('/etc/unraid-version'), ['version'])['version'] ?? null,
+            'display' => $pick(parse_plugin_cfg('dynamix', true)['display'] ?? null, ['width', 'font', 'resize', 'tabs', 'theme', 'locale', 'rtl']),
+            'docker' => $pick(@parse_ini_file('/boot/config/docker.cfg'), ['DOCKER_ENABLED', 'DOCKER_READMORE']),
+            'vm' => $pick(@parse_ini_file('/boot/config/domain.cfg'), ['SERVICE', 'USAGE']),
+        ];
+    }
+
     // The one place that knows which settings exist and what each accepts
     function fv3_settings_rules(): array {
         return [
@@ -868,7 +879,6 @@
             'fv3-toggle-hover-color' => '',
             'fv3-appname-max-width' => '120px',
             'fv3-scrollbar-color' => 'rgba(255, 140, 47, 0.5)',
-            'fv3-separator-bg' => 'rgba(128, 128, 128, 0.15)',
             'fv3-tab-active-bg' => 'rgba(128, 128, 128, 0.15)',
             'fv3-tab-active-border' => 'rgba(128, 128, 128, 0.3)',
             'fv3-panel-border' => 'rgba(128, 128, 128, 0.2)',

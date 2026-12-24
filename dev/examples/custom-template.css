@@ -37,7 +37,7 @@
     --fv3-folder-preview-bg: transparent;
     --fv3-folder-name-bg: transparent;
     --fv3-row-bg: transparent;
-    --fv3-separator-bg: rgba(128, 128, 128, 0.15);
+    --fv3-separator-color: rgba(128, 128, 128, 0.5);
     --fv3-scrollbar-color: rgba(255, 140, 47, 0.5);
     --fv3-toggle-color: #ff8c2f;
     --fv3-toggle-hover-color: #ffad5c;
@@ -182,7 +182,7 @@ button.fv3-collapse-toggle:hover {
 
 /*
 .fv3-row-separator {
-    background-color: var(--fv3-separator-bg);
+    background: var(--fv3-separator-color);
 }
 */
 
