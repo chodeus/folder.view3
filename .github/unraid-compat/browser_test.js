@@ -533,21 +533,32 @@ async function reloadsKeepPlace(tab, v) {
 // A click in a folder's menu runs that item's action alone, also when Unraid's context.js draws one random id for every item. On the page as
 // drawn: see reloadsPaintFolders' call
 const RUNS_ACTION = /\/(Events|VMajax|StartCommand)\.php/;
+// Unraid's menu as it is, and as a later Unraid could build it: what the test puts an item before or a label around, and the items it clicks
+const MENUS = [
+    ['as Unraid builds it, with one id for every item', '', ['one', 'two', 'three', 'four']],
+    ['with an item more', '> li:first', ['one', 'three']],
+    ['with an item more in the submenu', 'ul > li:first', ['one', 'three']],
+    ['with a link inside a label', '> li:first > a', ['one', 'three']],
+];
 async function menuRunsOneAction(tab, v) {
     const { where, page } = v;
     const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
     // The advanced preview, open from the step before, can lie over the icon
     await tab.evaluate(() => $.tooltipster.instances().forEach((tip) => tip.close()));
     await tab.waitForFunction(() => !document.querySelector('.tooltipster-base'), null, { timeout: 5000 }).catch(() => { throw new Error('the advanced preview did not close within 5 s'); });
+    // The click on the icon builds the menu: every id the same, or every id its own
+    const openMenu = async (oneId) => {
+        await tab.evaluate((oneId) => { const real = Math.random; let n = 0; Math.random = () => (oneId ? 0 : (n += 0.001) % 1); window.fv3Test.realRandom = () => { Math.random = real; }; }, oneId);
+        await press(tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`), `${folder}'s icon`);
+        await tab.evaluate(() => window.fv3Test.realRandom());
+    };
+    const link = (text) => tab.locator('ul.dropdown-context:visible > li a', { hasText: text });
     const at = tab.url(), sent = [];
     await tab.route(RUNS_ACTION, (route) => { sent.push(route.request().url().split('/').pop()); return route.abort(); });
     try {
         const [remove, asks] = await tab.evaluate(() => [$.i18n('remove'), $.i18n('remove-folder')]);
-        // The click on the icon builds the menu
-        await tab.evaluate(() => { const real = Math.random; Math.random = () => 0; window.fv3Test.realRandom = () => { Math.random = real; }; });
-        await press(tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`), `${folder}'s icon`);
-        await tab.evaluate(() => window.fv3Test.realRandom());
-        await press(tab.locator('ul.dropdown-context:visible > li > a', { hasText: remove }), `${folder}'s menu's Remove`);
+        await openMenu(true);
+        await press(link(remove), `${folder}'s menu's Remove`);
         // Long enough for a second action to send its request, leave the page or put its own dialog up
         await tab.waitForTimeout(1500);
         const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
@@ -557,27 +568,27 @@ async function menuRunsOneAction(tab, v) {
     } finally {
         await tab.unroute(RUNS_ACTION);
     }
-    const ran = await tab.evaluate(() => {
-        const log = [], item = (text) => ({ text, icon: 'fa-bolt', action: (e) => { e.preventDefault(); log.push(text); } });
-        const clicks = () => [...document.querySelectorAll('#dropdown-fv3-menu-test a')].map((a) => { log.length = 0; a.click(); return `${a.textContent.trim()}: ${log.join(' and ') || 'nothing'}`; }).join(', ');
-        document.body.insertAdjacentHTML('beforeend', '<span id="fv3-menu-test"></span>');
-        const real = Math.random, attach = context.attach;
-        Math.random = () => 0;
-        window.fv3AttachMenu('#fv3-menu-test', [item('one'), { divider: true }, item('two'), { text: 'more', icon: 'fa-bars', subMenu: [item('three'), item('four')] }]);
-        Math.random = real;
-        const oneId = clicks();
-        // Menus another Unraid could build: an item more, an item more in the submenu, a link inside a label
-        const others = ['> li:first', 'ul > li:first', '> li:first > a'].map((at) => {
-            context.attach = (...menu) => { attach(...menu); const el = $('#dropdown-fv3-menu-test').find(at); if (el.is('a')) el.wrap('<b></b>'); else el.before('<li></li>'); };
-            window.fv3AttachMenu('#fv3-menu-test', [item('one'), { text: 'more', icon: 'fa-bars', subMenu: [item('two'), item('three')] }]);
-            context.attach = attach;
-            return clicks();
-        });
-        return { oneId, others };
-    });
-    check(ran.oneId === 'one: one, two: two, more: nothing, three: three, four: four', `${where}: with one id for every item, the clicks in a menu ran ${ran.oneId}`);
-    for (const [i, built] of ['an item more', 'an item more in the submenu', 'a link inside a label'].entries())
-        check(ran.others[i] === 'one: one, more: nothing, two: two, three: three', `${where}: in a menu that Unraid builds with ${built}, the clicks ran ${ran.others[i]}`);
+    // An extension puts its own items in the folder's menu
+    await tab.evaluate((event) => {
+        const item = (text) => ({ text, icon: 'fa-bolt', action: (e) => { e.preventDefault(); window.fv3Test.ran.push(text); } });
+        const attach = context.attach;
+        folderEvents.addEventListener(event, ({ detail: { opts } }) => opts.splice(0, opts.length,
+            item('one'), { divider: true }, item('two'), { text: 'more', icon: 'fa-bars', subMenu: [item('three'), item('four')] }));
+        context.attach = (selector, opts) => {
+            attach(selector, opts);
+            const el = window.fv3Test.menuPart && $(`#dropdown-${selector.slice(1)}`).find(window.fv3Test.menuPart);
+            if (el) { if (el.is('a')) el.wrap('<b></b>'); else el.before('<li></li>'); }
+        };
+    }, page === 'VMs' ? 'vm-folder-context' : 'docker-folder-context');
+    for (const [built, part, texts] of MENUS) for (const text of texts) {
+        await tab.evaluate((part) => { window.fv3Test.menuPart = part; window.fv3Test.ran = []; }, part);
+        await openMenu(!part);
+        // The submenu shows while the pointer is on its item
+        if (['three', 'four'].includes(text)) await link('more').hover({ timeout: 5000 });
+        await link(text).click({ timeout: 5000 });
+        const ran = await tab.evaluate(() => window.fv3Test.ran.join(' and ') || 'nothing');
+        check(ran === text, `${where}: in ${folder}'s menu ${built}, a click on "${text}" ran ${ran}`);
+    }
 }
 
 // The folder editor's regex error, on its own line under the Regex field and lined up with it: beside it, it squeezes the field
