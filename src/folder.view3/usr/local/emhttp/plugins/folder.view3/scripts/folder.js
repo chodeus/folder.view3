@@ -48,7 +48,7 @@ const rgbToHex = (rgb) => {
     return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : rgb;
 };
 
-// Each highlight colour ('' = none picked) and its default on the Defaults tab, from the settings as the page loaded them
+// Each highlight colour ('' = none picked) and its default on the Defaults tab; fv3Settings: settings.json as last read
 const fv3HighlightColors = { preview_update_folder_color: 'default_update_folder_color', preview_update_color: 'default_update_color' };
 let fv3Settings = {};
 

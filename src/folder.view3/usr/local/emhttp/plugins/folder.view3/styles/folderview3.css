@@ -160,6 +160,7 @@
 
 .fv3-color-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     flex-basis: 100%;
@@ -179,6 +180,7 @@
 }
 
 .fv3-color-row input[type="text"] {
+    margin: 0;
     background-color: transparent;
     border: none;
     border-bottom: 1px solid var(--input-border-color, rgba(128,128,128,0.3));
@@ -463,17 +465,15 @@
     margin-top: 0;
 }
 
+/* minmax: Unraid 7.0 and 7.1 give number inputs a fixed width, which would widen that row's half */
 .fv3-dashboard-col .basic dl {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-/* On one line this row is wider than its half of the column and would push the switches out of line */
-.fv3-dashboard-col .fv3-color-row {
-    flex-wrap: wrap;
-}
-
+/* The label takes a line of its own: with it, the picker, text and reset button do not fit half the column */
 .fv3-dashboard-col .fv3-color-row > label {
     flex-basis: 100%;
+    white-space: normal;
 }
 
 .fv3-dashboard-global {

@@ -51,7 +51,7 @@ window.fv3ApplyDefaults = (folder) => {
     fv3FillFolderSettings(folder.settings, fv3FolderDefaults);
 };
 
-// Highlights a name whose container has an update. Inline, or a theme's own .orange-text rule would win; '' leaves the theme's or Unraid's orange
+// Highlights a folder's or container's name for an update. Inline, or a theme's own .orange-text rule would win; '' leaves the theme's or Unraid's orange
 window.fv3HighlightUpdate = ($name, color) => $name.addClass('orange-text').css('color', color || '');
 
 // Call after the folder data is in, just before the folders are drawn: the function it returns scrolls back there before the next paint

@@ -405,7 +405,7 @@ const fv3ColorFields = [
     { toggleId: 'dashboard-update-container', rowId: 'fv3-dashboard-update-container-color-row', colorId: 'dashboard-update-container-color', textId: 'dashboard-update-container-color-text', key: 'dashboard_update_container_color', highlight: true }
 ];
 
-// A picker cannot be empty: with no highlight colour set it shows the orange the name keeps
+// A picker cannot be empty: with no highlight colour set it shows this page's own .orange-text
 const fv3ShowColor = (cf, val) => {
     const $text = $(`#${cf.textId}`).val(val);
     if (cf.highlight) $text.attr('placeholder', fv3HighlightHex(''));
