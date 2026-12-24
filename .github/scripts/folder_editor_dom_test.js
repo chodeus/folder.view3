@@ -305,6 +305,8 @@ const check = (label, ok, detail) => {
         check('so does a new folder', await saved(fresh) === all, [await saved(fresh), fresh.errors]);
         const own = await edit({ preview: 0, preview_update_folder: false, context: 0, context_trigger: 0, context_graph: 0, context_graph_time: 60, preview_border_color: '#000000', [FOLDER]: '#0000ff' }, defaults);
         check('a folder\'s own settings win, off and 0 included', await saved(own) === '0|false|0|0|0|60|#000000|#0000ff', await saved(own));
+        await own.useDefaults();
+        check('Use Global Defaults takes them all; the highlight colour stays unset, so it follows the Defaults tab', await saved(own) === all, await saved(own));
         const plain = await openEditor({ containers: ['plex'], folders: {} });
         plain.setName('Plain');
         check('with nothing on the Defaults tab a new folder starts plain', (await saved(plain)).startsWith('1|false|1|0|1|60|#'), [await saved(plain), plain.errors]);
