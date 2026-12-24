@@ -2,6 +2,10 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: a click in a folder's menu runs only that item's action
+
 ## 2026.12.24.1 (beta)
 
 - Fixed: A long container or VM name breaks onto more lines instead of making the list scroll sideways
