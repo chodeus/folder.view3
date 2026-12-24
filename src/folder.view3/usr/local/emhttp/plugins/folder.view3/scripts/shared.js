@@ -784,6 +784,19 @@ window.fv3RmFolder = (type, globalFolders, loadlist, id) => {
     });
 };
 
+// Unraid's context.js ties an item's click to a random id, and two items that draw the same one run both actions: a folder's are bound to the item
+window.fv3AttachMenu = (selector, opts) => {
+    const withoutActions = (items) => items.map(({ action, subMenu, ...item }) => (subMenu ? { ...item, subMenu: withoutActions(subMenu) } : item));
+    const bind = (menu, items) => menu.children().length === items.length && items.every(({ action, subMenu }, i) => {
+        const item = menu.children().eq(i), link = item.children('a');
+        if (action) link.on('click', action);
+        return (!action || link.length === 1) && (!subMenu || bind(item.children('ul'), subMenu));
+    });
+    context.attach(selector, withoutActions(opts));
+    // An Unraid that builds its menus another way binds the clicks itself
+    if (!bind($(document.getElementById(`dropdown-${selector.slice(1)}`)), opts)) context.attach(selector, opts);
+};
+
 window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
     folderEvents.dispatchEvent(new CustomEvent(eventPrefix + '-pre-folder-expansion', {detail: { id }}));
     const element = $(`.dropDown-${id}`);

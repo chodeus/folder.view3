@@ -262,6 +262,8 @@ const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width ===
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
+// One click in a folder's menu, one action: every page in each browser, at the first theme and the narrowest width
+const menuView = (v) => v.theme === THEMES[0] && v.width === SIZES[2][0];
 // Unraid's list request on each page
 const LIST_URL = { Docker: '**/DockerContainers.php*', VMs: '**/VMMachines.php*', Dashboard: '**/DashboardApps.php*' };
 // Each list's rows that Unraid draws, and FV3's folders in that list
@@ -525,6 +527,67 @@ async function reloadsKeepPlace(tab, v) {
         await placeKept(tab, `${where} (fixed table header)`, page, 'the list');
     } finally {
         await display({ resize: '0' }, "Unraid's own table header back");
+    }
+}
+
+// A click in a folder's menu runs that item's action alone, also when Unraid's context.js draws one random id for every item. On the page as
+// drawn: see reloadsPaintFolders' call
+const RUNS_ACTION = /\/(Events|VMajax|StartCommand)\.php/;
+// Unraid's menu as it is, and as a later Unraid could build it: what the test puts an item before or a label around, and the items it clicks
+const MENUS = [
+    ['as Unraid builds it, with one id for every item', '', ['one', 'two', 'three', 'four']],
+    ['with an item more', '> li:first', ['one', 'three']],
+    ['with an item more in the submenu', 'ul > li:first', ['one', 'three']],
+    ['with a link inside a label', '> li:first > a', ['one', 'three']],
+];
+async function menuRunsOneAction(tab, v) {
+    const { where, page } = v;
+    const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
+    // The advanced preview, open from the step before, can lie over the icon
+    await tab.evaluate(() => $.tooltipster.instances().forEach((tip) => tip.close()));
+    await tab.waitForFunction(() => !document.querySelector('.tooltipster-base'), null, { timeout: 5000 }).catch(() => { throw new Error('the advanced preview did not close within 5 s'); });
+    // The click on the icon builds the menu: every id the same, or every id its own
+    const openMenu = async (oneId) => {
+        await tab.evaluate((oneId) => { const real = Math.random; let n = 0; Math.random = () => (oneId ? 0 : (n += 0.001) % 1); window.fv3Test.realRandom = () => { Math.random = real; }; }, oneId);
+        await press(tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`), `${folder}'s icon`);
+        await tab.evaluate(() => window.fv3Test.realRandom());
+    };
+    const link = (text) => tab.locator('ul.dropdown-context:visible > li a', { hasText: text });
+    const at = tab.url(), sent = [];
+    await tab.route(RUNS_ACTION, (route) => { sent.push(route.request().url().split('/').pop()); return route.abort(); });
+    try {
+        const [remove, asks] = await tab.evaluate(() => [$.i18n('remove'), $.i18n('remove-folder')]);
+        await openMenu(true);
+        await press(link(remove), `${folder}'s menu's Remove`);
+        // Long enough for a second action to send its request, leave the page or put its own dialog up
+        await tab.waitForTimeout(1500);
+        const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
+        check(tab.url() === at && !sent.length && dialog === `${asks}: ${folder}`,
+            `${where}: Remove in ${folder}'s menu showed "${dialog}", ${tab.url() === at ? 'stayed on the page' : `went to ${tab.url()}`} and sent ${sent.join(', ') || 'no action'}`);
+        await tab.evaluate(() => swal.close());
+    } finally {
+        await tab.unroute(RUNS_ACTION);
+    }
+    // An extension puts its own items in the folder's menu
+    await tab.evaluate((event) => {
+        const item = (text) => ({ text, icon: 'fa-bolt', action: (e) => { e.preventDefault(); window.fv3Test.ran.push(text); } });
+        const attach = context.attach;
+        folderEvents.addEventListener(event, ({ detail: { opts } }) => opts.splice(0, opts.length,
+            item('one'), { divider: true }, item('two'), { text: 'more', icon: 'fa-bars', subMenu: [item('three'), item('four')] }));
+        context.attach = (selector, opts) => {
+            attach(selector, opts);
+            const el = window.fv3Test.menuPart && $(`#dropdown-${selector.slice(1)}`).find(window.fv3Test.menuPart);
+            if (el) { if (el.is('a')) el.wrap('<b></b>'); else el.before('<li></li>'); }
+        };
+    }, page === 'VMs' ? 'vm-folder-context' : 'docker-folder-context');
+    for (const [built, part, texts] of MENUS) for (const text of texts) {
+        await tab.evaluate((part) => { window.fv3Test.menuPart = part; window.fv3Test.ran = []; }, part);
+        await openMenu(!part);
+        // The submenu shows while the pointer is on its item
+        if (['three', 'four'].includes(text)) await link('more').hover({ timeout: 5000 });
+        await link(text).click({ timeout: 5000 });
+        const ran = await tab.evaluate(() => window.fv3Test.ran.join(' and ') || 'nothing');
+        check(ran === text, `${where}: in ${folder}'s menu ${built}, a click on "${text}" ran ${ran}`);
     }
 }
 
@@ -823,6 +886,7 @@ async function fv3Steps(tab, v) {
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
     // On the page as drawn: leaving 7.4.1's Dashboard runs Unraid's beforeunload, which throws without the API (DashStats.page)
     if (flashView(v)) await reloadsPaintFolders(tab, v);
+    if (menuView(v)) await menuRunsOneAction(tab, v);
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);

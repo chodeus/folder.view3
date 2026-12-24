@@ -806,7 +806,7 @@ const addVMFolderContext = (id) => {
 
     folderEvents.dispatchEvent(new CustomEvent('vm-folder-context', {detail: { id, opts }}));
 
-    context.attach('#' + id, opts);
+    fv3AttachMenu('#' + id, opts);
 };
 
 // Global variables
