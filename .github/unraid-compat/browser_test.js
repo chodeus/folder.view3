@@ -253,7 +253,7 @@ const previewView = (v) => v.page === 'Docker' && v.theme === THEMES[3] && v.wid
 const nameRoomView = (v) => v.page === 'Dashboard' && [THEMES[0], THEMES[3]].includes(v.theme) && v.width === SIZES[0][0];
 // Unraid's list request failing, and folders dragged to other places: the same theme at its second width. The window is the first width's
 const dragView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[1][0];
-// Long names in both lists, at three widths: the same theme (its menu at the side) in its narrowest view
+// Long names in both lists, at four widths: the same theme (its menu at the side) in its narrowest view
 const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width === SIZES[2][0];
 // The debug file's Dashboard part: in one theme and one size
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
@@ -968,15 +968,16 @@ async function resizeTo(tab, width, page = 'Docker') {
 const LONG_FOLDER = 'Media servers, streaming, hardware transcoding and subtitle automation stack';
 const LONG_ENTRY = 'averylongcontainerorvmnamewithoutonespacethatiswiderthananyfoldernamemaybedrawn';
 
-// The page's folder given a long name: it ends in an ellipsis with its button right after it, in view at every width, and its full name on
-// hover, the other folders' names whole. Then a long container or VM name: all of it shows, on one line, and the folders stay as they were
+// A long folder name ends in an ellipsis, its button in view and its full name on hover, the other folders' names whole. A long container
+// or VM name, in the shut folder or in none, runs the list no further past its box; where it shows, all of it does, on one line only with the room
 async function longNames(tab, v) {
-    const { folder, loose } = FILL[v.page], list = LIST[v.page];
+    const { folder, loose } = FILL[v.page], list = LIST[v.page], table = v.page === 'Docker' ? '#docker_containers' : '#kvm_table';
     const own = await savedFolder(v, v.page);
     if (!own) return;
     try {
         await own.save({ ...own.kept, name: LONG_FOLDER }, `${folder} given a long name`);
-        for (const width of [SIZES[0][0], 1000, 390]) {
+        // The second width fits the list's other columns, but not the long name on one line too
+        for (const width of [2400, v.page === 'Docker' ? 1700 : SIZES[0][0], 1000, 390]) {
             const where = `${v.where}, ${width} px`;
             await tab.setViewportSize({ width, height: SIZES[0][1] });
             await load(tab, v);
@@ -991,17 +992,39 @@ async function longNames(tab, v) {
                 check(n.title === name, `${where}: ${after}, ${name} on hover reads ${JSON.stringify(n.title)}`);
             });
             held(drawn, 'as drawn');
+            // The page's scrollbar shown from the start: a name on more lines may bring it up, and the list's box then gives way to it
+            await tab.addStyleTag({ content: 'html { overflow-y: scroll; }' });
+            const over = Math.max(await settled(tab, boxOverrun, table), 0);
             const [state] = SIZED[v.page];
-            const runs = await tab.evaluate((s) => window[s]().runs, state);
-            await tab.evaluate(([rows, from, to, page]) => {
-                [...document.querySelectorAll(`${rows} > tr:not(.folder) > td:first-child span.inner > :first-child`)].find((el) => el.textContent.trim() === from).textContent = to;
-                if (page === 'Docker') { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); } else fv3ScheduleVmWidths();
-            }, [list, loose[0], LONG_ENTRY, v.page]);
-            await tab.waitForFunction(([s, n]) => window[s]().runs > n, [state, runs], { timeout: 5000 });
-            const after = `with ${loose[0]} named ${LONG_ENTRY}`;
-            held(await settled(tab, folderNames, list), after);
-            const entry = await settled(tab, entryName, [list, LONG_ENTRY]);
-            check(entry?.lines === 1 && entry.past <= 0, `${where}: ${after}, its name ${entry ? `takes ${entry.lines} lines and ends ${entry.past} px past its cell` : 'is not in the list'}`);
+            const rename = async (from, to) => {
+                const runs = await tab.evaluate((s) => window[s]().runs, state);
+                await tab.evaluate(([rows, from, to, page]) => {
+                    // A shut folder's rows are in its own row's .folder-storage
+                    [...document.querySelectorAll(`${rows} tr:not(.folder) > td:first-child span.inner > :first-child`)].find((el) => el.textContent.trim() === from).textContent = to;
+                    if (page === 'Docker') { fv3ResetWidthSnapshots(); fv3ScheduleWidthFix(); } else fv3ScheduleVmWidths();
+                }, [list, from, to, v.page]);
+                await tab.waitForFunction(([s, n]) => window[s]().runs > n, [state, runs], { timeout: 5000 });
+            };
+            const member = own.kept.containers[0];
+            for (const [name, shut] of [[member, true], [loose[0], false]]) {
+                await rename(name, LONG_ENTRY);
+                const after = `with ${name}${shut ? `, in the shut ${LONG_FOLDER},` : ''} named ${LONG_ENTRY}`;
+                held(await settled(tab, folderNames, list), after);
+                const now = await settled(tab, boxOverrun, table);
+                check(now <= over + 1, `${where}: ${after}, the list runs ${now} px past its box, not ${over}`);
+                const scaled = await tab.evaluate(scaledColumns, table);
+                check(!scaled, `${where}: ${after}, ${scaled}`);
+                const entry = await tab.evaluate(entryName, [list, LONG_ENTRY]);
+                if (shut) {
+                    check(!entry, `${where}: ${after}, the name shows`);
+                    await rename(LONG_ENTRY, name);
+                    continue;
+                }
+                check(entry?.past <= 0, `${where}: ${after}, its name ${entry ? `ends ${entry.past} px past its cell` : 'is not in the list'}`);
+                // With the room, as on Unraid's own list: one line, below its icon
+                const whole = width === 2400;
+                check((entry?.lines === 1) === whole && entry?.below === whole, `${where}: ${after}, its name takes ${entry?.lines} lines ${entry?.below ? 'below' : 'beside'} its icon`);
+            }
             await tab.screenshot({ path: `${v.file}-long-names-${width}.png` });
         }
     } finally {

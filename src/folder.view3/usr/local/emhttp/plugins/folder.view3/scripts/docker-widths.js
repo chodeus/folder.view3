@@ -41,6 +41,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     if (!headers.length) return;
 
     document.getElementById(STYLE_ID)?.remove();
+    fv3BreakNames(tbl, false);
     // A width-0 column's label and cells are shrunk away too (fv3ApplyCachedWidths): they are measured at their own size
     document.getElementById('fv3-zerocol-style')?.remove();
     headers.forEach(th => { th.style.width = ''; th.style.maxWidth = ''; th.style.boxSizing = ''; th.style.padding = ''; th.style.fontSize = ''; th.style.overflow = ''; });
@@ -136,11 +137,21 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
     // Before distributeSlack: no shown column below its label, so the room it shares already counts Version's and Autostart's
     maxCols.forEach((w, i) => { if (w > 0) maxCols[i] = Math.max(w, labelW[i]); });
 
+    const total = (list) => list.reduce((a, b) => a + b, 0);
+    const floorOf = (i, mode) => Math.max(labelW[i], mode === 'natural' ? valueW[i] : 0, i === autostartIdx ? Math.ceil(autostartW) : 0,
+        i === loadIdx ? Math.ceil(maxCols[i] - fv3SpareGap(headers[i])) : 0);
+    const leastOf = (widths, mode) => {
+        const least = widths.slice();
+        [2, 3, 4, 5, 6, loadIdx, uptimeIdx, autostartIdx].filter(i => widths[i] > 0).forEach(i => { least[i] = Math.min(floorOf(i, mode), widths[i]); });
+        return least;
+    };
+    // Still too wide with the other columns at their floors: names break onto another line, folders open or shut alike (App is pinned below)
+    const nameW = fv3NameWidth(tbl, maxCols[0], targetW - total(leastOf(maxCols.map(Math.ceil), 'natural').slice(1)));
+    const namesBreak = nameW < maxCols[0];
+    maxCols[0] = nameW;
     // The middle columns (2-6) grow to fill the window. Too narrow for all, each column but App and Version gives blank room down to its floor
     // ('natural': containers show, so their one-line values count); still too wide, the list scrolls at its full widths, labels well apart
     const distributeSlack = (cols, mode) => {
-        const floor = i => Math.max(labelW[i], mode === 'natural' ? valueW[i] : 0, i === autostartIdx ? Math.ceil(autostartW) : 0,
-            i === loadIdx ? Math.ceil(maxCols[i] - fv3SpareGap(headers[i])) : 0);
         const sum = cols.reduce((a, b) => a + b, 0);
         const widths = cols.map(Math.ceil);
         if (sum < targetW) {
@@ -157,7 +168,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
             if (diff > 0 && widths[6] + diff >= 60) widths[6] += diff;
             // The other columns rounded up can overshoot the window by a few px: taken back only above a middle column's floor
             for (let i = 6; diff < 0 && i >= 2; i--) {
-                const take = Math.min(Math.max(widths[i] - floor(i), 0), -diff);
+                const take = Math.min(Math.max(widths[i] - floorOf(i, mode), 0), -diff);
                 widths[i] -= take;
                 diff += take;
             }
@@ -166,9 +177,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
         const mid = [2, 3, 4, 5, 6].filter(i => cols[i] > 0);
         // None shown: a hidden table
         if (!mid.length) return widths;
-        const least = widths.slice();
-        [...mid, loadIdx, uptimeIdx, autostartIdx].filter(i => widths[i] > 0).forEach(i => { least[i] = Math.min(floor(i), widths[i]); });
-        const total = (list) => list.reduce((a, b) => a + b, 0);
+        const least = leastOf(widths, mode);
         if (total(least) > targetW) return widths;
         const fit = fv3TakeWidth(widths, least, total(widths) - targetW).map((w, i) => Math.max(Math.floor(w), least[i]));
         // The rounding's few px go to the last middle column, so the row fills the window exactly
@@ -205,6 +214,7 @@ const fv3MeasureDockerWidths = (tbl, gutter) => {
         verCap,
         targetW,
         gutter,
+        namesBreak,
         headerCount: headers.length,
     };
     // Pin anchor columns (App, Version) to one width across both snapshots so the preview's left edge
@@ -344,7 +354,8 @@ window.fv3ApplyCachedWidths = () => {
     const rules = widths.map((w, i) => (w === 0 && !snap.displayHidden[i]
         ? `#docker_containers > tbody > tr > td:nth-last-child(${snap.headerCount - i}) { padding-left: 0; padding-right: 0; }` : ''));
     // In auto layout a cell's text would widen its column: it runs into the padding instead, as in fixed layout
-    if (fv3LockedLayout() === 'auto') rules.push('#docker_containers > tbody > tr > td { max-width: 0; }');
+    // There, a folder's own 1% (folder-common.css) outranks its header's width too
+    if (fv3LockedLayout() === 'auto') rules.push('#docker_containers > tbody > tr > td { max-width: 0; }', '#docker_containers > tbody > tr > td.folder-name { width: auto; }');
     let cellStyle = document.getElementById('fv3-zerocol-style');
     if (!cellStyle) {
         cellStyle = document.createElement('style');
@@ -352,6 +363,7 @@ window.fv3ApplyCachedWidths = () => {
         document.head.appendChild(cellStyle);
     }
     cellStyle.textContent = rules.join('');
+    fv3BreakNames(tbl, snap.namesBreak);
     // Pin min-width to the snapshot total so the table reaches full width and the container can scroll
     tbl.style.minWidth = widths.reduce((a, b) => a + b, gutter) + 'px';
     tbl.style.tableLayout = fv3LockedLayout();

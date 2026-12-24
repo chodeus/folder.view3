@@ -50,6 +50,7 @@ const fv3LockVmWidths = () => {
     headers.forEach(th => ['width', 'min-width', 'box-sizing'].forEach(p => th.style.removeProperty(p)));
     tbl.style.removeProperty('table-layout');
     tbl.style.removeProperty('min-width');
+    fv3BreakNames(tbl, false);
     const last = headers.length - 1;
     const { cols, gutter } = fv3AsOneTable(tbl, (room) => fv3WithMembersIn(tbl, () => {
         const style = tbl.getAttribute('style');
@@ -63,16 +64,30 @@ const fv3LockVmWidths = () => {
             const least = read();
             fv3PutStyle(tbl, style);
             // Name pinned, the other columns share the rest as Unraid's styles lay them out
-            const name = Math.max(least[0], Math.min(fv3VmNameFit(rows), unraidName));
+            const switchW = Math.ceil(fv3WidestSwitchLine(rows));
+            const whole = Math.max(least[0], Math.min(fv3VmNameFit(rows), unraidName));
+            const switchFloor = Math.max(least[last], switchW);
+            // Unraid's list is never narrower than its own min-width
+            const listW = Math.max(tbl.parentElement.clientWidth, parseFloat(getComputedStyle(tbl).minWidth) || 0);
+            // Too wide with the other columns at their narrowest: names break onto another line
+            const name = fv3NameWidth(tbl, whole, listW - least.slice(1, last).reduce((a, b) => a + b, switchFloor + gutter));
+            if (name < whole) {
+                fv3BreakNames(tbl, true);
+                least[0] = name;
+            }
             headers[0].style.boxSizing = 'border-box';
             headers[0].style.width = name + 'px';
             let drawn = read();
-            [[0, name], [last, Math.ceil(fv3WidestSwitchLine(rows))]].forEach(([i, floor]) => {
+            [[0, name], [last, switchW]].forEach(([i, floor]) => {
                 if (floor <= drawn[i]) return;
                 drawn = fv3TakeFromMiddle(drawn, least, floor - drawn[i]);
                 drawn[i] = floor;
             });
-            return { cols: fv3TakeFromMiddle(drawn, least, gutter), gutter };
+            const cols = fv3TakeFromMiddle(drawn, least, gutter);
+            // The middle columns have no more to give: Autostart's room past its switch goes too
+            const over = cols.reduce((a, b) => a + b, gutter) - listW;
+            if (over > 0) cols[last] = Math.max(cols[last] - over, Math.min(cols[last], switchFloor));
+            return { cols, gutter };
         } finally {
             fv3PutStyle(tbl, style);
         }

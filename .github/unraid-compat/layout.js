@@ -222,13 +222,19 @@ function folderNames(list) {
     }));
 }
 
-// A container's or VM's name in a list as drawn: its lines, and how far its text runs past its cell, px (0 or less: all of it shows)
+// A container's or VM's name in a list as drawn: its lines, how far its text runs past its cell, px (0 or less: all of it shows), and
+// whether it sits below its icon, not beside it
 function entryName([list, entry]) {
     const name = [...document.querySelectorAll(`${list} > tr:not(.folder) > td:first-child span.inner > :first-child`)].find((el) => el.textContent.trim() === entry);
     if (!name) return null;
     const text = document.createRange();
     text.selectNodeContents(name);
-    return { lines: name.getClientRects().length, past: Math.round(text.getBoundingClientRect().right - name.closest('td').getBoundingClientRect().right) };
+    const icon = name.closest('.outer').querySelector('.img').getBoundingClientRect();
+    return {
+        lines: name.getClientRects().length,
+        past: Math.round(text.getBoundingClientRect().right - name.closest('td').getBoundingClientRect().right),
+        below: text.getBoundingClientRect().left < icon.right,
+    };
 }
 
 // The first shown row, a VM's open details too, whose cells sit more than 1 px off the headers they span, as a sentence; '' when every
