@@ -390,7 +390,9 @@ async function reloadsKeepNothing(tab, { where, page }) {
 // tells of the second failure alone until a list loads, and the list on the page stays
 async function listRequestsFail(tab, v) {
     const { where, page } = v, before = v.errors.length;
-    const spins = () => [...document.querySelectorAll('div.spinner.fixed')].some((el) => el.getClientRects().length > 0);
+    // Waited for, not read twice: a spinner caught in its 0.6 s fade reads the same both times
+    const spinner = (on) => tab.waitForFunction((want) => [...document.querySelectorAll('div.spinner.fixed')].some((el) => el.getClientRects().length > 0) === want,
+        on, { timeout: 5000 }).then(() => true, (e) => { if (e.name !== 'TimeoutError') throw e; return false; });
     const banners = () => tab.evaluate(() => window.fv3Test.banners);
     const was = await settled(tab, READ[page]);
     const kept = async (what) => { const got = await settled(tab, READ[page]); check(same(got, was), `${where}: ${what}, the list is ${JSON.stringify(got)}, not ${JSON.stringify(was)}`); };
@@ -402,21 +404,21 @@ async function listRequestsFail(tab, v) {
     });
     try {
         await reloadList(tab, page, 0);
-        // Unraid's timer starts the spinner half a second after its request
+        // Unraid's timer starts the spinner half a second after its request: a list that lands later finds it on
         await tab.waitForTimeout(600);
-        check(asked === 2, `${where}: a list request that failed once was sent ${asked} times, not 2`);
-        check(!await settled(tab, spins), `${where}: the spinner turns on after the list was loaded at the second try`);
+        check(await spinner(false), `${where}: the spinner still turns 5 s after the list was loaded at the second try`);
         check(!(await banners()).length, `${where}: a list loaded at the second try showed a banner: ${(await banners()).join(' | ')}`);
         await kept('after a list request that failed once');
+        check(asked === 2, `${where}: a list request that failed once was sent ${asked} times, not 2`);
         [asked, cut, after] = [0, 2, 700];
         await tab.evaluate(() => window.loadlist());
-        await tab.waitForFunction(spins, null, { timeout: 5000 }).catch(() => { throw new Error("Unraid's spinner did not start within 5 s of a slow list request"); });
+        if (!await spinner(true)) throw new Error("Unraid's spinner did not start within 5 s of a slow list request");
         const told = await tab.waitForFunction(() => window.fv3Test.banners.length, null, { timeout: 10000 }).then(() => true, () => false);
         const says = await banners();
         check(told && says.length === 1 && says[0].startsWith('Could not load the list.'), `${where}: two failed list requests showed ${says.join(' | ') || 'no banner within 10 s'}`);
-        // It fades out, in 0.6 s
+        // Long enough for a third request or a spinner started again to show
         await tab.waitForTimeout(1500);
-        check(!await settled(tab, spins), `${where}: the spinner still turns after the list request failed twice`);
+        check(await spinner(false), `${where}: the spinner still turns 6 s after the list request failed twice`);
         check(asked === 2, `${where}: a list request that failed twice was sent ${asked} times, not 2`);
         await kept('after two failed list requests');
         cut = 0;
