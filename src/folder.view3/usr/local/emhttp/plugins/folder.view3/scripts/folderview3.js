@@ -536,6 +536,9 @@ fv3ColorFields.forEach(cf => {
     $(`#${cf.toggleId}`).on('change', function() { $(`#${cf.rowId}`).css('display', this.checked ? 'flex' : 'none'); });
     $(`#${cf.colorId}`).on('input', function() { $(`#${cf.textId}`).val(this.value); });
     $(`#${cf.textId}`).on('change', function() { fv3ShowColor(cf, this.value); });
+    // Named by the switch's label too: "Highlight color:" alone fits two rows of a tab
+    const labels = [cf.toggleId, cf.colorId].map((id) => $(`label[for="${id}"]`).attr('id', `${id}-label`).attr('id'));
+    $(`#${cf.colorId}, #${cf.textId}`).attr('aria-labelledby', labels.join(' '));
 });
 
 $('#fv3-apply-defaults').on('click', function() {

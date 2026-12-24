@@ -347,6 +347,8 @@ const updateForm = () => {
     }
     $('[constraint*="update-folder-color"]').toggle(form.preview_update_folder.checked);
     $('[constraint*="update-color"]').toggle(form.preview_update.checked);
+    // The folder name's colour can be locked without a preview too
+    $('[constraint*="lock-colors"]').toggle(form.preview.value !== '0' || (type === 'docker' && form.preview_update_folder.checked));
     // A picker cannot be empty: with no colour picked it shows the one the name is drawn in
     for (const [name, key] of Object.entries(fv3HighlightColors)) {
         form[`${name}_picker`].value = fv3HighlightHex(form[name].value || (form.lock_colors.checked ? '' : fv3Settings[key]));

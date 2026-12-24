@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
-const { fakeXhr, scriptHelpers, check, done, read, phpServer } = require('./preview_pages_harness.js');
+const { fakeXhr, scriptHelpers, spokenName, check, done, read, phpServer } = require('./preview_pages_harness.js');
 
 // Part of a shipped file, from one of its own lines up to another
 const part = (rel, from, to) => {
@@ -147,6 +147,15 @@ const apply = async (dockers, vms, answers, { save = OK, reloads = true } = {}) 
     check('when the settings save before it is refused, its reason is shown and no defaults are sent',
         unsaved.posted.map((p) => p.file).join() === 'update_settings_batch.php' && unsaved.reads === 4
         && unsaved.dialog === 'error: Failed to save settings: Could not write settings.json — the previous settings are unchanged', unsaved);
+
+    const names = [...w.document.querySelectorAll('.fv3-color-row')].map((el) =>
+        [el.closest('.fv3-page-panel').id, ...[...el.querySelectorAll('input')].map((input) => `${input.type}: ${spokenName(input)}`)].join(' | '));
+    const row = (tab, name) => `fv3-panel-${tab} | color: ${name} | text: ${name}`;
+    check('a screen reader tells the colour rows of a tab apart, by the picker and by the text field', JSON.stringify(names) === JSON.stringify([
+        row('dashboard', 'Highlight folder name on update Highlight color:'), row('dashboard', 'Highlight container names on update Highlight color:'),
+        row('defaults', 'Highlight folder name on update Highlight color:'), row('defaults', 'Highlight container names on update Highlight color:'),
+        row('defaults', 'Preview vertical bars Color:'), row('defaults', 'Show preview border Color:'), row('defaults', 'Row separator (expand mode) Color:'),
+    ]), names);
 
     // The colour row under each highlight switch, on the Defaults and the Dashboard tab
     for (const [toggle, color, key] of [['default-preview-update-folder', 'default-update-folder-color', 'default_update_folder_color'], ['default-preview-update', 'default-update-color', 'default_update_color'],

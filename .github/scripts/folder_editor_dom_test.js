@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { JSDOM, VirtualConsole } = require('jsdom');
-const { fakeXhr, scriptHelpers } = require('./preview_pages_harness.js');
+const { fakeXhr, scriptHelpers, spokenName } = require('./preview_pages_harness.js');
 
 const plugin = process.argv[2] || path.join(__dirname, '..', '..', 'src/folder.view3/usr/local/emhttp/plugins/folder.view3');
 const read = (rel) => fs.readFileSync(path.join(plugin, rel), 'utf8');
@@ -104,6 +104,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         picker: (name) => { const el = form[`${name}_picker`]; return shown(el) ? el.value : null; },
         pick: (name, color) => { const el = form[`${name}_picker`]; el.value = color; inline(el, 'oninput'); el.dispatchEvent(new w.Event('input', { bubbles: true })); },
         reset: (name) => inline(form[`${name}_picker`].nextElementSibling, 'onclick'),
+        shows: (name) => shown(form[name]),
         setName: (value) => { form.name.value = value; },
         useDefaults: async () => { form.use_global_defaults.checked = true; await run('fv3ToggleGlobalDefaults')(true); },
         usesDefaults: () => form.use_global_defaults.checked,
@@ -291,6 +292,26 @@ const check = (label, ok, detail) => {
         check('a VM folder has no colour rows: VMs have no updates', vmFolder.loaded && pickers(vmFolder) === '|', [pickers(vmFolder), vmFolder.errors]);
     }
 
+    // Lock colors keeps the folder name's colour too, which a folder without a preview can have as well
+    {
+        const none = await edit({ preview: 0 });
+        check('with Preview at None and no highlight there is no colour to lock', !none.shows('lock_colors') && none.errors.length === 0, none.errors);
+        none.flip('preview_update_folder');
+        check('highlighting the folder name shows Lock colors at Preview None', none.shows('lock_colors'));
+        none.flip('lock_colors');
+        await none.save();
+        check('and it is saved', none.savedFolder()?.settings.lock_colors === true, none.savedFolder());
+        for (const preview of [1, 2, 3, 4]) {
+            const ed = await edit({ preview, preview_update_folder: true });
+            ed.flip('preview_update_folder', false);
+            check(`Preview ${preview} shows Lock colors with no folder name highlight: it has other colours to lock`, ed.shows('lock_colors'));
+        }
+        const vmNone = await edit({ preview: 0, preview_update_folder: true }, {}, 'vm');
+        check('a VM folder at Preview None has none: its name is never highlighted', vmNone.loaded && !vmNone.shows('lock_colors'), vmNone.errors);
+        const vmPreview = await edit({ preview: 1 }, {}, 'vm');
+        check('a VM folder with a preview has it', vmPreview.loaded && vmPreview.shows('lock_colors'), vmPreview.errors);
+    }
+
     // What the pages draw for a setting the folder was saved without is what the editor shows and saves
     {
         const defaults = { default_preview: '4', default_preview_update_folder: 'yes', default_context: '2', default_context_trigger: '1', default_context_graph: '2', default_context_graph_time: '120',
@@ -321,6 +342,14 @@ const check = (label, ok, detail) => {
             && JSON.stringify(named) === '[["button","Edit action","[title]action-edit"],["button","Delete","[title]delete"]]', [row && row.outerHTML, e.errors]);
         await e.save();
         check('and a Save keeps it as it was', JSON.stringify(e.savedFolder()?.actions) === JSON.stringify([action]), e.savedFolder());
+    }
+    {
+        const names = [...(await edit(ON)).doc.querySelectorAll('input[type="color"]')].map((el) => `${el.name}: ${spokenName(el)}`);
+        check('a screen reader tells the colour pickers apart', JSON.stringify(names) === JSON.stringify([
+            'preview_update_folder_color_picker: Highlight folder name on update: Highlight color:',
+            'preview_update_color_picker: Highlight container names on update: Highlight color:',
+            'preview_vertical_bars_color: Vertical bars color:', 'preview_border_color: Border color:', 'preview_row_separator_color: Separator color:',
+        ]), names);
     }
     for (const file of ['Folder.page', 'FolderView3.page']) {
         const buttons = [...new JSDOM(read(file)).window.document.querySelectorAll('.fv3-color-reset')];

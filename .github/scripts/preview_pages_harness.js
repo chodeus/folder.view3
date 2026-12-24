@@ -445,4 +445,12 @@ const phpServer = (label, { containers = [] } = {}) => {
     return { config, server, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
 };
 
-module.exports = { makePage, drawDashboard, drawDocker, drawVms, vmFolder, fakeSwitchButton, fakeXhr, scriptHelpers, check, done, flush, read, phpServer, plugin, FOLDER_SETTINGS };
+// What a screen reader calls a control: the text its aria-labelledby points to, else its own <label>
+const spokenName = (el) => {
+    const doc = el.ownerDocument;
+    const ids = el.getAttribute('aria-labelledby');
+    const from = ids ? ids.split(' ').map((id) => doc.getElementById(id)) : [...el.labels];
+    return from.map((label) => label?.textContent.trim() ?? '(missing)').join(' ');
+};
+
+module.exports = { makePage, drawDashboard, drawDocker, drawVms, vmFolder, fakeSwitchButton, fakeXhr, scriptHelpers, spokenName, check, done, flush, read, phpServer, plugin, FOLDER_SETTINGS };
