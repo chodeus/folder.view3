@@ -48,15 +48,7 @@ window.fv3LoadFolderDefaults = async () => {
 
 window.fv3ApplyDefaults = (folder) => {
     if (!fv3FolderDefaults || !folder.settings) return;
-    var keys = Object.keys(fv3FolderDefaults);
-    for (var i = 0; i < keys.length; i++) {
-        var k = keys[i];
-        // A folder that locks its colours keeps an unset one unset
-        if (folder.settings.lock_colors && k.endsWith('_color')) continue;
-        if (folder.settings[k] === undefined || folder.settings[k] === null || folder.settings[k] === '') {
-            folder.settings[k] = fv3FolderDefaults[k];
-        }
-    }
+    fv3FillFolderSettings(folder.settings, fv3FolderDefaults);
 };
 
 // Highlights a name whose container has an update. Inline, or a theme's own .orange-text rule would win; '' leaves the theme's or Unraid's orange

@@ -23,8 +23,7 @@ const pageHtml = () => {
 };
 
 // Only Unraid's side is stubbed: read.php gives `folders`, read_info.php the containers (raw: name => more fields of a Docker entry; with
-// type vm, VMs), `settings` the settings page's (settings.json), and `answers` (file name => { status, body }) what a save gets back through jQuery's own $.post; any other gets {"success":true}
-// No id: a new folder
+// type vm, VMs), `settings` settings.json, and `answers` (file name => { status, body }) what a save gets back through jQuery's own $.post, {"success":true} if not named. No id: a new folder
 const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, type = 'docker', settings = {} }) => {
     const errors = [];
     // jsdom cannot leave the page: each try to (the editor going back to its tab) is counted instead
@@ -105,10 +104,13 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         picker: (name) => { const el = form[`${name}_picker`]; return shown(el) ? el.value : null; },
         pick: (name, color) => { const el = form[`${name}_picker`]; el.value = color; inline(el, 'oninput'); el.dispatchEvent(new w.Event('input', { bubbles: true })); },
         reset: (name) => inline(form[`${name}_picker`].nextElementSibling, 'onclick'),
+        setName: (value) => { form.name.value = value; },
         useDefaults: async () => { form.use_global_defaults.checked = true; await run('fv3ToggleGlobalDefaults')(true); },
         usesDefaults: () => form.use_global_defaults.checked,
-        // The folder the last Save sent to update.php
-        savedFolder: () => JSON.parse(new w.URLSearchParams(bodies.filter(([n]) => n === 'update.php').pop()?.[1] || '').get('content') || 'null'),
+        // The button a browser clicks when Enter is pressed in a text field: the form's first submit button, shown or not
+        enter: () => [...form.elements].find((el) => el.type === 'submit').value,
+        // The folder the last Save sent
+        savedFolder: () => JSON.parse(new w.URLSearchParams(bodies.filter(([n]) => ['update.php', 'create.php'].includes(n)).pop()?.[1] || '').get('content') || 'null'),
         // Submits the form as Save does: the requests it sent, the dialogs it showed, whether it went back to the tab, and
         // whether it had once the dialog left up was closed
         save: async () => {
@@ -278,11 +280,34 @@ const check = (label, ok, detail) => {
         ed.flip('lock_colors', false);
         await ed.useDefaults();
         check('else it drops them, so the Defaults tab decides', pickers(ed) === `${ORANGE}|#123456` && await colours(ed) === '|', [pickers(ed), await colours(ed)]);
-        check('the box stays ticked until a colour is picked', ed.usesDefaults() && (ed.pick(FOLDER, '#0000ff'), !ed.usesDefaults()), ed.usesDefaults());
+        ed.reset(NAME);
+        check('the box stays ticked until a colour is picked, a reset with none picked included', ed.usesDefaults() && (ed.pick(FOLDER, '#0000ff'), !ed.usesDefaults()), ed.usesDefaults());
         const fresh = await openEditor({ settings: defaults, containers: ['plex'], folders: {} });
         check("a new folder opens with the Defaults tab's switches and colour", fresh.loaded && pickers(fresh) === `${ORANGE}|#123456`, [pickers(fresh), fresh.errors]);
+        const actions = [{ name: 'Restart', type: 0, conatiners: [], action: 0, modes: 0 }];
+        const withAction = await openEditor({ id: 'A', containers: ['plex'], folders: { A: { name: 'Apps', regex: '', containers: [], settings: {}, actions } } });
+        check('Enter in a text field presses Apply, not a reset button or a custom action\'s', withAction.loaded && withAction.enter() === 'Apply', [withAction.enter(), withAction.errors]);
         const vmFolder = await edit(ON, defaults, 'vm');
         check('a VM folder has no colour rows: VMs have no updates', vmFolder.loaded && pickers(vmFolder) === '|', [pickers(vmFolder), vmFolder.errors]);
+    }
+
+    // What the pages draw for a setting the folder was saved without is what the editor shows and saves
+    {
+        const defaults = { default_preview: '4', default_preview_update_folder: 'yes', default_context: '2', default_context_trigger: '1', default_context_graph: '2', default_context_graph_time: '120',
+            default_border_color: '#abcdef', default_update_folder_color: '#123456' };
+        const KEYS = ['preview', 'preview_update_folder', 'context', 'context_trigger', 'context_graph', 'context_graph_time', 'preview_border_color', FOLDER];
+        const saved = async (ed) => { await ed.save(); const s = ed.savedFolder().settings; return KEYS.map((k) => s[k]).join('|'); };
+        const all = '4|true|2|1|2|120|#abcdef|';
+        const old = await openEditor({ id: 'A', settings: defaults, containers: ['plex'], folders: { A: { name: 'Apps', regex: '', containers: [] } } });
+        check('a folder saved without them opens on the Defaults tab\'s settings, and a Save keeps them', old.picker(FOLDER) === '#123456' && await saved(old) === all, [old.picker(FOLDER), await saved(old), old.errors]);
+        const fresh = await openEditor({ settings: defaults, containers: ['plex'], folders: {} });
+        fresh.setName('New');
+        check('so does a new folder', await saved(fresh) === all, [await saved(fresh), fresh.errors]);
+        const own = await edit({ preview: 0, preview_update_folder: false, context: 0, context_trigger: 0, context_graph: 0, context_graph_time: 60, preview_border_color: '#000000', [FOLDER]: '#0000ff' }, defaults);
+        check('a folder\'s own settings win, off and 0 included', await saved(own) === '0|false|0|0|0|60|#000000|#0000ff', await saved(own));
+        const plain = await openEditor({ containers: ['plex'], folders: {} });
+        plain.setName('Plain');
+        check('with nothing on the Defaults tab a new folder starts plain', (await saved(plain)).startsWith('1|false|1|0|1|60|#'), [await saved(plain), plain.errors]);
     }
 
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');

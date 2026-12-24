@@ -112,6 +112,14 @@
         context_graph_time: parseInt(settings.default_context_graph_time || '60', 10),
         update_column: settings.default_update_column === 'yes'
     });
+    // Fills in what a folder was saved without. One that locks its colours keeps an unset colour unset
+    window.fv3FillFolderSettings = (settings, defaults) => {
+        for (const [key, value] of Object.entries(defaults)) {
+            if (settings.lock_colors && key.endsWith('_color')) continue;
+            if ([undefined, null, ''].includes(settings[key])) settings[key] = value;
+        }
+        return settings;
+    };
     // The #rrggbb a highlighted name shows on this page: its colour, or the orange when that is unset or no colour. Needs the page's rgbToHex
     window.fv3HighlightHex = (color) => {
         const $name = $('<span class="orange-text">').css('color', color || '').appendTo('body');

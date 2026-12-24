@@ -116,7 +116,7 @@ Markdown="false"
                                 <img class="img" style="visibility: hidden;">
                                 <input type="hidden" name="preview_update_folder_color">
                                 <input type="color" name="preview_update_folder_color_picker" style="height:28px;" oninput="fv3PickHighlight('preview_update_folder_color', this.value)">
-                                <button class="fv3-color-reset" onclick="event.preventDefault(); fv3PickHighlight('preview_update_folder_color', '');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                <button type="button" class="fv3-color-reset" onclick="event.preventDefault(); fv3PickHighlight('preview_update_folder_color', '');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                             </dd>
                         </dl>
                         <blockquote class="inline_help">
@@ -234,7 +234,7 @@ Markdown="false"
                                         <img class="img" style="visibility: hidden;">
                                         <input type="hidden" name="preview_update_color">
                                         <input type="color" name="preview_update_color_picker" style="height:28px;" oninput="fv3PickHighlight('preview_update_color', this.value)">
-                                        <button class="fv3-color-reset" onclick="event.preventDefault(); fv3PickHighlight('preview_update_color', '');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                        <button type="button" class="fv3-color-reset" onclick="event.preventDefault(); fv3PickHighlight('preview_update_color', '');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                                     </dd>
                                 </dl>
                                 <blockquote class="inline_help">
@@ -387,7 +387,7 @@ Markdown="false"
                                     <dd>
                                         <img class="img" style="visibility: hidden;">
                                         <input type="color" name="preview_vertical_bars_color" style="height:28px;">
-                                        <button class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_vertical_bars_color.value = rgbToHex($('body').css('color')); $(f.preview_vertical_bars_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                        <button type="button" class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_vertical_bars_color.value = rgbToHex($('body').css('color')); $(f.preview_vertical_bars_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                                     </dd>
                                 </dl>
                                 <blockquote class="inline_help">
@@ -424,7 +424,7 @@ Markdown="false"
                                     <dd>
                                         <img class="img" style="visibility: hidden;">
                                         <input type="color" name="preview_border_color" style="height:28px;">
-                                        <button class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_border_color.value = rgbToHex($('body').css('color')); $(f.preview_border_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                        <button type="button" class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_border_color.value = rgbToHex($('body').css('color')); $(f.preview_border_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                                     </dd>
                                 </dl>
                                 <blockquote class="inline_help">
@@ -484,7 +484,7 @@ Markdown="false"
                                             <dd>
                                                 <img class="img" style="visibility: hidden;">
                                                 <input type="color" name="preview_row_separator_color" style="height:28px;">
-                                                <button class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_row_separator_color.value = rgbToHex($('body').css('color')); $(f.preview_row_separator_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                                <button type="button" class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_row_separator_color.value = rgbToHex($('body').css('color')); $(f.preview_row_separator_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                                             </dd>
                                         </dl>
                                         <blockquote class="inline_help">
