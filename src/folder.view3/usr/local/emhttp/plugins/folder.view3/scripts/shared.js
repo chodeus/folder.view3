@@ -2125,6 +2125,38 @@ window.fv3TakeWidth = (cols, least, px) => {
     return cols.map((w, i) => (room[i] ? w - take * room[i] / total : w));
 };
 
+// Container and VM names broken onto another line, for a list too wide for its box. Off while names are measured on one line
+window.fv3BreakNames = (tbl, on) => {
+    const old = document.getElementById('fv3-name-breaks');
+    if (!on) old?.remove();
+    if (!on || old) return;
+    const sheet = document.createElement('style');
+    sheet.id = 'fv3-name-breaks';
+    // 55px: the icon's room, as in folder-common.css, or a broken name drops below its icon
+    sheet.textContent = `#${tbl.id} > tbody > tr:not(.folder) > :is(.ct-name, .vm-name) .inner { max-width: calc(100% - 55px); overflow-wrap: anywhere; }`;
+    document.head.appendChild(sheet);
+};
+
+// The name column's width where the other columns leave it room px: whole if that fits or the list has no folders, else with its names
+// broken, never under what a folder's name may take (--fv3-folder-name-max-width)
+window.fv3NameWidth = (tbl, whole, room) => {
+    const cell = tbl.querySelector(':scope > tbody > tr.folder > td.folder-name');
+    if (whole <= room || !cell) return whole;
+    const cs = getComputedStyle(cell);
+    const folder = Math.ceil((parseFloat(getComputedStyle(cell.querySelector('.folder-name-sub')).maxWidth) || 0) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight));
+    if (whole <= folder) return whole;
+    const style = tbl.getAttribute('style');
+    fv3BreakNames(tbl, true);
+    try {
+        ['width', 'min-width'].forEach(p => tbl.style.setProperty(p, '0px', 'important'));
+        const least = fv3WithMembersIn(tbl, () => tbl.querySelector('thead > tr > th').getBoundingClientRect().width);
+        return Math.min(whole, Math.max(room, folder, Math.ceil(least)));
+    } finally {
+        fv3PutStyle(tbl, style);
+        fv3BreakNames(tbl, false);
+    }
+};
+
 // Pill height invariants (do not break):
 //   1. Clear inline height before measuring; otherwise the pill props the cell open.
 //   2. Observe preview CELL not row — observing the row causes growth loops.
