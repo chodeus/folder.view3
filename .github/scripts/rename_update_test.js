@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
-const { fakeXhr, check, done, read, phpServer } = require('./preview_pages_harness.js');
+const { fakeXhr, check, done, read, scriptHelpers, phpServer } = require('./preview_pages_harness.js');
 
 const { config, server, cleanup } = phpServer('rename-update-test');
 const onDisk = () => JSON.parse(fs.readFileSync(path.join(config, 'docker.json'), 'utf8'));
@@ -15,12 +15,16 @@ const onDisk = () => JSON.parse(fs.readFileSync(path.join(config, 'docker.json')
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://tower.local/Docker', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: new VirtualConsole() });
 const w = dom.window;
 w.eval(fs.readFileSync(require.resolve('jquery/dist/jquery.js'), 'utf8'));
+new vm.Script(scriptHelpers(read('langs/script.php')), { filename: 'script.php' }).runInContext(dom.getInternalVMContext());
 new vm.Script(read('scripts/include/customEvents.js'), { filename: 'customEvents.js' }).runInContext(dom.getInternalVMContext());
 const posted = [];
 fakeXhr(w, (method, url, body) => { posted.push({ file: url.split('/').pop(), fields: Object.fromEntries(new URLSearchParams(body)) }); return { status: 200, body: '{"success":true}', type: 'application/json' }; });
 const sent = () => posted.map((p) => [p.file, p.fields.type, JSON.parse(p.fields.data)]);
-// What Docker runs now, as the page gets it: name => image
-const dockerInfo = (running) => Object.fromEntries(Object.entries(running).map(([name, image]) => [name, { info: { Config: { Image: image } } }]));
+// What Docker runs now, as the page gets it: name => image, or [image, Compose project, service, container number]
+const dockerInfo = (running) => Object.fromEntries(Object.entries(running).map(([name, is]) => {
+    const [Image, project, service, number = '1'] = [].concat(is);
+    return [name, { info: { Config: { Image, Labels: project ? { 'com.docker.compose.project': project, 'com.docker.compose.service': service, 'com.docker.compose.container-number': number } : null } } }];
+}));
 // The page's load: its folders from read.php, then the rename pass over what Docker runs now
 const pageLoad = (running) => {
     posted.length = 0;
@@ -69,31 +73,57 @@ server('update_ids.php', 'POST', posted[0].fields);
 pageLoad(RUNNING);
 check('and the load after that posts nothing: the page and the file agree', posted.length === 0, posted);
 
-// Two containers on one image, one of them in the folder. Its Compose stack goes down: the other, in no folder, is not it renamed
+// One folder that holds app-db; its members after a page load that also sent the server what it found
 const disk = (folders) => fs.writeFileSync(path.join(config, 'docker.json'), JSON.stringify(folders));
 const visit = (running) => { const folders = pageLoad(running); posted.forEach((p) => server('update_ids.php', 'POST', p.fields)); return folders.s.containers.join(); };
-const stack = (more) => disk({ s: folder('Stack', ['app-db'], more) });
-stack({ containerImages: { 'app-db': 'redis' } });
+const known = () => { const { containers, containerImages, sameImage } = onDisk().s; return JSON.stringify([containers.join(), containerImages, sameImage]); };
+const saved = (image, more) => disk({ s: folder('Stack', ['app-db'], { containerImages: { 'app-db': image }, ...more }) });
+
+// Containers known by their image: the ones on it at the last load are not the member renamed
+saved('redis');
 visit({ 'app-db': 'redis', cache: 'redis', other: 'img/o' });
-check('the page tells the server once which other containers have a member\'s image', JSON.stringify(onDisk().s.sameImage) === '{"app-db":["cache"]}'
-    && visit({ 'app-db': 'redis', cache: 'redis', other: 'img/o' }) === 'app-db' && posted.length === 0, onDisk().s);
-check('a member whose stack is down keeps its place: a container that was there beside it is not it renamed',
-    visit({ cache: 'redis' }) === 'app-db' && onDisk().s.containers.join() === 'app-db', onDisk().s);
+check('the page tells the server once which other containers have a member\'s image', known() === '["app-db",{"app-db":"redis"},{"app-db":["cache"]}]'
+    && visit({ other: 'img/o', cache: 'redis', 'app-db': 'redis' }) === 'app-db' && posted.length === 0, onDisk().s);
+check('a member that is gone keeps its place on every load: a container that was there beside it is not it renamed',
+    visit({ cache: 'redis' }) === 'app-db' && visit({ cache: 'redis' }) === 'app-db' && onDisk().s.containers.join() === 'app-db', onDisk().s);
+check('a new name on that image is it renamed', visit({ 'app-db2': 'redis', cache: 'redis' }) === 'app-db2'
+    && known() === '["app-db2",{"app-db2":"redis"},{"app-db2":["cache"]}]', onDisk().s);
+
+saved('redis');
+visit({ 'app-db': 'redis', 'app-db2': 'redis' });
 visit({ 'app-db': 'redis' });
-check('nor is it after a load on which only the member was there', visit({ cache: 'redis' }) === 'app-db', onDisk().s);
-check('a new name on that image is it renamed, and takes over what is known of the others', visit({ 'app-db2': 'redis', cache: 'redis' }) === 'app-db2'
-    && onDisk().s.containers.join() === 'app-db2' && JSON.stringify([onDisk().s.containerImages, onDisk().s.sameImage]) === '[{"app-db2":"redis"},{"app-db2":["cache"]}]', onDisk().s);
+check('a container that was deleted is forgotten', known() === '["app-db",{"app-db":"redis"},null]', onDisk().s);
+check('so a member that then gets its name is followed', visit({ 'app-db2': 'redis' }) === 'app-db2' && onDisk().s.containers.join() === 'app-db2', onDisk().s);
+
+saved('redis');
+check('of two new names on the image neither is taken, not even once the other is gone', visit({ one: 'redis', two: 'redis' }) === 'app-db' && visit({ two: 'redis' }) === 'app-db', onDisk().s);
+
+disk({ s: folder('Stack', ['app-db'], { containerImages: { 'app-db': 'redis' } }), b: folder('Other', ['cache'], { containerImages: { cache: 'redis' } }) });
+visit({ cache: 'redis' });
+disk({ s: onDisk().s, b: folder('Other', []) });
+check('nor is one that another folder held while the member was gone, once it is taken out of there', visit({ cache: 'redis' }) === 'app-db', onDisk().s);
 
 // The image a member is known by follows its container, or the pages would look for the old one
-stack({ containerImages: { 'app-db': 'redis:6' } });
+saved('redis:6');
 visit({ 'app-db': 'redis:7', cache: 'redis:7', old: 'redis:6' });
-check('a member that got another tag is known by the new image', onDisk().s.containerImages['app-db'] === 'redis:7' && visit({ old: 'redis:6', cache: 'redis:7' }) === 'app-db'
-    && visit({ old: 'redis:6', cache: 'redis:7', renamed: 'redis:7' }) === 'renamed', onDisk().s);
+check('a member that got another tag is known by the new image and the containers on that', known() === '["app-db",{"app-db":"redis:7"},{"app-db":["cache"]}]'
+    && visit({ old: 'redis:6', cache: 'redis:7' }) === 'app-db' && visit({ old: 'redis:6', cache: 'redis:7', renamed: 'redis:7' }) === 'renamed', onDisk().s);
 
-// Containers that come and go under new names (build runners) do not make the file grow without end
-stack({ containerImages: { 'app-db': 'runner' } });
-for (let i = 0; i < 4; i++) visit(Object.fromEntries([['app-db', 'runner'], ...Array.from({ length: 20 }, (_, n) => [`run-${i}-${n}`, 'runner'])]));
-check('50 such names are kept at most, and then nothing more is sent', onDisk().s.sameImage['app-db'].length === 50 && posted.length === 0, onDisk().s.sameImage);
+for (const bad of [{ 'app-db': 5 }, { 'app-db': 'cache' }, [], 'x']) {
+    saved('redis', { sameImage: bad });
+    check(`an entry in a shape it does not take does not stop the page: ${JSON.stringify(bad)}`, visit({ 'app-db': 'redis', cache: 'redis' }) === 'app-db' && known().endsWith('{"app-db":["cache"]}]'), onDisk().s);
+}
+
+// Containers known by their Compose service: a stack that is down gives its place to no other container
+saved('redis');
+visit({ 'app-db': ['redis', 'app', 'db'], cache: ['redis', 'shop', 'cache'] });
+check('a Compose container is known by its service, whatever else has its image', known() === '["app-db",{"app-db":"compose:app/db/1"},null]', onDisk().s);
+check('while its stack is down, no container that comes up on its image takes its place, by Compose or not',
+    visit({ cache: ['redis', 'shop', 'cache'] }) === 'app-db' && visit({ 'shop-db': ['redis', 'shop', 'db'], plain: 'redis' }) === 'app-db' && posted.length === 0, onDisk().s);
+check('it is followed when its container_name changes, also on another image', visit({ 'my-db': ['redis:8', 'app', 'db'], 'app-db-2': ['redis', 'app', 'db', '2'] }) === 'my-db'
+    && known() === '["my-db",{"my-db":"compose:app/db/1"},null]', onDisk().s);
+saved('redis');
+check('a stack that is down on the first load after the update: no Compose container takes its place', visit({ cache: ['redis', 'shop', 'cache'] }) === 'app-db', onDisk().s);
 
 // The VMs page finds a rename by UUID. It leaves a name that some folder lists already where it is, as the Docker pass and the server do
 const vmPass = (folders, vms) => {

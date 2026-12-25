@@ -44,7 +44,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
     w.eval(JQUERY);
     const $ = w.$;
     const info = Object.fromEntries(containers.map((Name) => [Name, type === 'vm' ? { name: Name, icon: '', uuid: `u-${Name}` }
-        : { ...raw[Name], info: { Name, Config: { Image: raw[Name]?.info?.Config?.Image || `img/${Name}`, Labels: {} } } }]));
+        : { ...raw[Name], info: { Name, Config: { Image: `img/${Name}`, Labels: {}, ...raw[Name]?.info?.Config } } }]));
     $.get = (url) => {
         const d = $.Deferred();
         if (url.includes('/server/read.php')) d.resolve(JSON.stringify(folders));
@@ -244,11 +244,12 @@ const check = (label, ok, detail) => {
         ed.typeRegex('gone');
         check(`${type}: and a regex does not pick it up again`, ed.rows() === 'web, db, (plex)', ed.rows());
     }
-    // Two stacks on one image, one of them down: the pages tell a renamed container by its image
+    // Two containers on one image, one of them gone: the pages tell a renamed container by its image
     {
         const redis = { info: { Config: { Image: 'redis' } } };
+        // The tab the editor is opened from has seen what else is on the image
         const edit = (containers, more) => openEditor({ id: 'A', containers: ['app', 'cache', 'spare'], raw: { cache: redis, spare: redis },
-            folders: { A: { name: 'Apps', regex: '', containers, containerImages: { gone: 'redis' }, sameImage: { gone: ['down'] } }, ...more } });
+            folders: { A: { name: 'Apps', regex: '', containers, containerImages: { gone: 'redis' }, sameImage: { gone: ['cache', 'spare'], cache: ['spare'] } }, ...more } });
         const held = { B: { name: 'B', regex: '', containers: ['spare'] } };
         const out = await edit(['gone', 'cache'], held);
         out.tick('cache', false);
@@ -264,9 +265,13 @@ const check = (label, ok, detail) => {
         await vm.save();
         check('a VM keeps its UUID, which no other has: its rename is found', vm.afterPageLoad() === 'new', vm.savedFolder());
         const s = alone.savedFolder();
-        check('Save keeps what is known of a missing member and adds the others on its image that the editor lists',
-            JSON.stringify([s.containerImages, s.sameImage]) === '[{"gone":"redis","cache":"redis"},{"gone":["down","cache"]}]', s);
-        check('with no such container free, the image is kept, so that a rename is still found', alone.savedFolder().containerImages.gone === 'redis' && alone.afterPageLoad() === 'gone,cache', alone.savedFolder());
+        check('Save keeps what the pages know of its members, a missing one too',
+            JSON.stringify([s.containerImages, s.sameImage]) === '[{"gone":"redis","cache":"redis"},{"gone":["cache","spare"],"cache":["spare"]}]', s);
+        check('and nothing of one that was switched off', JSON.stringify([out.savedFolder().containerImages, out.savedFolder().sameImage]) === '[{"gone":"redis"},{"gone":["cache","spare"]}]', out.savedFolder());
+        const labels = { 'com.docker.compose.project': 'app', 'com.docker.compose.service': 'db' };
+        const stack = await openEditor({ id: 'A', containers: ['db'], raw: { db: { info: { Config: { Image: 'redis', Labels: labels } } } }, folders: { A: { name: 'Apps', regex: '', containers: ['db'] } } });
+        await stack.save();
+        check('a Compose container is saved by its service', stack.savedFolder().containerImages.db === 'compose:app/db/1', stack.savedFolder());
     }
     // Members a regex or a label takes in have no row while they do not exist
     {

@@ -73,6 +73,11 @@
         const compose = ct?.Labels?.['com.docker.compose.project'];
         return { image: typeof image === 'string' ? image : '', compose: typeof compose === 'string' ? compose : '', networks: [...new Set(networks)] };
     };
+    // What a container is known by after a rename, which gives it a new ID on Unraid: its Compose service, or its image
+    window.fv3ContainerIdentity = (ct) => {
+        const config = ct?.info?.Config, label = (key) => config?.Labels?.[`com.docker.compose.${key}`];
+        return label('project') && label('service') ? `compose:${label('project')}/${label('service')}/${label('container-number') || 1}` : config?.Image || '';
+    };
     // The Match a folder's regex reads: a VM folder (docker false) and an unknown value read the name
     window.fv3MatchSource = (folder, docker = true) => (docker && ['image', 'network', 'compose'].includes(folder?.regexMatch) ? folder.regexMatch : 'name');
     // fn(name, facts) for a folder; null for a blank regex, and throws on one that does not compile. A VM folder (docker false) matches names

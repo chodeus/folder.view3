@@ -11,22 +11,17 @@ window.escapeHtml = window.escapeHtml || ((str) => {
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 });
 
-// Rename detection: VMs match by UUID (persists across renames). Docker matches by image
-// (Unraid recreates containers with new IDs on rename), but never a container seen beside the member on its image (sameImage).
+// Finds the members that got another name: a VM by its UUID, a container by fv3ContainerIdentity. An image can have other containers:
+// those that were there on the last load (sameImage) are never the renamed one
 window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((folders, containersInfo, type) => {
-    const uuidIndex = {};
-    const imageIndex = {};
+    const identity = type === 'vm' ? 'containerIds' : 'containerImages';
+    const identityOf = (ct) => type === 'vm' ? ct.uuid : fv3ContainerIdentity(ct);
+    const namesOf = Object.create(null);
     for (const [name, ct] of Object.entries(containersInfo)) {
-        if (type === 'vm') {
-            if (ct.uuid) uuidIndex[ct.uuid] = name;
-        } else {
-            const img = ct.info?.Config?.Image || '';
-            if (img) {
-                if (!imageIndex[img]) imageIndex[img] = [];
-                imageIndex[img].push(name);
-            }
-        }
+        const id = identityOf(ct);
+        if (id) (namesOf[id] = namesOf[id] || []).push(name);
     }
+    const beside = (folder, name) => Array.isArray(folder.sameImage?.[name]) ? folder.sameImage[name] : [];
     const claimedNames = new Set();
     for (const folder of Object.values(folders)) {
         if (!Array.isArray(folder.containers)) continue;
@@ -42,32 +37,15 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
         for (let i = 0; i < folder.containers.length; i++) {
             const oldName = folder.containers[i];
             if (containersInfo[oldName]) continue;
-            let newName = null;
-            if (type === 'vm') {
-                const storedId = folder.containerIds?.[oldName];
-                const candidate = storedId ? uuidIndex[storedId] : null;
-                if (candidate && !claimedNames.has(candidate)) newName = candidate;
-            } else {
-                const storedImage = folder.containerImages?.[oldName];
-                if (storedImage) {
-                    const beside = folder.sameImage?.[oldName] || [];
-                    const candidates = (imageIndex[storedImage] || []).filter(n => !claimedNames.has(n) && !beside.includes(n));
-                    if (candidates.length === 1) newName = candidates[0];
-                }
-            }
-            if (!newName) continue;
+            const candidates = (namesOf[folder[identity]?.[oldName]] || []).filter(n => !claimedNames.has(n) && !beside(folder, oldName).includes(n));
+            if (candidates.length !== 1) continue;
+            const newName = candidates[0];
             folder.containers[i] = newName;
             claimedNames.add(newName);
-            if (type === 'vm' && folder.containerIds) {
-                folder.containerIds[newName] = folder.containerIds[oldName];
-                delete folder.containerIds[oldName];
-            }
-            if (type === 'docker') {
-                for (const known of [folder.containerImages, folder.sameImage]) {
-                    if (!known?.[oldName]) continue;
-                    known[newName] = known[oldName];
-                    delete known[oldName];
-                }
+            for (const known of [folder[identity], folder.sameImage]) {
+                if (!known?.[oldName]) continue;
+                known[newName] = known[oldName];
+                delete known[oldName];
             }
             if (folder.hidden_preview && Array.isArray(folder.hidden_preview)) {
                 const hIdx = folder.hidden_preview.indexOf(oldName);
@@ -76,26 +54,22 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
             note(folderId).renames[oldName] = newName;
         }
     }
-    // What each member that is there now is known by. A migrated folder (folder.view2) has none of it, and a container can get another tag
+    // What the next load needs. A migrated folder (folder.view2) has none of it, and a container can get another tag
     for (const [folderId, folder] of Object.entries(folders)) {
         if (!Array.isArray(folder.containers)) continue;
         for (const name of folder.containers) {
             const ct = containersInfo[name];
-            if (!ct) continue;
-            if (type === 'vm') {
-                if (!ct.uuid) continue;
-                if (!folder.containerIds) folder.containerIds = {};
-                if (folder.containerIds[name] !== ct.uuid) { folder.containerIds[name] = ct.uuid; note(folderId).identity[name] = ct.uuid; }
-            } else {
-                const img = ct.info?.Config?.Image || '';
-                if (!img) continue;
-                if (!folder.containerImages) folder.containerImages = {};
-                if (folder.containerImages[name] !== img) { folder.containerImages[name] = img; note(folderId).identity[name] = img; }
-                // 50 at most: build runners come and go under new names
-                const beside = folder.sameImage?.[name] || [];
-                const more = imageIndex[img].filter(n => n !== name && !beside.includes(n)).slice(0, Math.max(0, 50 - beside.length));
-                if (more.length) { folder.sameImage = { ...folder.sameImage, [name]: [...beside, ...more] }; note(folderId).sameImage[name] = more; }
+            const id = ct ? identityOf(ct) : folder[identity]?.[name];
+            if (!id) continue;
+            if (folder[identity]?.[name] !== id) {
+                folder[identity] = { ...folder[identity], [name]: id };
+                note(folderId).identity[name] = id;
             }
+            if (type === 'vm') continue;
+            const others = (namesOf[id] || []).filter(n => n !== name).sort();
+            if (JSON.stringify(others) === JSON.stringify(beside(folder, name))) continue;
+            folder.sameImage = { ...folder.sameImage, [name]: others };
+            note(folderId).sameImage[name] = others;
         }
     }
     if (Object.keys(found).length && typeof $ !== 'undefined') {

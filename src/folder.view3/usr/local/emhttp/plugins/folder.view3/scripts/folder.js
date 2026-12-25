@@ -111,7 +111,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
                 'Name': e.info.Name,
                 'Icon': e.info.Config?.Labels?.['net.unraid.docker.icon'],
                 'Label': e.info.Config?.Labels?.['folder.view3'],
-                'Image': e.info.Config?.Image || '',
+                'Identity': fv3ContainerIdentity(e),
                 'Facts': fv3MatchFacts(e)
             }
         };
@@ -121,7 +121,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
                 'Name': e.name,
                 'Icon': e.icon,
                 'Label': undefined,
-                'ContainerId': e.uuid || ''
+                'Identity': e.uuid || ''
             }
         };
     }
@@ -178,7 +178,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
             const index = choose.findIndex((e) => e.Name === ct);
             // A member that is not there now (its Compose stack is down, say) stays one, with what it is known by after a rename
             selected.push(index > -1 ? choose.splice(index, 1)[0]
-                : { Name: ct, Absent: true, Image: currFolder.containerImages?.[ct], ContainerId: currFolder.containerIds?.[ct] });
+                : { Name: ct, Absent: true, Identity: currFolder[type === 'vm' ? 'containerIds' : 'containerImages']?.[ct] });
         };
 
         hiddenPreview = currFolder.hidden_preview || [];
@@ -536,14 +536,8 @@ const fv3Listed = () => [...selected, ...selectedRegex, ...choose];
 // Those of the names that a regex or a label takes in and that do not exist now: no row stands for them
 const fv3Missing = (names) => (names || []).filter((name) => !knownNames.has(name));
 
-// Name => the UUID or image that tells a rename
-const fv3MemberIdentity = (members, key) => Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key]).map((el) => [el.Name, el[key]]));
-
-// Name => the other containers seen on its image, now or before: fv3ResolveRenamedContainers takes none of them for that member
-const fv3SameImage = (members) => {
-    const seen = (el) => [...new Set([...(knownSameImage[el.Name] || []), ...fv3Listed().filter((o) => !o.Absent && o.Name !== el.Name && o.Image === el.Image).map((o) => o.Name)])];
-    return Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el.Image).map((el) => [el.Name, seen(el)]).filter(([, others]) => others.length));
-};
+// Name => the UUID, Compose service or image that tells a rename
+const fv3MemberIdentity = (members) => Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el.Identity).map((el) => [el.Name, el.Identity]));
 
 // Serializes the form to a folder object, posts it, then returns to the tab. Returns whether it was saved
 const fv3SaveFolder = async (e) => {
@@ -601,9 +595,9 @@ const fv3SaveFolder = async (e) => {
         regexMatch: type === 'docker' ? e.regex_match.value : 'name',
         regexIgnoreCase: e.regex_ignore_case.checked,
         containers: members,
-        containerIds: type === 'vm' ? fv3MemberIdentity(members, 'ContainerId') : undefined,
-        containerImages: type === 'docker' ? fv3MemberIdentity(members, 'Image') : undefined,
-        sameImage: type === 'docker' ? fv3SameImage(members) : undefined,
+        containerIds: type === 'vm' ? fv3MemberIdentity(members) : undefined,
+        containerImages: type === 'docker' ? fv3MemberIdentity(members) : undefined,
+        sameImage: type === 'docker' ? Object.fromEntries(Object.entries(knownSameImage).filter(([name]) => members.includes(name))) : undefined,
         hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val()), ...fv3Missing(hiddenPreview)],
         actions
     }

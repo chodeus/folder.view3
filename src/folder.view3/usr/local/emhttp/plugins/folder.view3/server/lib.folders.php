@@ -176,8 +176,8 @@
         });
     }
 
-    // What a Docker, VMs or Dashboard page found at load, per folder: `renames` (old name => new), `identity` (name => the image or
-    // UUID to know it by) and `sameImage` (name => other containers seen on its image), applied to the folder as it is on disk. Whole lists from a page's copy are not taken
+    // What a Docker, VMs or Dashboard page found at load, per folder: `renames` (old name => new), `identity` (name => the image,
+    // Compose service or UUID to know it by) and `sameImage` (name => the others on its image), applied to the folder as it is on disk
     function updateFolderIds(string $type, string $data) : void {
         $updates = json_decode($data, true);
         // A JSON list is not a report: its positions would be read as folder ids. Told by the text: a map keyed "0" decodes the same
@@ -235,11 +235,11 @@
             $folder[$identity][$name] = $value;
         }
         foreach (is_array($patch['sameImage'] ?? null) ? $patch['sameImage'] : [] as $name => $others) {
-            $others = array_filter(is_array($others) ? $others : [], 'is_string');
-            if (!$others || $find($name) === null) continue;
-            if (!is_array($folder['sameImage'] ?? null)) $folder['sameImage'] = [];
-            $before = is_array($folder['sameImage'][$name] ?? null) ? $folder['sameImage'][$name] : [];
-            $folder['sameImage'][$name] = array_values(array_unique([...$before, ...$others]));
+            if (!is_array($others) || $others !== array_filter($others, 'is_string') || $find($name) === null) continue;
+            $known = is_array($folder['sameImage'] ?? null) ? $folder['sameImage'] : [];
+            unset($known[$name], $folder['sameImage']);
+            if ($others) $known[$name] = array_values($others);
+            if ($known) $folder['sameImage'] = $known;
         }
         return $folder;
     }
