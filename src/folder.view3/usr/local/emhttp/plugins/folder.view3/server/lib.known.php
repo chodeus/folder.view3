@@ -15,12 +15,15 @@
             if (preg_match($volume ? '#^(?![0-9a-f]{64}$).#' : '#^/(mnt|boot)/#', $from)) $data[] = [$from, $mount['Destination'] ?? ''];
         }
         sort($data);
+        $hash = fn(array $value): string => md5(json_encode($value, JSON_INVALID_UTF8_SUBSTITUTE));
         // One that `docker compose run` made has its service's labels and is not it
         $service = $label('oneoff') !== 'True';
         return array_filter([
             'image' => $image,
-            // Hashed: a command can hold a password. The image goes in without its tag
-            'data' => $data ? md5(json_encode([preg_replace('#[:@][^/]*$#', '', $image), $details['Path'] ?? '', $details['Args'] ?? [], $data], JSON_INVALID_UTF8_SUBSTITUTE)) : '',
+            // The image goes in without its tag
+            'data' => $data ? $hash([preg_replace('#[:@][^/]*$#', '', $image), $data]) : '',
+            // Hashed: a command can hold a password
+            'command' => $data ? $hash([$details['Path'] ?? '', $details['Args'] ?? []]) : '',
             'project' => $label('project'),
             'service' => $service ? $label('service') : '',
             'number' => $service ? $label('container-number') : '',
@@ -67,7 +70,7 @@
         foreach (is_array($decoded) && !array_is_list($decoded) ? $decoded : [] as $name => $origin) {
             if (!is_array($origin)) continue;
             $clean = [];
-            foreach (['image', 'data', 'project', 'service', 'number', 'dir', 'files'] as $key) {
+            foreach (['image', 'data', 'command', 'project', 'service', 'number', 'dir', 'files'] as $key) {
                 if (is_string($origin[$key] ?? null) && $origin[$key] !== '') $clean[$key] = $origin[$key];
             }
             $was = is_array($origin['was'] ?? null) ? array_values(array_filter($origin['was'], 'is_string')) : [];
