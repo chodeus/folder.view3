@@ -14,6 +14,8 @@
 <script src="/plugins/folder.view3/scripts/include/jquery.i18n.emitter.js"></script>
 <script src="/plugins/folder.view3/scripts/include/jquery.i18n.emitter.bidi.js"></script>
 <script>
+    // The style sheets' mark of a light theme: Unraid 7.0 has no colour variables and names its theme nowhere on the page
+    document.documentElement.classList.toggle('fv3-light', <?= json_encode(in_array($display['theme'] ?? '', ['white', 'azure'], true)) ?>);
     // A value as a JavaScript string literal inside an inline on*= handler: the browser decodes HTML entities
     // before parsing the attribute as JS, so the JSON form is escaped whole and supplies its own quotes
     window.fv3JsArg = (v) => escapeHtml(JSON.stringify(String(v ?? '')));

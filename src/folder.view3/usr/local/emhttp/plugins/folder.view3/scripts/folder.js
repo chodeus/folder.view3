@@ -31,6 +31,8 @@ let choose = [];
 let selectedRegex = [];
 let selected = [];
 let hiddenPreview = [];
+// What exists, and the folder's own members: any other name a folder holds is one its regex or label took in, gone for now
+const knownNames = new Set();
 let labelFolderNames = new Set();
 let otherExplicitMembers = new Set();
 let regexHeld = new Map();
@@ -125,6 +127,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
     choose = Object.values(fv3SafeParse(await $.get(`/plugins/folder.view3/server/read_info.php?type=${type}`).promise(), {})).map(typeFilter);
     const allNames = choose.map(e => e.Name);
+    allNames.forEach((name) => knownNames.add(name));
     const factsOf = Object.fromEntries(choose.map(e => [e.Name, e.Facts]));
 
     // Not caught here: without them the form would hold, and save, other values than the pages draw
@@ -169,6 +172,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         form.regex_ignore_case.checked = currFolder.regexIgnoreCase === true;
         form.regex.value = currFolder.regex;
         for (const ct of currFolder.containers) {
+            knownNames.add(ct);
             const index = choose.findIndex((e) => e.Name === ct);
             // A member that is not there now (its Compose stack is down, say) stays one, with what it is known by after a rename
             selected.push(index > -1 ? choose.splice(index, 1)[0]
@@ -527,11 +531,8 @@ const submitForm = async (e) => {
 
 const fv3Listed = () => [...selected, ...selectedRegex, ...choose];
 
-// Names the table has no row for: what a regex or a label takes in has none while it does not exist
-const fv3NotListed = (names) => {
-    const listed = new Set(fv3Listed().map((el) => el.Name));
-    return (names || []).filter((name) => !listed.has(name));
-};
+// Those of the names that a regex or a label takes in and that do not exist now: no row stands for them
+const fv3Missing = (names) => (names || []).filter((name) => !knownNames.has(name));
 
 // Name => the UUID or image that tells a rename. A member that does not exist now goes without an image that a container in no
 // folder's list has too: fv3ResolveRenamedContainers would take that one for the renamed member
@@ -599,7 +600,7 @@ const fv3SaveFolder = async (e) => {
         containers: members,
         containerIds: type === 'vm' ? fv3MemberIdentity(members, 'ContainerId') : undefined,
         containerImages: type === 'docker' ? fv3MemberIdentity(members, 'Image') : undefined,
-        hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val()), ...fv3NotListed(hiddenPreview)],
+        hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val()), ...fv3Missing(hiddenPreview)],
         actions
     }
     try {
@@ -688,8 +689,9 @@ const customAction = (action = undefined) => {
     const selectCt = $('.action-subject [name="action_elements"]');
     selectCt.children().remove();
     const listed = [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val()), ...selectedRegex.map(e => e.Name)];
-    const absent = new Set([...fv3NotListed(config.conatiners), ...selected.filter((el) => el.Absent).map((el) => el.Name)]);
-    [...listed, ...fv3NotListed(config.conatiners)].forEach((e) => {
+    const missing = fv3Missing(config.conatiners);
+    const absent = new Set([...missing, ...selected.filter((el) => el.Absent).map((el) => el.Name)]);
+    [...listed, ...missing].forEach((e) => {
         const text = absent.has(e) ? `${e} (${fv3I18nOr('member-absent', 'Does not exist now')})` : e;
         selectCt.append(`<option value="${escapeHtml(e)}"${config.conatiners?.includes(e) ? ' selected' : ''}>${escapeHtml(text)}</option>`);
     });

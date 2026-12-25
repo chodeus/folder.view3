@@ -924,12 +924,12 @@
                 window._fv3ThemeUpdateCache[theme.name] = hasUpdate ? 'update' : 'current';
                 try { localStorage.setItem('fv3_theme_update_cache', JSON.stringify(window._fv3ThemeUpdateCache)); } catch(e) {}
                 if (hasUpdate) {
-                    checkEl.innerHTML = '<span class="fv3-update-available"><i class="fa fa-cloud-download" style="color:#3b82f6"></i> <span data-i18n="update-ready" style="color:#3b82f6">' + escapeAttr(fv3I18nOr('update-ready', 'update ready')) + '</span></span>';
+                    checkEl.innerHTML = '<span class="fv3-update-available"><i class="fa fa-cloud-download"></i> <span data-i18n="update-ready">' + escapeAttr(fv3I18nOr('update-ready', 'update ready')) + '</span></span>';
                     const card = checkEl.closest('.fv3-theme-card');
                     const updateBtn = card?.querySelector('.fv3-theme-update');
                     if (updateBtn) updateBtn.style.display = '';
                 } else {
-                    checkEl.innerHTML = '<span class="fv3-update-current"><i class="fa fa-check" style="color:#4ecca3"></i> <span data-i18n="up-to-date" style="color:#4ecca3">' + escapeAttr(fv3I18nOr('up-to-date', 'up-to-date')) + '</span></span>';
+                    checkEl.innerHTML = '<span class="fv3-update-current"><i class="fa fa-check"></i> <span data-i18n="up-to-date">' + escapeAttr(fv3I18nOr('up-to-date', 'up-to-date')) + '</span></span>';
                 }
             } catch (e) {
                 console.warn('[FV3] Update check error for', theme.name, e);
@@ -1164,11 +1164,11 @@
                 container.querySelectorAll('.fv3-update-check[data-theme]').forEach(el => {
                     var status = window._fv3ThemeUpdateCache[el.dataset.theme];
                     if (status === 'update') {
-                        el.innerHTML = '<span class="fv3-update-available"><i class="fa fa-cloud-download" style="color:#3b82f6"></i> <span data-i18n="update-ready" style="color:#3b82f6">' + escapeAttr(fv3I18nOr('update-ready', 'update ready')) + '</span></span>';
+                        el.innerHTML = '<span class="fv3-update-available"><i class="fa fa-cloud-download"></i> <span data-i18n="update-ready">' + escapeAttr(fv3I18nOr('update-ready', 'update ready')) + '</span></span>';
                         var updateBtn = el.closest('.fv3-theme-card')?.querySelector('.fv3-theme-update');
                         if (updateBtn) updateBtn.style.display = '';
                     } else if (status === 'current') {
-                        el.innerHTML = '<span class="fv3-update-current"><i class="fa fa-check" style="color:#4ecca3"></i> <span data-i18n="up-to-date" style="color:#4ecca3">' + escapeAttr(fv3I18nOr('up-to-date', 'up-to-date')) + '</span></span>';
+                        el.innerHTML = '<span class="fv3-update-current"><i class="fa fa-check"></i> <span data-i18n="up-to-date">' + escapeAttr(fv3I18nOr('up-to-date', 'up-to-date')) + '</span></span>';
                     }
                 });
             }
@@ -1408,13 +1408,13 @@
                     span.style.cssText = 'opacity:0.7;padding-left:4px';
                     span.innerHTML = '<i class="fa fa-file-text-o" style="margin-right:6px;opacity:0.5"></i>' + escapeAttr(msg);
                 } else if (type === 'success') {
-                    span.style.color = 'hsl(var(--success, 120 40% 55%))';
+                    span.className = 'fv3-log-success';
                     span.textContent = msg;
                 } else if (type === 'error') {
-                    span.style.cssText = 'color:hsl(var(--error, 0 65% 55%));font-weight:bold';
+                    span.className = 'fv3-log-error';
                     span.textContent = msg;
                 } else if (type === 'warning') {
-                    span.style.color = 'var(--color-orange, #f0a30a)';
+                    span.className = 'fv3-log-warning';
                     span.textContent = msg;
                 } else {
                     span.textContent = msg;

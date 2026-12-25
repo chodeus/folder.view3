@@ -526,7 +526,7 @@ The Dashboard panel also adds:
 
 ### Advanced Preview Tooltip Background (changed 2026.05.21)
 
-The popup background used to inherit (often resolving to transparent). It now resolves to `var(--background-color, rgb(29, 27, 27))` — Unraid's theme-aware page background. Customizers who were previously setting `.preview-outbox { background-color: ... }` continue to work; the change just gives a sensible default when no override is present.
+The popup background used to inherit (often resolving to transparent). It now resolves to `var(--fv3-page-bg)`: Unraid's theme-aware page background, `var(--background-color)`, or on Unraid 7.0, which has no such variable, a dark grey, a light one on the White and Azure themes. Customizers who were previously setting `.preview-outbox { background-color: ... }` continue to work; the change just gives a sensible default when no override is present.
 
 The outer `.tooltipster-base` is now `background: transparent;` so the tooltipster arrow appears clean without a surrounding box. The actual popup surface comes from `.preview-outbox`.
 
