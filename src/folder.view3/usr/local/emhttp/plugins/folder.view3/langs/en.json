@@ -191,7 +191,7 @@
     "folder-order-load-failed": "Could not load folder order. Try refreshing the page.",
     "list-load-failed": "Could not load the list. Try refreshing the page.",
     "settings-load-failed": "Could not load the settings. Try refreshing the page.",
-    "css-config-damaged": "css-config.json is damaged, so your CSS settings could not be read. Reset to Defaults or Import Config replaces the file.",
+    "css-config-damaged": "css-config.json is damaged, so your CSS settings could not be read. To replace the file, use Reset to Defaults, or Import Config and then Save.",
     "member-absent": "Does not exist now",
     "member-absent-tooltip": "This container or VM does not exist now. It stays in the folder and shows again when it is back. Turn off Included to take it out.",
     "reset-order-failed": "Could not reset the folder order. Try again.",

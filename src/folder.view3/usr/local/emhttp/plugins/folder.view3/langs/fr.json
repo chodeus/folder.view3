@@ -191,7 +191,7 @@
     "folder-order-load-failed": "Impossible de charger l'ordre des dossiers. Rechargez la page.",
     "list-load-failed": "Impossible de charger la liste. Rechargez la page.",
     "settings-load-failed": "Impossible de charger les paramètres. Rechargez la page.",
-    "css-config-damaged": "css-config.json est endommagé, vos réglages CSS n'ont donc pas pu être lus. « Réinitialiser les valeurs par défaut » ou « Importer la configuration » remplace le fichier.",
+    "css-config-damaged": "css-config.json est endommagé, vos réglages CSS n'ont donc pas pu être lus. Pour remplacer le fichier, utilisez « Réinitialiser les valeurs par défaut », ou « Importer la configuration » puis « Enregistrer ».",
     "member-absent": "N'existe pas actuellement",
     "member-absent-tooltip": "Ce conteneur ou cette VM n'existe pas actuellement. Il reste dans le dossier et réapparaîtra dès qu'il existera de nouveau. Désactivez « Inclus » pour le retirer.",
     "reset-order-failed": "Impossible de réinitialiser l'ordre des dossiers. Réessayez.",

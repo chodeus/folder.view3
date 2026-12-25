@@ -858,7 +858,7 @@
         return $discard(['applied' => $applied]);
     }
 
-    // 'null' for a file that is there but holds no config: the page must not take it for an empty one and save over it
+    // 'null' for a file that cannot be read or holds no JSON config: the page must not take it for an empty one and save over it
     function readCssConfig() : string {
         global $configDir;
         $path = "$configDir/css-config.json";

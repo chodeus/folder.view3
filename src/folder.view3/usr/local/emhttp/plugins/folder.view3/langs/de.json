@@ -191,7 +191,7 @@
     "folder-order-load-failed": "Die Ordnerreihenfolge konnte nicht geladen werden. Lade die Seite neu.",
     "list-load-failed": "Die Liste konnte nicht geladen werden. Lade die Seite neu.",
     "settings-load-failed": "Die Einstellungen konnten nicht geladen werden. Lade die Seite neu.",
-    "css-config-damaged": "css-config.json ist beschädigt, daher konnten deine CSS-Einstellungen nicht gelesen werden. „Auf Standardwerte zurücksetzen“ oder „Konfiguration importieren“ ersetzt die Datei.",
+    "css-config-damaged": "css-config.json ist beschädigt, daher konnten deine CSS-Einstellungen nicht gelesen werden. Um die Datei zu ersetzen, nutze „Auf Standardwerte zurücksetzen“ oder „Konfiguration importieren“ und danach „Speichern“.",
     "member-absent": "Existiert derzeit nicht",
     "member-absent-tooltip": "Dieser Container oder diese VM existiert derzeit nicht. Er bleibt im Ordner und wird wieder angezeigt, sobald es ihn wieder gibt. Schalte „Enthalten“ aus, um ihn zu entfernen.",
     "reset-order-failed": "Die Ordnerreihenfolge konnte nicht zurückgesetzt werden. Versuche es erneut.",

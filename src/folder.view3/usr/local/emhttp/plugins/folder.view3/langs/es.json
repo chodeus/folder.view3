@@ -191,7 +191,7 @@
     "folder-order-load-failed": "No se pudo cargar el orden de las carpetas. Recarga la página.",
     "list-load-failed": "No se pudo cargar la lista. Recarga la página.",
     "settings-load-failed": "No se pudo cargar la configuración. Recarga la página.",
-    "css-config-damaged": "css-config.json está dañado, por lo que no se pudieron leer tus ajustes de CSS. «Restablecer valores predeterminados» o «Importar configuración» reemplaza el archivo.",
+    "css-config-damaged": "css-config.json está dañado, por lo que no se pudieron leer tus ajustes de CSS. Para reemplazar el archivo, usa «Restablecer valores predeterminados», o «Importar configuración» y después «Guardar».",
     "member-absent": "No existe ahora",
     "member-absent-tooltip": "Este contenedor o VM no existe ahora. Permanece en la carpeta y se mostrará de nuevo cuando vuelva a existir. Desactiva \"Incluido\" para quitarlo.",
     "reset-order-failed": "No se pudo restablecer el orden de las carpetas. Inténtalo de nuevo.",
