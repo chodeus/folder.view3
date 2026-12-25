@@ -566,6 +566,8 @@ const MENUS = [
     ['with an item more in the submenu', 'ul > li:first', ['one', 'three']],
     ['with a link inside a label', '> li:first > a', ['one', 'three']],
 ];
+// Unraid's context.js fades each menu out at a click, and hides every menu as that ends, one opened meanwhile too
+const menusGone = (tab) => tab.waitForFunction(() => !$('.dropdown-context').is(':animated, :visible'), null, { timeout: 5000 });
 async function menuRunsOneAction(tab, v) {
     const { where, page } = v;
     const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
@@ -574,6 +576,7 @@ async function menuRunsOneAction(tab, v) {
     await tab.waitForFunction(() => !document.querySelector('.tooltipster-base'), null, { timeout: 5000 }).catch(() => { throw new Error('the advanced preview did not close within 5 s'); });
     // The click on the icon builds the menu: every id the same, or every id its own
     const openMenu = async (oneId) => {
+        await menusGone(tab);
         await tab.evaluate((oneId) => { const real = Math.random; let n = 0; Math.random = () => (oneId ? 0 : (n += 0.001) % 1); window.fv3Test.realRandom = () => { Math.random = real; }; }, oneId);
         await press(tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`), `${folder}'s icon`);
         await tab.evaluate(() => window.fv3Test.realRandom());
@@ -637,15 +640,16 @@ async function menuFromKeyboard(tab, v) {
         return `${el.closest('.dropdown-context') ? el.innerText.trim() : el.getAttribute('aria-label') || el.tagName} ${open}`;
     });
     await tab.evaluate(() => { window.fv3Test.menuPart = ''; window.fv3Test.ran = []; });
-    // A pointer on an item opens its submenu, and Unraid's context.js hides every menu as the fades of the clicks before end
+    // A pointer on an item opens its submenu
     await tab.mouse.move(0, 0);
-    await tab.waitForFunction(() => !$('.dropdown-context').is(':animated, :visible'), null, { timeout: 5000 });
+    await menusGone(tab);
     await icon.focus({ timeout: 5000 });
     for (const [what, keys, ran] of [
         ['the arrows, Home and End', [['Enter', 'one 1'], ['ArrowDown', 'two 1'], ['ArrowDown', 'more 1'], ['ArrowDown', 'one 1'], ['ArrowUp', 'more 1'], ['Home', 'one 1'], ['End', 'more 1']], ''],
         ['the submenu', [['ArrowRight', 'three 2'], ['ArrowDown', 'four 2'], ['ArrowLeft', 'more 1'], ['Enter', 'three 2'], ['Escape', 'more 1'], ['Escape', `${folder} 0`]], ''],
         ['Enter on an item', [['Space', 'one 1'], ['Enter', `${folder} 0`]], 'one'],
         ['Space on an item of the submenu', [['Enter', 'one 1'], ['End', 'more 1'], ['Space', 'three 2'], ['End', 'four 2'], ['Space', `${folder} 0`]], 'four'],
+        ['Ctrl held: no menu opened, no item left', [['Control+Enter', `${folder} 0`], ['Enter', 'one 1'], ['Control+ArrowDown', 'one 1'], ['Escape', `${folder} 0`]], ''],
     ]) {
         const wrong = [];
         for (const [key, want] of keys) {

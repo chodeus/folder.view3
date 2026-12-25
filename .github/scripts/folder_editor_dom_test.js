@@ -138,7 +138,9 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         toTop: (name) => { const tr = doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr'); tr.parentElement.prepend(tr); },
         // The control of <name>'s row that a selector finds; a key event where the focus is
         at: (name, selector) => doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').querySelector(selector),
-        key: (key, type = 'keydown', repeat = false) => doc.activeElement.dispatchEvent(new w.KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true })),
+        key: (key, type = 'keydown', init = {}) => doc.activeElement.dispatchEvent(new w.KeyboardEvent(type, { key, ...init, bubbles: true, cancelable: true })),
+        // <name>'s row dragged to the top as a browser tells it; jsdom has no layout, so each step lands on the first row
+        drag: (name, events) => { for (const type of events) { const e = new w.Event(type, { bubbles: true, cancelable: true }); e.clientY = 0; e.touches = [{ clientY: 0 }]; doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').dispatchEvent(e); } },
         // Apply clicked twice, as fast as a double click does, and once more while the tab's page is still loading
         saveTwice: async () => { const before = posts.length; await Promise.all([run('submitForm')(form), run('submitForm')(form)]); await run('submitForm')(form); return posts.slice(before); },
         // The members the folder the last Save sent has once a VMs page has loaded: the page's own rename detection
@@ -244,15 +246,24 @@ const check = (label, ok, detail) => {
         for (const key of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown']) { ed.key(key); steps.push(`${ed.rows().replace(', (held)', '')} ${handle.getAttribute('aria-valuetext')} ${ed.doc.activeElement === handle}`); }
         check('the arrows move the row one place, not past the ends nor to a hidden row, and it keeps the focus', steps.join('; ')
             === 'web, db, (cache) 3 / 3 true; web, (cache), db 2 / 3 true; (cache), web, db 1 / 3 true; (cache), web, db 1 / 3 true; web, (cache), db 2 / 3 true', steps);
+        for (const held of ['altKey', 'ctrlKey', 'metaKey']) ed.key('ArrowUp', 'keydown', { [held]: true });
+        check('with Alt, Ctrl or Meta held they leave the row', ed.rows() === 'web, (cache), db, (held)', ed.rows());
+        for (const [how, name, events, want] of [['mouse', 'db', ['dragstart', 'dragover', 'dragend'], 'db 1 / 3, web 2 / 3, cache 3 / 3'], ['touch', 'web', ['touchstart', 'touchmove', 'touchend'], 'web 1 / 3, db 2 / 3, cache 3 / 3']]) {
+            ed.drag(name, events);
+            const places = want.split(', ').map((row) => row.split(' ')[0]).map((row) => `${row} ${ed.at(row, '.fv3-row-handle').getAttribute('aria-valuetext')}`).join(', ');
+            check(`after a drag by ${how} each handle says the new place`, places === want, [places, ed.rows()]);
+        }
+        ed.at('cache', '.fv3-row-handle').focus();
+        ed.key('ArrowUp');
         ed.tick('cache');
         await ed.save();
-        check('Save sends that order', ed.savedFolder().containers.join() === 'web,cache,db', ed.savedFolder().containers);
+        check('Save sends the order set by keyboard', ed.savedFolder().containers.join() === 'web,cache,db', ed.savedFolder().containers);
 
         const icon = ed.at('db', 'span[role="button"]');
         let set = 0;
         icon.addEventListener('click', () => { set++; });
         icon.focus();
-        const pressed = ['Enter', ' ', 'a'].map((key) => { ed.key(key); ed.key(key, 'keydown', true); ed.key(key, 'keyup'); return set; });
+        const pressed = ['Enter', ' ', 'a'].map((key) => { ed.key(key); ed.key(key, 'keydown', { repeat: true }); ed.key(key, 'keyup'); return set; });
         check("a row's picture is a button that says what it does, and Enter and Space press it, once each", icon.getAttribute('aria-label') === "Use as the folder's icon: db"
             && ed.doc.activeElement === icon && icon.getAttribute('onclick') === 'setIconAsContainer(this)' && `${icon.tabIndex} ${pressed}` === '0 1,2,2', [icon.outerHTML.slice(0, 200), pressed]);
     }
