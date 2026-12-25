@@ -260,6 +260,9 @@ const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] &&
 // The advanced preview closed by a click below the page's end: the second theme's narrowest view, which has time left. The window is the first width's
 const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
+// The switches and fields of the folder editor and, in Docker's view, of the settings page: the third theme's narrowest view. The window is the first width's
+const fieldsView = (v) => LIST[v.page] && v.theme === THEMES[2] && v.width === SIZES[2][0];
+const FIELDS = { Docker: { spare: 'app-b', caught: 'app-d', folder: MEDIA }, VMs: { spare: 'Windows 11', caught: 'Home Assistant', folder: LAB } };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
 // One click in a folder's menu, one action: every page in each browser, at the first theme and the narrowest width
@@ -919,6 +922,11 @@ async function fv3Steps(tab, v) {
     if (toggleView(v)) await arrowColours(tab, v);
     if (nameRoomView(v)) await nameRoom(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
+    if (fieldsView(v)) {
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await formFields.editor(tab, v, EDITOR[page], FIELDS[page]);
+        if (page === 'Docker') await formFields.settings(tab, v, withCssTool);
+    }
     if (dragView(v)) await listRequestsFail(tab, v);
     if (dragView(v)) await foldersDrag(tab, v);
 }
@@ -1461,6 +1469,8 @@ async function widthsHold(tab, v) {
         }
     });
 }
+
+const formFields = require('./form_fields')({ check, load, press, settled });
 
 // The CSS tool's config for one check, which gets a function that saves other keys over it. Put back after it
 async function withCssTool(v, body) {

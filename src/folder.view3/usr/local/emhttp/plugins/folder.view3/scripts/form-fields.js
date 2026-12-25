@@ -1,0 +1,60 @@
+// The folder editor's and the settings page's switches and field names (loaded before folder.js and folderview3.js)
+
+const FV3_TOGGLE_CLASSES = 'fv3-toggle fv3-toggle-rounded fv3-toggle-material fv3-toggle-pill';
+
+// The CSS Tool's toggle style, '' until the page has read it
+let fv3SwitchStyle = '';
+
+// Unraid's switchButton fires a box's change event each time it draws it: held back, as the value is not new
+const fv3DrawQuietly = (draw) => {
+    const was = $.event.special.change;
+    $.event.special.change = { ...was, trigger: () => false };
+    try { draw(); } finally { $.event.special.change = was; }
+};
+
+// Draws each switch not yet drawn, or all of them in a new style. "default" is Unraid's own switchButton with the real checkbox
+// kept see-through over it for the keyboard and screen readers (.fv3-switch-box): the widget alone hides it from both
+const fv3DrawSwitches = (style = fv3SwitchStyle) => {
+    if (!style) return;
+    fv3SwitchStyle = style;
+    fv3DrawQuietly(() => $('input.fv3-checkbox').each(function() {
+        const $box = $(this);
+        const drawn = $box.hasClass('fv3-switch-box');
+        if (style !== 'default') {
+            if (drawn) {
+                $box.removeClass('fv3-switch-box').switchButton('destroy');
+                $box.nextAll('.switch-button-background, .switch-button-label, div[style*="clear: left"]').remove();
+            }
+            $box.removeClass(FV3_TOGGLE_CLASSES).addClass(style === 'flat' ? 'fv3-toggle' : `fv3-toggle fv3-toggle-${style}`);
+        } else if (!drawn) {
+            $box.removeClass(FV3_TOGGLE_CLASSES).switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
+            $box.addClass('fv3-switch-box').css('display', '').parent().addClass('fv3-switch-cell');
+        }
+    }));
+};
+
+// switchButton keeps its own state: after a box is set from code or the keyboard, its drawing follows here
+const fv3SyncSwitches = ($boxes = $('input.fv3-switch-box')) => {
+    fv3DrawQuietly(() => $boxes.each(function() { $(this).switchButton('option', 'checked', this.checked); }));
+};
+$(document).on('change', 'input.fv3-switch-box', function() { fv3SyncSwitches($(this)); });
+
+// Names each field of a "caption: field" list after its caption, unless the page names it already
+const fv3NameFields = (root) => {
+    $(root).find('dd').children('input:not([type="hidden"]), select, button.ui-multiselect').each(function() {
+        if (this.hasAttribute('aria-labelledby') || this.labels.length) return;
+        const caption = $(this).parent().prevAll('dt')[0];
+        caption.id ||= `fv3-label-${this.name}`;
+        // The multiselect's button shows what is picked: read after the caption, not replaced by it
+        if (this.type === 'button') this.id ||= `${caption.id}-button`;
+        this.setAttribute('aria-labelledby', this.type === 'button' ? `${caption.id} ${this.id}` : caption.id);
+    });
+};
+
+let fv3RowFields = 0;
+// Names a field in a table row after the row, then its column's heading
+const fv3NameRowField = (field, rowName, headingId) => {
+    field.id ||= `fv3-row-field-${++fv3RowFields}`;
+    field.setAttribute('aria-label', rowName);
+    field.setAttribute('aria-labelledby', `${field.id} ${headingId}`);
+};

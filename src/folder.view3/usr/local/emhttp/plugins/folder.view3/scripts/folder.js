@@ -87,15 +87,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         containersSummary.appendChild(lbl);
     }
 
-    const fv3SyncSwitchButtons = () => {
-        $('input.fv3-checkbox').each(function() {
-            const $bg = $(this).siblings('.switch-button-background');
-            if (!$bg.length) return;
-            $bg.toggleClass('checked', this.checked);
-            $(this).siblings('.switch-button-label.on').toggle(this.checked);
-            $(this).siblings('.switch-button-label.off').toggle(!this.checked);
-        });
-    };
+    fv3NameFields('div.canvas > form');
 
     if (type !== 'docker') {
         $('[constraint*="docker"]').hide();
@@ -212,7 +204,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
                 for (const name of Object.keys(fv3HighlightColors)) form[name].value = '';
             }
             updateForm();
-            fv3SyncSwitchButtons();
+            fv3SyncSwitches();
         } catch (e) {
             console.error('[FV3] Failed to load global defaults:', e);
         }
@@ -242,24 +234,13 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
     updateList();
 
-    // Must run after checkbox states are set.
+    let toggleStyle;
     try {
-        const cssConfig = await (await fetch('/plugins/folder.view3/server/read_css_config.php', { credentials: 'same-origin' })).json();
-        const style = cssConfig.toggle_style || 'default';
-        window._fv3FolderToggleStyle = style;
-        if (style === 'default') {
-            $('input.fv3-checkbox[type="checkbox"]').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-            fv3SyncSwitchButtons();
-        } else {
-            document.querySelectorAll('input.fv3-checkbox[type="checkbox"]').forEach(el => {
-                el.classList.add('fv3-toggle');
-                if (style !== 'flat') el.classList.add('fv3-toggle-' + style);
-            });
-        }
+        toggleStyle = (await (await fetch('/plugins/folder.view3/server/read_css_config.php', { credentials: 'same-origin' })).json()).toggle_style;
     } catch (e) {
-        $('input.fv3-checkbox[type="checkbox"]').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-        fv3SyncSwitchButtons();
+        console.error('[FV3] Failed to load the toggle style:', e);
     }
+    fv3DrawSwitches(toggleStyle || 'default');
 
     $('.canvas form div.basic > dl > dt').css('cursor', 'default').wrapInner('<span style="cursor: help;"></span>');
     // Reached only if every await above resolved; a rejection skips this and the catch alerts
@@ -476,23 +457,14 @@ const updateList = () => {
         this.classList.remove('dragging');
     });
 
-    if (typeof window._fv3FolderToggleStyle === 'string') {
-        var newSwitches = $('table.sortable input.fv3-checkbox[type="checkbox"]');
-        if (window._fv3FolderToggleStyle === 'default') {
-            newSwitches.not('.switchButton-init').each(function() {
-                $(this).addClass('switchButton-init').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-                var bg = $(this).next('.switch-button-background');
-                if (bg.length) bg.toggleClass('checked', this.checked);
-            });
-        } else {
-            newSwitches.each(function() {
-                if (!this.classList.contains('fv3-toggle')) {
-                    this.classList.add('fv3-toggle');
-                    if (window._fv3FolderToggleStyle !== 'flat') this.classList.add('fv3-toggle-' + window._fv3FolderToggleStyle);
-                }
-            });
-        }
-    }
+    fv3FinishRowSwitches();
+};
+
+const fv3FinishRowSwitches = () => {
+    $('table.sortable input.fv3-checkbox').each(function() {
+        fv3NameRowField(this, this.value, this.classList.contains('preview-switch') ? 'fv3-th-hide-preview' : 'fv3-th-included');
+    });
+    fv3DrawSwitches();
 };
 
 const sortTable = (e) => {
@@ -515,15 +487,8 @@ const syncHidePreview = ($row) => {
     const $td = $row.find('td:nth-child(3)');
     if (isIncluded) {
         if (!$td.find('input.preview-switch').length) {
-            const style = window._fv3FolderToggleStyle || 'default';
-            const cls = (style !== 'default') ? ' fv3-toggle' + (style !== 'flat' ? ' fv3-toggle-' + style : '') : '';
-            const $newCb = $(`<input class="preview-switch fv3-checkbox${cls}" type="checkbox" value="${escapeHtml($cb.val())}">`);
-            $td.html($newCb);
-            if (style === 'default') {
-                $newCb.switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-                var bg = $newCb.next('.switch-button-background');
-                if (bg.length) bg.toggleClass('checked', $newCb[0].checked);
-            }
+            $td.html(`<input class="preview-switch fv3-checkbox" type="checkbox" value="${escapeHtml($cb.val())}">`);
+            fv3FinishRowSwitches();
         }
     } else {
         $td.empty();
@@ -712,6 +677,7 @@ const customAction = (action = undefined) => {
         },
         classes: 'multiselect-container'
     });
+    fv3NameFields(dialog);
     dialog.find('[name="action_name"]').val(config.name);
     dialog.find('[name="action_type"]').val(config.type);
     dialog.find('[constraint*=\'action-type-\']').hide();

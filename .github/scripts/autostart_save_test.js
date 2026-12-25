@@ -54,9 +54,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         return reply && reply.reject ? $.Deferred().reject(reply.reject) : $.Deferred().resolve(reply);
     };
 
-    // The settings page's scripts in page order: script.php's inline helpers, debug.js, folderview3.js
+    // The settings page's scripts in page order: script.php's inline helpers, debug.js, form-fields.js, folderview3.js
     run(scriptHelpers(read('langs/script.php')), 'script.php');
     run(read('scripts/debug.js'), 'debug.js');
+    run(read('scripts/form-fields.js'), 'form-fields.js');
     run(part('scripts/folderview3.js', 'const escapeHtml = ', 'const rgbToHex = '), 'folderview3.js');
     run(part('scripts/folderview3.js', 'const fv3SafeParse = ', 'if (typeof $ !== \'undefined\' && typeof csrf_token'), 'folderview3.js');
     run(part('scripts/folderview3.js', '// ---- Autostart tab ----', '// Page-level tab switching'), 'folderview3.js');

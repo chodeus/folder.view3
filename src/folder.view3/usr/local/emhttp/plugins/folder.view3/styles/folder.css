@@ -233,6 +233,11 @@ table.sortable td .fv3-toggle {
     margin: 0 auto;
 }
 
+/* Over the drawn switch, which has no margin here */
+table.sortable td .fv3-switch-box {
+    margin: 4px 0;
+}
+
 table.sortable td .switch-button-label {
     display: inline;
     float: none;

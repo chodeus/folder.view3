@@ -27,6 +27,7 @@ const plugin = process.env.FV3_PLUGIN || path.join(__dirname, '..', '..', 'src/f
     const settingsJs = read('scripts/folderview3.js');
     run(settingsJs.slice(settingsJs.indexOf('const escapeHtml = '), settingsJs.indexOf('const rgbToHex = ')), 'folderview3.js');
     run(read('scripts/debug.js'), 'debug.js');
+    run(read('scripts/form-fields.js'), 'form-fields.js');
     // the text of every error dialog shown, without its debug-download button
     const errorDialogs = [];
 

@@ -731,6 +731,17 @@ body[data-fv3-preset] .fv3-toggle.fv3-toggle-material:checked::before { backgrou
 .fv3-toggle.fv3-toggle-pill:checked::before { background: #fff; transform: translateX(24px); }
 body[data-fv3-preset] .fv3-toggle.fv3-toggle-pill:checked { background: var(--fv3-accent-color, #f0a30a); }
 
+/* A locked switch's cell is dimmed already; Unraid dims input[disabled] too */
+.fv3-toggle:disabled { opacity: 1; }
+
+/* Style: Unraid Default, settings and folder editor pages: the real checkbox lies see-through over Unraid's drawn switch (form-fields.js) */
+.fv3-switch-cell { position: relative; }
+input.fv3-switch-box { position: absolute; width: 27px; height: 13px; margin: 1px 10px; opacity: 0; pointer-events: none; }
+input.fv3-switch-box:disabled ~ .switch-button-background,
+input.fv3-switch-box:disabled ~ .switch-button-label { pointer-events: none; }
+/* On its own: a browser that does not know :focus-visible drops the whole rule */
+input.fv3-switch-box:focus-visible ~ .switch-button-background { outline: 2px solid currentColor; outline-offset: 2px; }
+
 /* === Container/VM status indicator (Only icon preview, preview_status setting) === */
 
 /* Symbol mode: float the icon left so action buttons + status icon stack on the right column */

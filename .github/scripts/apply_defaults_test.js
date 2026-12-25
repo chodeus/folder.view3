@@ -29,6 +29,7 @@ w.$.i18n = (key) => key;
 w.Response = Response;
 run(scriptHelpers(read('langs/script.php')), 'script.php');
 run(read('scripts/debug.js'), 'debug.js');
+run(read('scripts/form-fields.js'), 'form-fields.js');
 
 // Unraid's dialog: what the page opened, and a confirm dialog's callback for the test to answer
 const dialogs = [];

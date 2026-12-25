@@ -427,6 +427,7 @@ const fv3ApplyFormState = (settings) => {
     for (const [id, key] of Object.entries(fv3ToggleMap)) {
         $(`#${id}`).prop('checked', settings[key] === 'yes');
     }
+    fv3SyncSwitches();
     fv3ToggleNonClassicSettings();
     const overflow = settings.default_overflow || '';
     $('.fv3-expand-only').css('display', overflow === 'expand' ? '' : 'none');
@@ -531,6 +532,10 @@ $('select#dashboard-docker-layout, select#dashboard-vm-layout').on('change', fv3
 $('select#default-preview, select#default-overflow, select#default-context').on('change', fv3ApplyConstraints);
 $('select#dashboard-context').on('change', function() {
     $('.fv3-dashboard-context-advanced').css('display', this.value === '2' ? '' : 'none');
+});
+// A click on a caption opens its help (Unraid's own handler): it must not flip the caption's switch too
+$('dt label[for]').on('click', function(e) {
+    if (this.control?.type === 'checkbox') e.preventDefault();
 });
 fv3ColorFields.forEach(cf => {
     $(`#${cf.toggleId}`).on('change', function() { $(`#${cf.rowId}`).css('display', this.checked ? '' : 'none'); });
@@ -813,10 +818,17 @@ const fv3AsRowHtml = (name, wait, enabled) => {
         <td class="fv3-as-pos">${enabled ? `<input type="number" class="fv3-as-pos-input" min="1" name="fv3-as-pos-${safeName}">` : ''}</td>
         <td class="fv3-as-name"><img src="${escapeHtml(icon)}" class="img" draggable="false" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';">${safeName}</td>
         <td>${folder ? `<span class="fv3-scope-badge">${escapeHtml(folder)}</span>` : ''}</td>
-        <td class="fv3-as-toggle-cell"><input type="checkbox" class="fv3-as-toggle fv3-checkbox" name="fv3-as-autostart-${safeName}"${enabled ? ' checked' : ''}></td>
+        <td class="fv3-as-toggle-cell"><input type="checkbox" class="fv3-as-toggle fv3-checkbox fv3-toggle" name="fv3-as-autostart-${safeName}"${enabled ? ' checked' : ''}></td>
         <td><input type="number" class="fv3-as-wait" min="0" max="3600" name="fv3-as-wait-${safeName}" value="${Number.isFinite(wait) ? wait : 0}"${enabled ? '' : ' disabled'}></td>
     </tr>`;
 };
+
+const fv3AsNameFields = ($rows) => $rows.each(function() {
+    for (const [cls, headingId] of [['fv3-as-pos-input', 'fv3-as-heading'], ['fv3-as-toggle', 'fv3-as-th-autostart'], ['fv3-as-wait', 'fv3-as-th-wait']]) {
+        const field = this.querySelector(`.${cls}`);
+        if (field) fv3NameRowField(field, this.getAttribute('data-name'), headingId);
+    }
+});
 
 const fv3AsSortTable = (e) => {
     if (!$('#fv3-as-rows .fv3-as-dragging').length) return;
@@ -838,6 +850,7 @@ const fv3AsApplyModeState = () => {
     $('#fv3-as-rows .fv3-as-item').attr('draggable', custom ? 'true' : 'false');
     $('#fv3-as-rows .fv3-as-wait').prop('disabled', !custom);
     $('#fv3-as-rows .fv3-as-pos-input').prop('disabled', !custom);
+    $('.fv3-as-table .fv3-as-toggle').prop('disabled', !custom);
     $('.fv3-as-table').toggleClass('fv3-as-locked', !custom);
 };
 
@@ -862,8 +875,8 @@ const fv3AsBindOnce = () => {
     $(document).on('change', '.fv3-as-table .fv3-as-toggle', function() {
         const $tr = $(this).closest('tr');
         const on = this.checked;
-        // switchButton re-fires change during init — only act on a genuine state flip
-        if (on === $tr.parent().is('#fv3-as-rows')) return;
+        const focused = this === document.activeElement;
+        const byKeyboard = this.matches(':focus-visible');
         $tr.find('.fv3-as-wait').prop('disabled', !on);
         if (on) {
             $tr.attr('draggable', 'true');
@@ -875,6 +888,9 @@ const fv3AsBindOnce = () => {
             $tr.find('.fv3-as-pos').empty();
             $('#fv3-as-off-rows').append($tr);
         }
+        // Moving the row dropped the focus. The page follows it for the keyboard only: a mouse user's stays where it is
+        if (focused) this.focus({ preventScroll: !byKeyboard });
+        fv3AsNameFields($tr);
         fv3AsRenumber();
     });
     // type-to-jump: committing a number in the # column moves the row to that position
@@ -935,7 +951,8 @@ const fv3LoadAutostart = async () => {
         $('#fv3-autostart-mode').val(as.mode || 'folder');
         $('#fv3-as-rows').html(ordered.map(n => fv3AsRowHtml(n, waits[n] || 0, true)).join(''));
         $('#fv3-as-off-rows').html(disabled.map(n => fv3AsRowHtml(n, 0, false)).join(''));
-        $('.fv3-as-table input.fv3-as-toggle').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
+        fv3DrawSwitches();
+        fv3AsNameFields($('.fv3-as-table .fv3-as-item'));
         fv3AsRenumber();
         fv3AsApplyModeState();
         const toggles = {};
