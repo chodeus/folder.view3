@@ -2,6 +2,22 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- New: Pick the color of folder and container names highlighted for an update, per folder, as a default and for the Dashboard
+- New: Folder menus on Docker, VMs and the Dashboard open and work with the keyboard
+- Improved: The folder editor and settings page work with the keyboard and screen readers, including the order of containers in a folder
+- Improved: On the settings page, each color has its own row under its switch
+- Fixed: A renamed container stays in its folder in more cases, including Compose containers and ones that share an image
+- Fixed: A container that is missing for a while keeps its place in its folder, and saving the folder no longer removes it
+- Fixed: Text and dialogs that were hard to read on the White and Azure themes
+- Fixed: Editing a custom action after deleting another one no longer changes the wrong one
+- Fixed: The Defaults, Autostart and CSS tabs no longer save over settings they could not read
+- Fixed: Import on the CSS tab refuses a file that is not a CSS config
+- Fixed: The preview popup's Autostart switch matches the container's. Where it did nothing, such as on the Dashboard, it is now text
+- Fixed: On Unraid 7.0 and 7.1, Dashboard warnings no longer sit behind the header
+- Fixed: Enter in the folder editor saves the folder instead of resetting a color
+
 ## 2026.12.24.2 (beta)
 
 - fix: a click in a folder's menu runs only that item's action
