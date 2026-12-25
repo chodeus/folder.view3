@@ -516,6 +516,7 @@
     "css-reset-confirm-text": "This will clear all CSS customizations.",
     "preset-copy-name": "$1 Copy",
     "custom-preset": "Custom",
+    "preset-name-built-in": "A built-in preset has this name. Enter another one.",
     "preset-name-prompt": "Enter a name for your preset:",
     "preset-saved": "Preset \"$1\" saved. Click Save to persist.",
     "imported": "Imported",

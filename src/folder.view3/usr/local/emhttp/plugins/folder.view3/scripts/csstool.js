@@ -5,6 +5,8 @@
     let cssDefaults = {};
     let currentScope = 'global';
     let dirty = false;
+    // False until the config is read: there is then nothing to save, export or change
+    let loaded = false;
     let fv3ThemeName = null;
     window.fv3IsCssDirty = () => dirty;
     window.fv3ResetCssDirty = () => { dirty = false; loadConfig(); };
@@ -222,17 +224,28 @@
         return /^#[0-9a-fA-F]{3,8}$/.test(val);
     }
 
-    // Fills a list again and puts the focus back where it was, by data-fv3-focus or else by place. Behind a dialog that is where it was opened
-    function redraw(list, fill) {
-        const places = () => Array.from(list.querySelectorAll('[data-fv3-focus]'));
-        const had = document.activeElement?.closest('.sweet-alert') ? window.previousActiveElement : document.activeElement;
+    // Empties a list for the caller to fill, and returns what then puts the focus back where it was, by data-fv3-focus or else by place
+    function emptied(list) {
+        const places = () => Array.from(list.querySelectorAll('[data-fv3-focus]')).filter(el => !el.disabled && el.style.display !== 'none');
+        // Unraid's swal gives the focus back to window.previousActiveElement when it closes
+        const behind = !!document.activeElement?.closest('.sweet-alert');
+        const had = behind ? window.previousActiveElement : document.activeElement;
         const at = places().indexOf(had);
         list.innerHTML = '';
-        fill();
-        if (at < 0) return;
-        const now = places();
-        (now.find(el => el.dataset.fv3Focus === had.dataset.fv3Focus) || now[Math.min(at, now.length - 1)])?.focus({ preventScroll: true });
+        return () => {
+            const now = places();
+            const place = at < 0 ? null : now.find(el => el.dataset.fv3Focus === had.dataset.fv3Focus) || now[Math.min(at, now.length - 1)];
+            if (place && behind) window.previousActiveElement = place;
+            else place?.focus({ preventScroll: true });
+        };
     }
+
+    function redraw(list, fill) {
+        const refocus = emptied(list);
+        fill();
+        refocus();
+    }
+
 
     const toggleStyles = [
         { id: 'default', label: 'Unraid Default', desc: 'Standard Unraid toggle switch' },
@@ -534,7 +547,7 @@
             del.setAttribute('data-i18n', '[title]delete-preset');
             del.addEventListener('click', function(e) {
                 e.stopPropagation();
-                swal({ title: fv3I18nOr('delete-preset-confirm', 'Delete "$1"?', escapeAttr(preset.name)), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('delete', 'Delete'), cancelButtonText: fv3I18nOr('cancel', 'Cancel') }, function(ok) {
+                swal({ title: fv3I18nOr('delete-preset-confirm', 'Delete "$1"?', preset.name), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('delete', 'Delete'), cancelButtonText: fv3I18nOr('cancel', 'Cancel') }, function(ok) {
                     if (!ok) return;
                     cssConfig.custom_presets = (cssConfig.custom_presets || []).filter(function(p) { return p.name !== preset.name; });
                     ['dashboard', 'docker', 'vm', 'settings'].forEach(function(pg) {
@@ -688,21 +701,25 @@
         } catch (e) {}
     }
 
+    const isLoaded = () => {
+        if (!loaded) fv3SwalError(fv3I18nOr('settings-load-failed', 'Could not load the settings. Try refreshing the page.'), 'SETTINGS');
+        return loaded;
+    };
+
     async function loadConfig() {
+        loaded = false;
+        const read = async (file) => {
+            const resp = await fetch(API + file);
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            return resp.json();
+        };
         try {
-            const [configResp, defaultsResp] = await Promise.all([
-                fetch(API + '/read_css_config.php'),
-                fetch(API + '/read_css_defaults.php'),
-                detectUnraidTheme()
-            ]);
-            cssConfig = await configResp.json();
-            cssDefaults = await defaultsResp.json();
+            [cssConfig, cssDefaults] = await Promise.all([read('/read_css_config.php'), read('/read_css_defaults.php'), detectUnraidTheme()]);
+            loaded = true;
         } catch (e) {
             console.error('[FV3] CSS Tool: failed to load config', e);
-            cssConfig = {};
-            cssDefaults = {};
         }
-        showConfig();
+        if (isLoaded()) showConfig();
     }
 
     // Draws all that the config holds: after a load, a reset and an import
@@ -744,6 +761,7 @@
     }
 
     async function saveConfig(silent) {
+        if (!isLoaded()) return;
         const customCss = document.getElementById('fv3-custom-css');
         if (customCss) cssConfig[customCssKey(currentScope)] = customCss.value;
         const userNotes = document.getElementById('fv3-user-notes');
@@ -766,7 +784,7 @@
             }));
             if (resp.ok) {
                 dirty = false;
-                if (!silent) swal({ title: fv3I18nOr('saved', 'Saved'), text: fv3I18nOr('css-saved', 'CSS configuration saved.'), type: 'success', timer: 1500 });
+                if (!silent) fv3NextSwal({ title: fv3I18nOr('saved', 'Saved'), text: fv3I18nOr('css-saved', 'CSS configuration saved.'), type: 'success', timer: 1500 });
             } else {
                 const text = await resp.text();
                 let reason = text;
@@ -808,9 +826,16 @@
             inputValue: defaultName,
             showCancelButton: true,
             confirmButtonText: fv3I18nOr('css-save', 'Save'),
-            cancelButtonText: fv3I18nOr('cancel', 'Cancel')
-        }, function(name) {
-            if (!name) return;
+            cancelButtonText: fv3I18nOr('cancel', 'Cancel'),
+            closeOnConfirm: false
+        }, function(answer) {
+            if (answer === false) return;
+            const name = answer.trim();
+            if (!name) { swal.showInputError(fv3I18nOr('preset-name-prompt', 'Enter a name for your preset:')); return; }
+            if (presets.some(p => [p.name, presetLabel(p.name)].includes(name))) {
+                swal.showInputError(fv3I18nOr('preset-name-built-in', 'A built-in preset has this name. Enter another one.'));
+                return;
+            }
             var values = {};
             var allP = presets.concat(cssConfig.custom_presets || []);
             var selPreset = allP.find(function(p) { return p.name === _selectedPreset; });
@@ -832,8 +857,13 @@
             }
             _selectedPreset = name;
             dirty = true;
+            // A page keeps its own copy of the values
+            Object.keys(getPagePresets()).filter(p => getPagePresets()[p] === name).forEach(p => {
+                assignPresetToPage(name, p);
+                if (p === 'settings') previewPresetOnSettings(name);
+            });
             renderPresets();
-            swal({ title: fv3I18nOr('saved', 'Saved'), text: fv3I18nOr('preset-saved', 'Preset "$1" saved. Click Save to persist.', escapeAttr(name)), type: 'success', timer: 2000 });
+            fv3NextSwal({ title: fv3I18nOr('saved', 'Saved'), text: fv3I18nOr('preset-saved', 'Preset "$1" saved. Click Save to persist.', name), type: 'success', timer: 2000 });
         });
     }
 
@@ -914,10 +944,10 @@
     async function loadThemes() {
         const container = document.getElementById('fv3-theme-list');
         if (!container) return;
-        container.innerHTML = '';
         try {
             const resp = await fetch(API + '/list_themes.php');
             const themes = await resp.json();
+            const refocus = emptied(container);
             const hasActive = themes.some(t => t.enabled && t.isDir && t.source);
 
             const defaultCard = document.createElement('div');
@@ -1012,7 +1042,7 @@
                     await checkThemeUpdates([theme], container);
                 });
                 card.querySelector('.fv3-theme-delete')?.addEventListener('click', () => {
-                    swal({ title: fv3I18nOr('delete-theme-confirm-title', 'Delete theme?'), text: fv3I18nOr('delete-theme-confirm-text', 'Remove "$1" permanently?', escapeAttr(theme.name)), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('delete', 'Delete'), cancelButtonText: fv3I18nOr('cancel', 'Cancel'), showLoaderOnConfirm: true, closeOnConfirm: false }, async (ok) => {
+                    swal({ title: fv3I18nOr('delete-theme-confirm-title', 'Delete theme?'), text: fv3I18nOr('delete-theme-confirm-text', 'Remove "$1" permanently?', theme.name), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('delete', 'Delete'), cancelButtonText: fv3I18nOr('cancel', 'Cancel'), showLoaderOnConfirm: true, closeOnConfirm: false }, async (ok) => {
                         if (!ok) return;
                         if (await removeTheme(theme.entry)) swal.close();
                         loadThemes();
@@ -1095,7 +1125,7 @@
                         loadThemes();
                     });
                     card.querySelector('.fv3-theme-delete')?.addEventListener('click', () => {
-                        swal({ title: fv3I18nOr('delete-theme-confirm-title', 'Delete theme?'), text: fv3I18nOr('delete-theme-confirm-text', 'Remove "$1" permanently?', escapeAttr(theme.name)), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('delete', 'Delete'), cancelButtonText: fv3I18nOr('cancel', 'Cancel'), showLoaderOnConfirm: true, closeOnConfirm: false }, async (ok) => {
+                        swal({ title: fv3I18nOr('delete-theme-confirm-title', 'Delete theme?'), text: fv3I18nOr('delete-theme-confirm-text', 'Remove "$1" permanently?', theme.name), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('delete', 'Delete'), cancelButtonText: fv3I18nOr('cancel', 'Cancel'), showLoaderOnConfirm: true, closeOnConfirm: false }, async (ok) => {
                             if (!ok) return;
                             if (await removeTheme(theme.entry)) swal.close();
                             loadThemes();
@@ -1142,6 +1172,11 @@
                     }
                 });
             }
+            // Enable and Disable take each other's place
+            container.querySelectorAll('button, .fv3-theme-select').forEach(el => {
+                el.dataset.fv3Focus = (el.closest('.fv3-theme-card')?.dataset.themeName || '') + ' ' + el.className.replace('activate', 'disable');
+            });
+            refocus();
         } catch (e) {
             container.innerHTML = '<p style="opacity:0.5">' + escapeAttr(fv3I18nOr('themes-load-failed', 'Failed to load themes.')) + '</p>';
         }
@@ -1322,7 +1357,9 @@
             showCancelButton: false,
             allowOutsideClick: false,
             animation: 'none',
-            customClass: 'fv3-progress'
+            customClass: 'fv3-progress',
+            // Its Done button is the one way out
+            allowEscapeKey: false
         });
         var swalEl = document.querySelector('.sweet-alert');
         var titleEl = swalEl.querySelector('h2');
@@ -1332,6 +1369,9 @@
         // Unraid's sheet rules beat swal's inline display:block with !important; inline here instead (swal resets both)
         swalEl.style.display = 'flex';
         logParent.style.display = 'flex';
+        // Off the button that opened it, which Enter would press again
+        log.tabIndex = 0;
+        log.focus();
         // csstool.css makes the log its own scroll box
         var scrollToEnd = function() { log.scrollTop = log.scrollHeight; };
         var btnContainer = swalEl.querySelector('.sa-button-container');
@@ -1395,6 +1435,7 @@
                     var btns = actions.querySelectorAll('button');
                     btns[0].addEventListener('click', function() { actions.remove(); if (dotsEl) dotsEl.style.display = 'block'; resolve(false); });
                     btns[1].addEventListener('click', function() { actions.remove(); if (dotsEl) dotsEl.style.display = 'block'; resolve(true); });
+                    btns[1].focus();
                 });
             },
             done: function() {
@@ -1406,10 +1447,13 @@
                 scrollToEnd();
                 return new Promise(function(resolve) {
                     if (confirmBtn) {
+                        // Once, and the dots as they were: every dialog has this same button and loader
                         confirmBtn.addEventListener('click', function() {
+                            if (dotsEl) dotsEl.style.display = '';
                             swal.close();
                             resolve();
-                        });
+                        }, { once: true });
+                        confirmBtn.focus();
                     }
                 });
             }
@@ -1562,12 +1606,11 @@
             if (btn) btn.disabled = !list.querySelectorAll('.fv3-theme-select:checked').length;
         });
         document.getElementById('fv3-css-save')?.addEventListener('click', () => saveConfig());
-        document.getElementById('fv3-css-reset')?.addEventListener('click', resetConfig);
-        document.getElementById('fv3-css-save-preset')?.addEventListener('click', savePreset);
-        document.getElementById('fv3-css-export')?.addEventListener('click', exportConfig);
-        document.getElementById('fv3-css-import-btn')?.addEventListener('click', () => {
-            document.getElementById('fv3-css-import')?.click();
-        });
+        const onLoaded = (id, run) => document.getElementById(id)?.addEventListener('click', () => { if (isLoaded()) run(); });
+        onLoaded('fv3-css-reset', resetConfig);
+        onLoaded('fv3-css-save-preset', savePreset);
+        onLoaded('fv3-css-export', exportConfig);
+        onLoaded('fv3-css-import-btn', () => document.getElementById('fv3-css-import')?.click());
         document.getElementById('fv3-css-import')?.addEventListener('change', (e) => {
             if (e.target.files[0]) importConfig(e.target.files[0]);
             e.target.value = '';

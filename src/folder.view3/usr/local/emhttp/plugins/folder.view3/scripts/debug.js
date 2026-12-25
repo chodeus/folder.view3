@@ -484,15 +484,37 @@ window.fv3BindDebugSwalButton = (id, source) => {
     });
 };
 
+// Unraid's swal moves Tab through its own two buttons only, hidden or not: a dialog with other controls has it go through all that show
+window.addEventListener('keydown', (e) => {
+    const dialog = e.key === 'Tab' && document.querySelector('.sweet-alert.showSweetAlert');
+    const stops = dialog ? [...dialog.querySelectorAll('button, input, [tabindex="0"]')].filter((el) => !el.disabled && el.getClientRects().length) : [];
+    if (!stops.some((el) => el.matches('button:not([tabindex]), [tabindex="0"]'))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const at = stops.indexOf(document.activeElement);
+    stops[at < 0 ? 0 : (at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
+}, true);
+
+// A dialog that may follow another. One fading out (100 ms) would hide this one too, so it waits for that. One still up
+// gives over its place: its timer must not close this one, and the focus goes back to where it was opened
+window.fv3NextSwal = (options, answered, opened) => {
+    const last = document.querySelector('.sweet-alert');
+    if (last?.matches('.hideSweetAlert') && last.style.display !== 'none') { setTimeout(fv3NextSwal, 20, options, answered, opened); return; }
+    const opener = last?.matches('.showSweetAlert') && window.previousActiveElement;
+    clearTimeout(last?.timeout);
+    swal(options, answered);
+    if (opener) window.previousActiveElement = opener;
+    opened?.();
+};
+
 // Error swal with a debug-download action. The dialog renders as HTML, so the dynamic text and title are escaped
 let _fv3SwalErrorSeq = 0;
 window.fv3SwalError = (text, source, title) => {
     const id = 'fv3-dbg-swal-' + (++_fv3SwalErrorSeq);
-    swal({
+    fv3NextSwal({
         title: escapeHtml(title || fv3I18nOr('error', 'Error')),
         text: escapeHtml(String(text ?? '')).replace(/\n/g, '<br>') + fv3DebugSwalButtonHtml(id),
         type: 'error',
         html: true
-    });
-    fv3BindDebugSwalButton(id, source);
+    }, null, () => fv3BindDebugSwalButton(id, source));
 };

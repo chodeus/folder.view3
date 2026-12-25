@@ -516,6 +516,7 @@
     "css-reset-confirm-text": "Spowoduje to usunięcie wszystkich dostosowań CSS.",
     "preset-copy-name": "$1 kopia",
     "custom-preset": "Własny",
+    "preset-name-built-in": "Wbudowany szablon ma już tę nazwę. Wpisz inną.",
     "preset-name-prompt": "Wpisz nazwę szablonu:",
     "preset-saved": "Szablon \"$1\" zapisany. Kliknij Zapisz, aby go zachować.",
     "imported": "Zaimportowano",

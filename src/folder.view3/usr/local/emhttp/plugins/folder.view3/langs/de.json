@@ -516,6 +516,7 @@
     "css-reset-confirm-text": "Dadurch werden alle CSS-Anpassungen gelöscht.",
     "preset-copy-name": "$1 Kopie",
     "custom-preset": "Eigene",
+    "preset-name-built-in": "Eine mitgelieferte Vorlage hat diesen Namen. Gib einen anderen ein.",
     "preset-name-prompt": "Gib einen Namen für deine Vorlage ein:",
     "preset-saved": "Vorlage \"$1\" gespeichert. Klicke auf Speichern, um sie dauerhaft zu übernehmen.",
     "imported": "Importiert",

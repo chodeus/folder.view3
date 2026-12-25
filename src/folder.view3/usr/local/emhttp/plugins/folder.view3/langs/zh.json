@@ -516,6 +516,7 @@
     "css-reset-confirm-text": "这将清除所有 CSS 自定义。",
     "preset-copy-name": "$1 副本",
     "custom-preset": "自定义",
+    "preset-name-built-in": "内置预设已使用此名称。请输入其他名称。",
     "preset-name-prompt": "输入预设名称：",
     "preset-saved": "预设“$1”已保存。点击保存以永久保留。",
     "imported": "已导入",

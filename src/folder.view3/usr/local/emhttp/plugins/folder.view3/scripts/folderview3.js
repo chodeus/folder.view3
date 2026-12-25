@@ -756,6 +756,7 @@ $('#fv3-import-all').on('change', function() {
                 document.querySelectorAll('.sweet-alert button.fv3-choice').forEach(b => {
                     b.addEventListener('click', () => fv3ImportFolderExport(parsed, b.dataset.fv3Type));
                 });
+                document.querySelector('.sweet-alert button.fv3-choice').focus();
                 return;
             }
             const items = [];

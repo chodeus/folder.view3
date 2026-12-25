@@ -516,6 +516,7 @@
     "css-reset-confirm-text": "Verranno cancellate tutte le personalizzazioni CSS.",
     "preset-copy-name": "$1 copia",
     "custom-preset": "Personalizzato",
+    "preset-name-built-in": "Una preimpostazione integrata ha già questo nome. Inseriscine un altro.",
     "preset-name-prompt": "Inserisci un nome per la preimpostazione:",
     "preset-saved": "Preimpostazione \"$1\" salvata. Clicca Salva per renderla permanente.",
     "imported": "Importato",
