@@ -4,42 +4,19 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: colours sit on a row under their switch, and all switches line up
-- fix: Lock colors shows without a preview, and the colour inputs have names
-- fix: the editor's icon-only buttons say what they do
-- refactor: Use Global Defaults fills the editor from the same map
-- fix: the settings page's colour rows fit their column
-- fix: the folder editor shows what the pages draw, and Enter saves
-- refactor: one map from the Defaults tab to a folder's settings
-- feat: pick the colour of names highlighted for an update
-- fix: the real checkbox lies over its drawn switch on the Autostart tab in Firefox
-- fix: switches and fields work with a keyboard and a screen reader
-- fix: Cancel on a preset's page box, Enter held down on Delete, and discarded notes
-- fix: custom actions save the right one, and the CSS tab works with a keyboard
-- fix: light themes: one rule keeps coloured text readable
-- fix: text and dialogs readable on the white and azure themes
-- fix: Apply Defaults stops at an unreadable settings.json, and a custom action marks only what does not exist
-- fix: the missing member's tag is readable on a light theme
-- fix: a missing member does not take another container's place, and keeps its settings where a regex holds it
-- fix: a save keeps what the page could not read or did not show
-- fix: a wrong file is not imported as CSS settings, and dialogs after a theme delete, a folder delete or a restore answer the keyboard
-- fix: the CSS tab waits for its settings, does not save over a damaged file, and Tab works after a dialog
-- fix: the CSS tab saves only what it has read, and its dialogs work with a keyboard
-- fix: Dashboard warnings are shown on Unraid 7.0 and 7.1, and a closed folder's focus ring is whole
-- fix: a Dashboard tile is only given a position where its folder has the keyboard arrow, so custom CSS is left alone
-- fix: a closed Dashboard folder keeps its arrow for the keyboard, and Incognito covers the spoken names
-- fix: folder arrows, preview icons and a banner's buttons have names and work by keyboard
-- fix: the preview's Autostart switch is the row's, and the Dashboard's popup shows it as text
-- fix: a renamed container is followed when its image is written with and without :latest
-- fix: traded names, a later new container and a version with its own command are told apart when a container is renamed
-- fix: a renamed container is not mistaken for one on its image, data folders or Compose file
-- fix: a renamed container is found by its Compose service, its data folders and what was there before, not by its image alone
-- fix: a renamed container is not taken for an uninstalled one that a folder still lists on its image
-- fix: a list of neighbours survives a load on which none of them is there, a one-off Compose container is no member's rename, and an unchanged update writes nothing
-- fix: a Compose container is known by its service, any other by its image and what else was on it at the last load
-- fix: a member whose container is gone for now keeps its place when another has the same image
-- fix: a key held on a folder's menu no longer answers the dialog it opens; the row handle counts upwards
-- feat: the folder menu and the editor's container order work by keyboard
+- New: Pick the color of folder and container names highlighted for an update, per folder, as a default and for the Dashboard
+- New: Folder menus on Docker, VMs and the Dashboard open and work with the keyboard
+- Improved: The folder editor and settings page work with the keyboard and screen readers, including the order of containers in a folder
+- Improved: On the settings page, each color has its own row under its switch
+- Fixed: A renamed container stays in its folder in more cases, including Compose containers and ones that share an image
+- Fixed: A container that is missing for a while keeps its place in its folder, and saving the folder no longer removes it
+- Fixed: Text and dialogs that were hard to read on the White and Azure themes
+- Fixed: Editing a custom action after deleting another one no longer changes the wrong one
+- Fixed: The Defaults, Autostart and CSS tabs no longer save over settings they could not read
+- Fixed: Import on the CSS tab refuses a file that is not a CSS config
+- Fixed: The preview popup's Autostart switch matches the container's. Where it did nothing, such as on the Dashboard, it is now text
+- Fixed: On Unraid 7.0 and 7.1, Dashboard warnings no longer sit behind the header
+- Fixed: Enter in the folder editor saves the folder instead of resetting a color
 
 ## 2026.12.24.2 (beta)
 
