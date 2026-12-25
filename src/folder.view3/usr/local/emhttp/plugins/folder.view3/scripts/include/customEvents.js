@@ -12,7 +12,7 @@ window.escapeHtml = window.escapeHtml || ((str) => {
 });
 
 // Finds the members that got another name: a VM by its UUID, a container by fv3ContainerIdentity. An image can have other containers:
-// those that were there on the last load (sameImage) are never the renamed one
+// those seen there with it, or since it is gone (sameImage), are never the renamed one
 window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((folders, containersInfo, type) => {
     const identity = type === 'vm' ? 'containerIds' : 'containerImages';
     const identityOf = (ct) => type === 'vm' ? ct.uuid : fv3ContainerIdentity(ct);
@@ -37,7 +37,10 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
         for (let i = 0; i < folder.containers.length; i++) {
             const oldName = folder.containers[i];
             if (containersInfo[oldName]) continue;
-            const candidates = (namesOf[folder[identity]?.[oldName]] || []).filter(n => !claimedNames.has(n) && !beside(folder, oldName).includes(n));
+            const onImage = namesOf[folder[identity]?.[oldName]] || [], neighbours = beside(folder, oldName);
+            // With a neighbour gone too, the new name can be that one's
+            if (!neighbours.every(n => onImage.includes(n))) continue;
+            const candidates = onImage.filter(n => !claimedNames.has(n) && !neighbours.includes(n));
             if (candidates.length !== 1) continue;
             const newName = candidates[0];
             folder.containers[i] = newName;
@@ -66,9 +69,8 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
                 note(folderId).identity[name] = id;
             }
             if (type === 'vm') continue;
-            const others = (namesOf[id] || []).filter(n => n !== name).sort();
-            // Both gone (Docker did not answer, say): the list it has still tells who is not the renamed one
-            if (!ct && !others.length) continue;
+            // While the member is gone its list only grows: a neighbour that is away for a load is still not the renamed one
+            const others = [...new Set([...(namesOf[id] || []), ...(ct ? [] : beside(folder, name))])].filter(n => n !== name).sort();
             if (JSON.stringify(others) === JSON.stringify(beside(folder, name))) continue;
             folder.sameImage = { ...folder.sameImage, [name]: others };
             note(folderId).sameImage[name] = others;

@@ -1,5 +1,5 @@
 // node .github/scripts/rename_update_test.js — what a Docker or VMs page posts when it finds a renamed container (customEvents.js), sent on
-// to the shipped update_ids.php: the renames and identity entries it found, so a save another tab made since the page loaded is kept (needs php)
+// to the shipped update_ids.php: the renames, identity and sameImage entries it found, so a save another tab made since the page loaded is kept (needs php)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -106,6 +106,23 @@ disk({ s: folder('Stack', ['app-db'], { containerImages: { 'app-db': 'redis' } }
 visit({ cache: 'redis' });
 disk({ s: onDisk().s, b: folder('Other', []) });
 check('nor is one that another folder held while the member was gone, once it is taken out of there', visit({ cache: 'redis' }) === 'app-db', onDisk().s);
+
+// A folder can still list a container that was uninstalled. Its neighbours get new names and are made again too
+disk({ s: folder('Stack', ['app-db'], { containerImages: { 'app-db': 'redis' } }), b: folder('Blog', ['blog-db'], { containerImages: { 'blog-db': 'redis' } }) });
+visit({ 'app-db': 'redis', 'blog-db': 'redis' });
+visit({ 'blog-db': 'redis' });
+check('a container that is renamed stays in its own folder, not in one that lists an uninstalled one on its image', visit({ 'blog-db2': 'redis' }) === 'app-db'
+    && onDisk().s.containers.join() === 'app-db' && onDisk().b.containers.join() === 'blog-db2', onDisk());
+check('and on the load after that', visit({ 'blog-db2': 'redis' }) === 'app-db' && onDisk().b.containers.join() === 'blog-db2', onDisk());
+saved('redis');
+visit({ 'app-db': 'redis', cache: 'redis' });
+visit({ cache: 'redis' });
+check('one in no folder that is renamed stays in none', visit({ cache2: 'redis' }) === 'app-db' && visit({ cache2: 'redis' }) === 'app-db', onDisk().s);
+saved('redis');
+visit({ 'app-db': 'redis', cache: 'redis', queue: 'redis' });
+visit({ cache: 'redis', queue: 'redis' });
+visit({ queue: 'redis' });
+check('nor does one take its place that was away for one load', visit({ cache: 'redis', queue: 'redis' }) === 'app-db', onDisk().s);
 
 // The image a member is known by follows its container, or the pages would look for the old one
 saved('redis:6');
