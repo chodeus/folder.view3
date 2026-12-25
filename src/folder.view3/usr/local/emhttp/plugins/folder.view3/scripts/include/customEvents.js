@@ -67,6 +67,8 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
             }
             if (type === 'vm') continue;
             const others = (namesOf[id] || []).filter(n => n !== name).sort();
+            // Both gone (Docker did not answer, say): the list it has still tells who is not the renamed one
+            if (!ct && !others.length) continue;
             if (JSON.stringify(others) === JSON.stringify(beside(folder, name))) continue;
             folder.sameImage = { ...folder.sameImage, [name]: others };
             note(folderId).sameImage[name] = others;

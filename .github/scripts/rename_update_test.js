@@ -20,10 +20,11 @@ new vm.Script(read('scripts/include/customEvents.js'), { filename: 'customEvents
 const posted = [];
 fakeXhr(w, (method, url, body) => { posted.push({ file: url.split('/').pop(), fields: Object.fromEntries(new URLSearchParams(body)) }); return { status: 200, body: '{"success":true}', type: 'application/json' }; });
 const sent = () => posted.map((p) => [p.file, p.fields.type, JSON.parse(p.fields.data)]);
-// What Docker runs now, as the page gets it: name => image, or [image, Compose project, service, container number]
+// What Docker runs now, as the page gets it: name => image, or [image, Compose project, service, more labels]
 const dockerInfo = (running) => Object.fromEntries(Object.entries(running).map(([name, is]) => {
-    const [Image, project, service, number = '1'] = [].concat(is);
-    return [name, { info: { Config: { Image, Labels: project ? { 'com.docker.compose.project': project, 'com.docker.compose.service': service, 'com.docker.compose.container-number': number } : null } } }];
+    const [Image, project, service, more = { 'container-number': '1' }] = [].concat(is);
+    const labels = Object.entries({ project, service, ...more }).map(([key, value]) => [`com.docker.compose.${key}`, value]);
+    return [name, { info: { Config: { Image, Labels: project ? Object.fromEntries(labels) : null } } }];
 }));
 // The page's load: its folders from read.php, then the rename pass over what Docker runs now
 const pageLoad = (running) => {
@@ -86,6 +87,9 @@ check('the page tells the server once which other containers have a member\'s im
     && visit({ other: 'img/o', cache: 'redis', 'app-db': 'redis' }) === 'app-db' && posted.length === 0, onDisk().s);
 check('a member that is gone keeps its place on every load: a container that was there beside it is not it renamed',
     visit({ cache: 'redis' }) === 'app-db' && visit({ cache: 'redis' }) === 'app-db' && onDisk().s.containers.join() === 'app-db', onDisk().s);
+visit({ other: 'img/o' });
+visit({});
+check('also after a load on which neither was there, or Docker gave no containers', visit({ cache: 'redis' }) === 'app-db' && onDisk().s.containers.join() === 'app-db', onDisk().s);
 check('a new name on that image is it renamed', visit({ 'app-db2': 'redis', cache: 'redis' }) === 'app-db2'
     && known() === '["app-db2",{"app-db2":"redis"},{"app-db2":["cache"]}]', onDisk().s);
 
@@ -120,7 +124,9 @@ visit({ 'app-db': ['redis', 'app', 'db'], cache: ['redis', 'shop', 'cache'] });
 check('a Compose container is known by its service, whatever else has its image', known() === '["app-db",{"app-db":"compose:app/db/1"},null]', onDisk().s);
 check('while its stack is down, no container that comes up on its image takes its place, by Compose or not',
     visit({ cache: ['redis', 'shop', 'cache'] }) === 'app-db' && visit({ 'shop-db': ['redis', 'shop', 'db'], plain: 'redis' }) === 'app-db' && posted.length === 0, onDisk().s);
-check('it is followed when its container_name changes, also on another image', visit({ 'my-db': ['redis:8', 'app', 'db'], 'app-db-2': ['redis', 'app', 'db', '2'] }) === 'my-db'
+const ONE_OFF = { oneoff: 'True', slug: 'a1b2c3' };
+check('nor does one that docker compose run made for the same service', visit({ 'app-db-run-a1b2c3': ['redis', 'app', 'db', ONE_OFF] }) === 'app-db' && posted.length === 0, onDisk().s);
+check('it is followed when its container_name changes, also on another image', visit({ 'my-db': ['redis:8', 'app', 'db'], 'app-db-2': ['redis', 'app', 'db', { 'container-number': '2' }] }) === 'my-db'
     && known() === '["my-db",{"my-db":"compose:app/db/1"},null]', onDisk().s);
 saved('redis');
 check('a stack that is down on the first load after the update: no Compose container takes its place', visit({ cache: ['redis', 'shop', 'cache'] }) === 'app-db', onDisk().s);

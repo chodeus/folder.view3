@@ -237,9 +237,8 @@
         foreach (is_array($patch['sameImage'] ?? null) ? $patch['sameImage'] : [] as $name => $others) {
             if (!is_array($others) || $others !== array_filter($others, 'is_string') || $find($name) === null) continue;
             $known = is_array($folder['sameImage'] ?? null) ? $folder['sameImage'] : [];
-            unset($known[$name], $folder['sameImage']);
-            if ($others) $known[$name] = array_values($others);
-            if ($known) $folder['sameImage'] = $known;
+            if ($others) $known[$name] = array_values($others); else unset($known[$name]);
+            if ($known) $folder['sameImage'] = $known; else unset($folder['sameImage']);
         }
         return $folder;
     }
