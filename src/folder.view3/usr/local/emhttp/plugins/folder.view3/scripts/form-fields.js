@@ -5,6 +5,13 @@ const FV3_TOGGLE_CLASSES = 'fv3-toggle fv3-toggle-rounded fv3-toggle-material fv
 // The CSS Tool's toggle style, '' until the page has read it
 let fv3SwitchStyle = '';
 
+// The saved settings. Throws where the request brings none: an empty set would pass for "nothing saved" and be saved over them
+const fv3ReadSettings = async () => {
+    const settings = fv3SafeParse(await $.get('/plugins/folder.view3/server/read_settings.php').promise(), null);
+    if (!settings || typeof settings !== 'object') throw new Error('read_settings.php returned no settings');
+    return settings;
+};
+
 // Unraid's switchButton fires a box's change event each time it draws it: held back, as the value is not new
 const fv3DrawQuietly = (draw) => {
     const was = $.event.special.change;

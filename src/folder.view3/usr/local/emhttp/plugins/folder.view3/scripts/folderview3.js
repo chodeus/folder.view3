@@ -395,6 +395,16 @@ const fv3SelectMap = {
     'default-context-graph': 'default_context_graph'
 };
 
+// What the pages use for a setting that is not saved
+const fv3SettingDefaults = {
+    ...Object.fromEntries(Object.values(fv3ToggleMap).map((key) => [key, 'no'])),
+    dashboard_docker_layout: 'classic', dashboard_vm_layout: 'classic',
+    dashboard_context: '0', dashboard_context_trigger: '0', dashboard_context_graph: '1', dashboard_context_graph_time: '60',
+    default_preview: '1', default_preview_status: 'none', default_overflow: 'default', default_context: '1',
+    default_context_trigger: '0', default_context_graph: '1', default_context_graph_time: '60'
+};
+const fv3SettingShown = (settings, key) => settings[key] || fv3SettingDefaults[key] || '';
+
 const fv3ColorFields = [
     { toggleId: 'default-preview-vertical-bars', rowId: 'fv3-bars-color-row', colorId: 'default-vertical-bars-color', textId: 'default-vertical-bars-color-text', key: 'default_vertical_bars_color' },
     { toggleId: 'default-preview-border', rowId: 'fv3-border-color-row', colorId: 'default-border-color', textId: 'default-border-color-text', key: 'default_border_color' },
@@ -422,7 +432,7 @@ const fv3ToggleNonClassicSettings = () => {
 
 const fv3ApplyFormState = (settings) => {
     for (const [id, key] of Object.entries(fv3SelectMap)) {
-        if (settings[key]) $(`select#${id}`).val(settings[key]);
+        $(`select#${id}`).val(fv3SettingShown(settings, key));
     }
     for (const [id, key] of Object.entries(fv3ToggleMap)) {
         $(`#${id}`).prop('checked', settings[key] === 'yes');
@@ -437,10 +447,8 @@ const fv3ApplyFormState = (settings) => {
     });
     if (settings.default_preview_text_width) $(`#default-preview-text-width`).val(settings.default_preview_text_width);
     else $(`#default-preview-text-width`).val('');
-    if (settings.default_context_graph_time) $(`#default-context-graph-time`).val(settings.default_context_graph_time);
-    else $(`#default-context-graph-time`).val('60');
-    if (settings.dashboard_context_graph_time) $(`#dashboard-context-graph-time`).val(settings.dashboard_context_graph_time);
-    else $(`#dashboard-context-graph-time`).val('60');
+    $('#default-context-graph-time').val(fv3SettingShown(settings, 'default_context_graph_time'));
+    $('#dashboard-context-graph-time').val(fv3SettingShown(settings, 'dashboard_context_graph_time'));
     $('.fv3-dashboard-context-advanced').css('display', ($('select#dashboard-context').val() === '2') ? '' : 'none');
     fv3ApplyConstraints();
 };
@@ -475,24 +483,26 @@ const fv3CollectSettings = () => {
     return settings;
 };
 
-let fv3LoadedSettings = {};
+// The settings as last read or saved. null until they are read: the form then holds nothing to save
+let fv3LoadedSettings = null;
+const fv3SettingsLoadFailed = () => fv3SwalError(fv3I18nOr('settings-load-failed', 'Could not load the settings. Try refreshing the page.'), 'SETTINGS');
 
 const loadDashboardSettings = async () => {
     try {
-        const settings = fv3SafeParse(await $.get('/plugins/folder.view3/server/read_settings.php').promise(), {});
-        fv3LoadedSettings = { ...settings };
-        fv3ApplyFormState(settings);
+        fv3LoadedSettings = await fv3ReadSettings();
+        fv3ApplyFormState(fv3LoadedSettings);
     } catch (e) {
         console.error('Failed to load dashboard settings:', e);
+        fv3SettingsLoadFailed();
     }
 };
 
+const fv3ChangedSettings = () => Object.fromEntries(Object.entries(fv3CollectSettings())
+    .filter(([key, value]) => value !== fv3SettingShown(fv3LoadedSettings, key)));
+
 const fv3SubmitSettings = async (quiet = false) => {
-    const current = fv3CollectSettings();
-    const changed = {};
-    for (const [key, value] of Object.entries(current)) {
-        if ((fv3LoadedSettings[key] ?? '') !== value) changed[key] = value;
-    }
+    if (!fv3LoadedSettings) { fv3SettingsLoadFailed(); return false; }
+    const changed = fv3ChangedSettings();
     if (changed.dashboard_docker_layout === 'classic') {
         changed.dashboard_docker_folder_label = 'no';
         changed.dashboard_docker_expand_toggle = 'no';
@@ -501,8 +511,9 @@ const fv3SubmitSettings = async (quiet = false) => {
         changed.dashboard_vm_folder_label = 'no';
         changed.dashboard_vm_expand_toggle = 'no';
     }
-    if (Object.keys(changed).length === 0) {
-        if (!quiet) swal({ title: fv3I18nOr('no-changes', 'No Changes'), text: fv3I18nOr('settings-unchanged', 'Settings are unchanged.'), type: 'info', timer: 1500 });
+    // Apply Defaults asks the server even so: it alone can tell that settings.json is unreadable, which looks empty here
+    if (!quiet && Object.keys(changed).length === 0) {
+        swal({ title: fv3I18nOr('no-changes', 'No Changes'), text: fv3I18nOr('settings-unchanged', 'Settings are unchanged.'), type: 'info', timer: 1500 });
         return true;
     }
     try {
@@ -524,7 +535,7 @@ const fv3SubmitSettings = async (quiet = false) => {
 };
 
 const fv3CancelSettings = () => {
-    fv3ApplyFormState(fv3LoadedSettings);
+    if (fv3LoadedSettings) fv3ApplyFormState(fv3LoadedSettings);
 };
 
 // UI side effects (no save, just visual)
@@ -923,7 +934,8 @@ const fv3AsShowLoading = () => {
     return () => { clearTimeout(timer); $row.remove(); };
 };
 
-const fv3LoadAutostart = async () => {
+// keepEdits: a refresh on coming back to the tab, which gives way to what the user changed while it was read
+const fv3LoadAutostart = async (keepEdits = false) => {
     const stopLoading = fv3AsShowLoading();
     try {
         const [as, info, memb] = (await Promise.all([
@@ -932,6 +944,7 @@ const fv3LoadAutostart = async () => {
             // badge enrichment only — a failed membership read must not break the tab
             $.get('/plugins/folder.view3/server/read_membership.php?type=docker').promise().catch(() => null)
         ])).map(r => fv3SafeParse(r, {}));
+        if (keepEdits && fv3IsAutostartDirty()) return;
         fv3AsMembership = memb && typeof memb.membership === 'object' && memb.membership !== null ? memb.membership : null;
         fv3AsInfo = {};
         for (const [name, ct] of Object.entries(info)) {
@@ -1081,9 +1094,13 @@ const fv3AsApiSave = async (want, lines) => {
     return sent;
 };
 
+// One save at a time: the second click's removals would name lines that the first already took out, and Unraid's
+// UpdateConfig.php answers that by dropping the file's first line
+let fv3AsSaving = false;
 const fv3SubmitAutostart = async () => {
-    if (!fv3AsSnapshot) return;
+    if (!fv3AsSnapshot || fv3AsSaving) return;
     const cur = fv3AsCollect();
+    fv3AsSaving = true;
     try {
         // fresh file state, not the load-time snapshot: Unraid removes by exact "name wait" line match
         // (mismatch corrupts entry 0) and duplicates on re-add — a concurrent docker-page edit must not trip either
@@ -1122,25 +1139,13 @@ const fv3SubmitAutostart = async () => {
         var msg = fv3FailReason(e);
         console.error('[FV3] Failed to save autostart:', msg);
         fv3SwalError(fv3I18nOr('autostart-save-failed', 'Failed to save start order: $1', msg), 'SETTINGS');
+    } finally {
+        fv3AsSaving = false;
     }
 };
 
 // Page-level tab switching
-const fv3SettingDefaults = {
-    dashboard_docker_layout: 'classic', dashboard_vm_layout: 'classic',
-    dashboard_context: '0', dashboard_context_trigger: '0', dashboard_context_graph: '1', dashboard_context_graph_time: '60',
-    default_preview: '0', default_preview_status: 'none', default_overflow: 'default', default_context: '0',
-    default_context_trigger: '0', default_context_graph: '1', default_context_graph_time: '60'
-};
-
-const fv3IsSettingsDirty = () => {
-    const current = fv3CollectSettings();
-    for (const [key, value] of Object.entries(current)) {
-        const loaded = fv3LoadedSettings[key] ?? fv3SettingDefaults[key] ?? (value === 'yes' || value === 'no' ? 'no' : '');
-        if (loaded !== value) return true;
-    }
-    return false;
-};
+const fv3IsSettingsDirty = () => !!fv3LoadedSettings && Object.keys(fv3ChangedSettings()).length > 0;
 
 const fv3ConfirmDiscard = (onDiscard) => swal({
     title: fv3I18nOr('unsaved-changes', 'Unsaved Changes'),
@@ -1195,7 +1200,7 @@ window.fv3SwitchTab = (function() {
                 fv3LoadAutostart();
             } else if (!fv3IsAutostartDirty()) {
                 // re-entering refreshes from the live file so docker-page edits always show
-                fv3LoadAutostart();
+                fv3LoadAutostart(true);
             }
         }
     }

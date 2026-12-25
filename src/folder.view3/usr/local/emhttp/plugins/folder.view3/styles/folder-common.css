@@ -81,7 +81,7 @@
 
 /* Text in a colour of its own, --_accent: no paler on a light theme than can be read */
 :root.fv3-light :is(.fv3-page-tab-active, .fv3-scope-badge, .fv3-backup-danger .fv3-backup-group-label,
-    .fv3-global-defaults-toggle, .fv3-regex-held-toggle, .fv3-label-claim, .fv3-regex-held-tag, .fv3-regex-overlap-tag,
+    .fv3-global-defaults-toggle, .fv3-regex-held-toggle, .fv3-absent-tag, .fv3-label-claim, .fv3-regex-held-tag, .fv3-regex-overlap-tag,
     .fv3-theme-active-label, .fv3-update-available, .fv3-update-current, .fv3-log-success, .fv3-log-error, .fv3-log-warning) {
     color: oklch(from var(--_accent) min(l, 0.5) c h);
 }

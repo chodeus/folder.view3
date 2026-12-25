@@ -213,7 +213,8 @@ table.sortable td:last-child {
     text-align: center;
 }
 
-/* Claim markers rendered by updateList(): fa-tag label claims (issue #55), regex holders and overlaps */
+/* Markers rendered by updateList(): members that do not exist now, fa-tag label claims (issue #55), regex holders and overlaps */
+.fv3-absent-tag,
 .fv3-label-claim,
 .fv3-regex-held-tag,
 .fv3-regex-overlap-tag {

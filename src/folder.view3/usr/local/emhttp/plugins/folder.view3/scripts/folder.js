@@ -31,6 +31,8 @@ let choose = [];
 let selectedRegex = [];
 let selected = [];
 let hiddenPreview = [];
+// What exists, and the folder's own members: any other name a folder holds is one its regex or label took in, gone for now
+const knownNames = new Set();
 let labelFolderNames = new Set();
 let otherExplicitMembers = new Set();
 let regexHeld = new Map();
@@ -125,13 +127,11 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
     choose = Object.values(fv3SafeParse(await $.get(`/plugins/folder.view3/server/read_info.php?type=${type}`).promise(), {})).map(typeFilter);
     const allNames = choose.map(e => e.Name);
+    allNames.forEach((name) => knownNames.add(name));
     const factsOf = Object.fromEntries(choose.map(e => [e.Name, e.Facts]));
 
-    try {
-        fv3Settings = await (await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' })).json();
-    } catch (e) {
-        console.error('[FV3] Failed to load the default settings:', e);
-    }
+    // Not caught here: without them the form would hold, and save, other values than the pages draw
+    fv3Settings = await fv3ReadSettings();
 
     const form = $('div.canvas > form')[0];
     // Every setting the Defaults tab has, but the colours
@@ -172,10 +172,11 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         form.regex_ignore_case.checked = currFolder.regexIgnoreCase === true;
         form.regex.value = currFolder.regex;
         for (const ct of currFolder.containers) {
+            knownNames.add(ct);
             const index = choose.findIndex((e) => e.Name === ct);
-            if (index > -1) {
-                selected.push(choose.splice(index, 1)[0]);
-            }
+            // A member that is not there now (its Compose stack is down, say) stays one, with what it is known by after a rename
+            selected.push(index > -1 ? choose.splice(index, 1)[0]
+                : { Name: ct, Absent: true, Image: currFolder.containerImages?.[ct], ContainerId: currFolder.containerIds?.[ct] });
         };
 
         hiddenPreview = currFolder.hidden_preview || [];
@@ -198,8 +199,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         if (!checked) return;
         _fv3ApplyingDefaults = true;
         try {
-            const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
-            const s = fv3Settings = await resp.json();
+            const s = fv3Settings = await fv3ReadSettings();
             fillDefaults(fv3DefaultFolderSettings(s));
             if (!form.lock_colors.checked) {
                 if (s.default_vertical_bars_color) form.preview_vertical_bars_color.value = s.default_vertical_bars_color;
@@ -211,11 +211,13 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
             fv3SyncSwitches();
         } catch (e) {
             console.error('[FV3] Failed to load global defaults:', e);
+            form.use_global_defaults.checked = false;
+            fv3SwalError(fv3I18nOr('settings-load-failed', 'Could not load the settings. Try refreshing the page.'), 'FOLDER-EDIT');
         }
         _fv3ApplyingDefaults = false;
     };
 
-    $(document).on('change input', 'select[name="preview"], select[name="preview_overflow"], select[name="context"], input[name="preview_hover"], input[name="preview_update"], input[name="preview_update_folder"], input[name="preview_update_color"], input[name="preview_update_folder_color"], input[name="preview_grayscale"], input[name="preview_webui"], input[name="preview_logs"], input[name="preview_console"], input[name="preview_vertical_bars"], input[name="preview_vertical_bars_color"], input[name="preview_border"], input[name="preview_border_color"], input[name="preview_row_separator"], input[name="preview_row_separator_color"], input[name="preview_text_width"], input[name="lock_colors"], input[name="update_column"], select[name="context_trigger"], select[name="context_graph"], input[name="context_graph_time"]', function() {
+    $(document).on('change input', [...Object.keys(fv3DefaultFolderSettings({})), 'lock_colors'].map((name) => `div.canvas [name="${name}"]`).join(), function() {
         if (_fv3ApplyingDefaults) return;
         const cb = document.querySelector('input[name="use_global_defaults"]');
         if (cb && cb.checked) cb.checked = false;
@@ -273,9 +275,22 @@ const fv3ShowRegexError = (value) => {
     return error;
 };
 
+// Takes the table's switches and row order into selected, choose and hiddenPreview, so that a redraw keeps them
+const fv3ReadRows = () => {
+    const known = new Map([...selected, ...choose].map((el) => [el.Name, el]));
+    const rows = [...document.querySelectorAll('table.sortable input.container-switch')].filter((box) => !box.disabled && known.has(box.value));
+    // The first call comes before the table is drawn. A member that does not exist now, switched off, has left the list
+    if (rows.length) [selected, choose] = [true, false].map((on) => rows.filter((box) => box.checked === on).map((box) => known.get(box.value)).filter((el) => on || !el.Absent));
+    // A row without the box keeps its state: it may be there only until the regex being typed matches it again
+    document.querySelectorAll('table.sortable input.preview-switch').forEach((box) => {
+        hiddenPreview = hiddenPreview.filter((name) => name !== box.value).concat(box.checked ? box.value : []);
+    });
+};
+
 // Re-partition choose/selectedRegex by matching the regex field, as Match and Ignore case read it, against the containers.
 const updateRegex = (e) => {
-    choose = choose.concat(selectedRegex);
+    fv3ReadRows();
+    choose = choose.concat(selectedRegex).sort((a, b) => a.Name.localeCompare(b.Name));
     const fldName = $('[name="name"]')[0].value;
     // A label claim is void for containers explicitly assigned to another folder (issue #55)
     selectedRegex = choose.filter(el => el.Label === fldName && !otherExplicitMembers.has(el.Name));
@@ -378,7 +393,7 @@ window.fv3RegexRowHolders = (el, fldName, held, labelFolders) => {
     return held.get(el.Name);
 };
 
-// No tick box shows everything; a row ticked here, even if a regex edit has since reset it, stays visible
+// No tick box shows everything; a row ticked here stays visible, also once it is off again
 window.fv3RegexRowVisible = (toggle, ticked, tickedBefore) => !toggle || toggle.checked || ticked || tickedBefore;
 
 // " (Network, Ignore case)" after a holder's regex, in the form's own labels (their colon dropped); nothing for a Name match
@@ -407,7 +422,8 @@ const updateList = () => {
 
     for (const el of selected) {
         const isHidden = hiddenPreview.includes(el.Name);
-        table.append($(`<tr class="item" draggable="true"><td><span style="cursor: pointer;" onclick="setIconAsContainer(this)"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>${escapeHtml(el.Name)}</td><td><input class="container-switch fv3-checkbox" checked type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
+        const absentTag = el.Absent ? `<span class="fv3-absent-tag" title="${escapeHtml(fv3I18nOr('member-absent-tooltip', 'This container or VM does not exist now. It stays in the folder and shows again when it is back. Turn off Included to take it out.'))}" data-i18n="[title]member-absent-tooltip"><i class="fa fa-chain-broken" aria-hidden="true"></i> ${escapeHtml(fv3I18nOr('member-absent', 'Does not exist now'))}</span>` : '';
+        table.append($(`<tr class="item" draggable="true"><td><span style="cursor: pointer;" onclick="setIconAsContainer(this)"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>${escapeHtml(el.Name)}${absentTag}</td><td><input class="container-switch fv3-checkbox" checked type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
     }
 
     for (const el of choose) {
@@ -439,6 +455,7 @@ const updateList = () => {
 
     $('table.sortable').off('change', 'input.container-switch').on('change', 'input.container-switch', function() {
         if (this.checked && $(this).closest('tr').hasClass('fv3-regex-held')) regexTicked.add(this.value);
+        if (!this.checked) hiddenPreview = hiddenPreview.filter((name) => name !== this.value);
         syncHidePreview($(this).closest('tr'));
     });
 
@@ -499,13 +516,39 @@ const syncHidePreview = ($row) => {
 };
 
 
-// Serialize the form to a folder object, POST create/update, then return to the tab. Returns false.
+// One save at a time: a second click on Apply would create a new folder twice
+let fv3Saving = false;
+// The browser's Back can show this page as it was left
+window.addEventListener('pageshow', () => { fv3Saving = false; });
 const submitForm = async (e) => {
+    if (fv3Saving) return false;
+    fv3Saving = true;
+    let saved = false;
+    // Stays true after a save: the page can still be clicked until the tab's page is there
+    try { saved = await fv3SaveFolder(e); } finally { fv3Saving = saved; }
+    return false;
+};
+
+const fv3Listed = () => [...selected, ...selectedRegex, ...choose];
+
+// Those of the names that a regex or a label takes in and that do not exist now: no row stands for them
+const fv3Missing = (names) => (names || []).filter((name) => !knownNames.has(name));
+
+// Name => the UUID or image that tells a rename. A member that does not exist now goes without an image that a container in no
+// folder's list has too: fv3ResolveRenamedContainers would take that one for the renamed member
+const fv3MemberIdentity = (members, key) => {
+    const taken = new Set([...members, ...otherExplicitMembers]);
+    const free = new Set(fv3Listed().filter((el) => !el.Absent && !taken.has(el.Name)).map((el) => el.Image));
+    return Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key] && !(el.Absent && free.has(el[key]))).map((el) => [el.Name, el[key]]));
+};
+
+// Serializes the form to a folder object, posts it, then returns to the tab. Returns whether it was saved
+const fv3SaveFolder = async (e) => {
     if (!fv3FolderLoaded) { fv3LoadFailedAlert(); return false; }
     // 'root' is reserved by Unraid's Docker organizer — server rejects it too
     if (e.name.value.toString().trim().toLowerCase() === 'root') {
         swal({ title: fv3I18nOr('reserved-name', 'Reserved Name'), text: fv3I18nOr('reserved-name-root', "'root' is reserved by Unraid's Docker organizer — please pick another folder name."), type: 'error' });
-        return;
+        return false;
     }
     const regexError = fv3RegexError(e.regex.value.toString());
     if (regexError) {
@@ -513,6 +556,7 @@ const submitForm = async (e) => {
         return false;
     }
     const actions = $('input[name*="custom_action"]').map((i, e) => fv3SafeParse($(e).val(), {})).get();
+    const members = [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())];
     const folder = {
         name: e.name.value.toString(),
         icon: e.icon.value.toString(),
@@ -553,26 +597,10 @@ const submitForm = async (e) => {
         regex: e.regex.value.toString(),
         regexMatch: type === 'docker' ? e.regex_match.value : 'name',
         regexIgnoreCase: e.regex_ignore_case.checked,
-        containers: [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())],
-        containerIds: type === 'vm' ? (() => {
-            const ids = {};
-            const allKnown = [...selected, ...selectedRegex, ...choose];
-            for (const name of [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())]) {
-                const entry = allKnown.find(c => c.Name === name);
-                if (entry && entry.ContainerId) ids[name] = entry.ContainerId;
-            }
-            return ids;
-        })() : undefined,
-        containerImages: type === 'docker' ? (() => {
-            const imgs = {};
-            const allKnown = [...selected, ...selectedRegex, ...choose];
-            for (const name of [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())]) {
-                const entry = allKnown.find(c => c.Name === name);
-                if (entry && entry.Image) imgs[name] = entry.Image;
-            }
-            return imgs;
-        })() : undefined,
-        hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val())],
+        containers: members,
+        containerIds: type === 'vm' ? fv3MemberIdentity(members, 'ContainerId') : undefined,
+        containerImages: type === 'docker' ? fv3MemberIdentity(members, 'Image') : undefined,
+        hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val()), ...fv3Missing(hiddenPreview)],
         actions
     }
     try {
@@ -593,13 +621,13 @@ const submitForm = async (e) => {
             await $.post('/plugins/folder.view3/server/sync_order.php', { type: type }).promise();
         } catch (err) {
             console.warn('[FV3] Autostart order sync failed after save:', fv3FailReason(err));
-            swal({ title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('order-sync-failed', 'Saved, but the Docker start order could not be updated: $1', fv3FailReason(err)), type: 'warning' }, back);
-            return false;
+            // Unraid's swal tells only a plain function(ok) of Escape, not an arrow one
+            swal({ title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('order-sync-failed', 'Saved, but the Docker start order could not be updated: $1', fv3FailReason(err)), type: 'warning' }, function(ok) { back(); });
+            return true;
         }
     }
     back();
-    
-    return false;
+    return true;
 }
 
 // Return to the tab without saving.
@@ -660,12 +688,12 @@ const customAction = (action = undefined) => {
     }
     const selectCt = $('.action-subject [name="action_elements"]');
     selectCt.children().remove();
-    [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val()), ...selectedRegex.map(e => e.Name)].forEach((e) => {
-        if(config.conatiners?.includes(e)) {
-            selectCt.append(`<option value="${escapeHtml(e)}" selected>${escapeHtml(e)}</option>`);
-        } else {
-            selectCt.append(`<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`);
-        }
+    const listed = [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val()), ...selectedRegex.map(e => e.Name)];
+    const missing = fv3Missing(config.conatiners);
+    const absent = new Set([...missing, ...selected.filter((el) => el.Absent).map((el) => el.Name)]);
+    [...listed, ...missing].forEach((e) => {
+        const text = absent.has(e) ? `${e} (${fv3I18nOr('member-absent', 'Does not exist now')})` : e;
+        selectCt.append(`<option value="${escapeHtml(e)}"${config.conatiners?.includes(e) ? ' selected' : ''}>${escapeHtml(text)}</option>`);
     });
     const dialog = $('.dialogCustomAction');
     dialog.html($('.templateDialogCustomAction').html());
