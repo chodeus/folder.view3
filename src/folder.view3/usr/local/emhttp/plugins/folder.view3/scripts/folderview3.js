@@ -876,7 +876,7 @@ const fv3AsBindOnce = () => {
         const $tr = $(this).closest('tr');
         const on = this.checked;
         const focused = this === document.activeElement;
-        const byKeyboard = this.matches(':focus-visible');
+        const byKeyboard = CSS.supports('selector(:focus-visible)') && this.matches(':focus-visible');
         $tr.find('.fv3-as-wait').prop('disabled', !on);
         if (on) {
             $tr.attr('draggable', 'true');

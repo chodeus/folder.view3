@@ -8,7 +8,8 @@ const readSwitches = () => [...document.querySelectorAll('.switch-button-backgro
     const state = { field: box.name || box.id, saved: box.checked, unraids: el !== box };
     // FV3's own styles have a knob and no word
     if (el === box) return { ...state, shown: new DOMMatrix(getComputedStyle(el, '::before').transform).m41 > 0 };
-    const track = el.getBoundingClientRect(), knob = el.firstElementChild.getBoundingClientRect();
+    const track = el.getBoundingClientRect(), knob = el.firstElementChild.getBoundingClientRect(), real = box.getBoundingClientRect();
+    state.away = Math.round(Math.max(Math.abs(real.left - track.left), Math.abs(real.top - track.top)));
     const right = knob.left + knob.width / 2 > track.left + track.width / 2;
     const words = [...el.parentElement.querySelectorAll('.switch-button-label')].filter((w) => w.getClientRects().length).map((w) => w.textContent).join();
     return { ...state, shown: words === (right ? 'ON' : 'OFF') ? right : `a knob ${right ? 'on' : 'off'} beside "${words}"` };
@@ -28,6 +29,8 @@ module.exports = ({ check, load, press, settled }) => {
         check(seen.length && !lost.length, `${where}: of ${seen.length} switches on screen a screen reader misses ${lost.join(', ')}`);
         const wrong = seen.filter((s) => s.shown !== s.saved).map((s) => `${s.field} is ${told(s)}`);
         check(!wrong.length, `${where}: ${wrong.join('; ')}`);
+        const away = seen.filter((s) => s.away > 2).map((s) => `${s.field} by ${s.away} px`);
+        check(!away.length, `${where}: a checkbox is not over its drawn switch: ${away.join(', ')}`);
         const nameless = (await tab.locator(root).ariaSnapshot()).split('\n').filter((line) => /^\s*- (checkbox|combobox|textbox|spinbutton|button)(?! ")/.test(line));
         check(!nameless.length, `${where}: a screen reader gets fields without a name: ${nameless.map((line) => line.trim()).join(', ')}`);
         return seen;

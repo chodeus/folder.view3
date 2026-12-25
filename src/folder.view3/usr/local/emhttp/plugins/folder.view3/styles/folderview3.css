@@ -580,6 +580,10 @@
     margin-right: 8px;
     vertical-align: middle;
 }
+/* Firefox puts an inline box after the drawn switch's floats, not over them */
+.fv3-as-table input.fv3-switch-box {
+    display: block;
+}
 .fv3-as-table input.fv3-as-wait {
     width: 5em;
 }
