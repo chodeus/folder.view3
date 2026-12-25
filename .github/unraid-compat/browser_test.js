@@ -628,8 +628,9 @@ async function menuFromKeyboard(tab, v) {
         return `${el.closest('.dropdown-context') ? el.innerText.trim() : el.getAttribute('aria-label') || el.tagName} ${open}`;
     });
     await tab.evaluate(() => { window.fv3Test.menuPart = ''; window.fv3Test.ran = []; });
-    // The menus of the clicks before fade out
-    await tab.waitForFunction(() => ![...document.querySelectorAll('ul.dropdown-context')].some((ul) => ul.getClientRects().length), null, { timeout: 5000 });
+    // A pointer on an item opens its submenu, and Unraid's context.js hides every menu as the fades of the clicks before end
+    await tab.mouse.move(0, 0);
+    await tab.waitForFunction(() => !$('.dropdown-context').is(':animated, :visible'), null, { timeout: 5000 });
     await icon.focus({ timeout: 5000 });
     for (const [what, keys, ran] of [
         ['the arrows, Home and End', [['Enter', 'one 1'], ['ArrowDown', 'two 1'], ['ArrowDown', 'more 1'], ['ArrowDown', 'one 1'], ['ArrowUp', 'more 1'], ['Home', 'one 1'], ['End', 'more 1']], ''],
