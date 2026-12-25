@@ -1200,11 +1200,12 @@
 
                 $containerName = substr($ct['info']['Name'], 1);
                 $ct['info']['Name'] = $containerName;
-                $ct['origin'] = (object)fv3_container_origin($ct['info']);
                 fv3_debug_log("Processing Container: $containerName (ID: " . ($ct['Id'] ?? 'N/A') . ")");
 
                 $ct['info']['State']['Autostart'] = in_array($containerName, $autoStart);
                 $ct['info']['Config']['Image'] = DockerUtil::ensureImageTag($ct['info']['Config']['Image']);
+                // After ensureImageTag: `app` and `app:latest` are one image
+                $ct['origin'] = (object)fv3_container_origin($ct['info']);
                 $ct['info']['State']['Updated'] = fv3_container_update_status($ct, $containerName, $dockerInfoCache, $DockerUpdate);
                 $ct['info']['State']['manager'] = $ct['Labels']['net.unraid.docker.managed'] ?? false;
                 $ct['info']['State']['UnraidActions'] = fv3_unraid_only_actions($ct, $stopTimeout, $wireguardRoute);
