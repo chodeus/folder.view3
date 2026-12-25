@@ -9,7 +9,7 @@ $fv3tDockerClient = <<<'PHP'
 <?php
 class DockerClient {
     function getDockerContainers() { return [['Name' => 'app-a'], ['Name' => 'app-b']]; }
-    function getDockerJSON($url) { return [['Names' => ['/app-a'], 'Labels' => []], ['Names' => ['/app-b'], 'Labels' => []]]; }
+    function getDockerJSON($url, $method = 'GET', &$code = null) { $code = true; return [['Names' => ['/app-a'], 'Labels' => []], ['Names' => ['/app-b'], 'Labels' => []]]; }
 }
 class DockerUpdate {}
 PHP;
@@ -71,6 +71,7 @@ $requests = [
     'create.php' => ['type' => 'docker', 'content' => $folder],
     'update.php' => ['type' => 'docker', 'content' => $folder, 'id' => 'abc'],
     'delete.php' => ['type' => 'docker', 'id' => 'abc'],
+    'remove_member.php' => ['type' => 'docker', 'removed' => 'app-x'],
     'update_ids.php' => ['type' => 'docker', 'data' => '{}'],
     'apply_defaults.php' => ['type' => 'docker', 'settings' => '{"preview":2}'],
     'update_settings.php' => ['key' => 'dashboard_docker_layout', 'value' => 'classic'],

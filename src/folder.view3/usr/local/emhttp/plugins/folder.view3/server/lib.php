@@ -453,6 +453,23 @@
         return is_array($env) ? array_values(array_filter($env, 'is_string')) : null;
     }
 
+    // True only when Docker gives its list and $name is not in it: without an answer the container may still be there
+    function fv3_container_gone(string $name): bool {
+        $code = null;
+        // Not an inspect of $name: Docker takes a name like `db` for the start of another container's id
+        $cts = fv3_docker_quiet(function () use (&$code) {
+            return (new DockerClient())->getDockerJSON('/containers/json?all=1', 'GET', $code);
+        });
+        return $code === true && !in_array("/$name", array_merge([], ...array_filter(array_column($cts, 'Names'), 'is_array')), true);
+    }
+
+    // The same for a VM, by its UUID
+    function fv3_vm_gone(string $uuid): bool {
+        global $lv;
+        if (!fv3_require_libvirt_helpers() || !isset($lv) || !$lv->enabled()) return false;
+        return !@$lv->domain_get_domain_by_uuid($uuid);
+    }
+
     function readSettings() : string {
         global $configDir;
         $raw = @file_get_contents("$configDir/settings.json");

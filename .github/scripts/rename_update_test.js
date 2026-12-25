@@ -1,5 +1,5 @@
 // node .github/scripts/rename_update_test.js — which renamed containers and VMs a page follows (customEvents.js), and what it posts, sent on to
-// the shipped update_ids.php: the renames and images it found, so a save another tab made since the page loaded is kept, and the containers it saw (needs php)
+// the shipped update_ids.php (needs php): the renames, images and containers it saw, so another tab's save is kept. Also what it posts after Unraid's Remove
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -20,7 +20,12 @@ w.eval(fs.readFileSync(require.resolve('jquery/dist/jquery.js'), 'utf8'));
 new vm.Script(scriptHelpers(read('langs/script.php')), { filename: 'script.php' }).runInContext(dom.getInternalVMContext());
 new vm.Script(read('scripts/include/customEvents.js'), { filename: 'customEvents.js' }).runInContext(dom.getInternalVMContext());
 const posted = [];
-fakeXhr(w, (method, url, body) => { posted.push({ file: url.split('/').pop(), fields: Object.fromEntries(new URLSearchParams(body)) }); return { status: 200, body: '{"success":true}', type: 'application/json' }; });
+const refused = {};
+fakeXhr(w, (method, url, body) => {
+    const file = url.split('/').pop();
+    posted.push({ file, fields: Object.fromEntries(new URLSearchParams(body)) });
+    return { status: refused[file] ? 500 : 200, body: JSON.stringify(refused[file] ? { error: refused[file] } : { success: true }), type: 'application/json' };
+});
 const sent = () => posted.map((p) => [p.file, p.fields.type, JSON.parse(p.fields.data)]);
 
 // What Docker runs now, as read_info.php gives it to the page: name => an image, or { image, data: its host folders, cmd, and for Compose
@@ -278,8 +283,31 @@ check('a VM renamed to a name another folder lists is not taken from that folder
     JSON.stringify(reported) === JSON.stringify([{ b: { renames: {}, identity: { win11: 'uuid-1' } } }]) && listedElsewhere.a.containers.join() === 'win10'
     && vmPass(listedElsewhere, { win11: 'uuid-1' }).length === 0, { reported, a: listedElsewhere.a });
 
+// Unraid's request for an action, as its docker.js and vmmanager.js send it, then what FV3 posts once it has ended
+const afterAction = async (url, fields) => {
+    posted.length = 0;
+    await w.$.post(`/plugins/${url}`, fields, null, 'json');
+    return JSON.stringify(posted.slice(1));
+};
+const onContainer = (action) => afterAction('dynamix.docker.manager/include/Events.php', { action, container: 'c0ffee', name: 'app-db', image: 'sha' });
+const onVm = (action) => afterAction('dynamix.vm.manager/include/VMajax.php', { action, uuid: 'uuid-1' });
+
 // The pages hand it what the server gave them: a member of the folder that is there under another name
 (async () => {
+    const asks = (type, removed) => JSON.stringify([{ file: 'remove_member.php', fields: { type, removed } }]);
+    const removals = [await onContainer('remove_all'), await onContainer('remove_container'), await onVm('domain-undefine'), await onVm('domain-delete')];
+    const container = asks('docker', 'app-db'), machine = asks('vm', 'uuid-1');
+    check("Unraid's Remove on a container or a VM, with its image or disks or without, has the server look at it once", JSON.stringify(removals) === JSON.stringify([container, container, machine, machine]), removals);
+    const others = [await onContainer('stop'), await onContainer('remove_image'), await onVm('domain-stop')];
+    w.$.i18n = (key) => key;
+    refused['remove_member.php'] = 'Could not lock docker.json';
+    const banner = new Promise((shown) => { w.fv3ShowBanner = shown; });
+    await onContainer('remove_all');
+    const says = await Promise.race([banner, new Promise((late) => setTimeout(late, 2000, 'nothing within 2 s'))]);
+    check('a folder that could not be saved is told with the reason', says === 'Could not save the folder: Could not lock docker.json', says);
+    delete refused['remove_member.php'];
+    check('no other action does', others.every((got) => got === '[]'), others);
+
     const known = { old: { image: 'img/db', project: 'app', service: 'db', number: '1' } }, origin = { ...known.old, image: 'img/db:2' };
     const docker = await drawDocker({ folders: { d: { name: 'D', regex: '', containers: ['web', 'old'] } }, containers: ['web', 'db'], prefs: ['folder-d', 'web', 'db'], raw: { db: { origin } }, known });
     await docker.draw();

@@ -280,6 +280,8 @@ const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width ==
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // The advanced preview closed by a click below the page's end: the second theme's narrowest view, which has time left. The window is the first width's
 const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
+// Unraid's own Remove: both lists in the same view, which has time left on the VMs page too
+const removeView = (v) => LIST[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
 // Text FV3 colours itself, on a light theme: the folder editor with its custom action dialog, and the settings page. The VMs page's second width has time left for them
 const lightView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[1][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
@@ -824,6 +826,28 @@ async function previewShutsBelowPage(drawn, v) {
     check(await popups() === 0, `${v.where}: the advanced preview stays open on a click in the blank space below the page`);
 }
 
+// Unraid's own Remove on a container and on a stopped VM, its answer made here: FV3 then has its server look at it, which this Docker or libvirt still has
+const REMOVE = {
+    Docker: { name: 'app-a', row: '#docker_list tr', named: '.appname', item: 'Remove', posts: '**/include/Events.php*', sends: 'remove_all', asks: 'docker app-a' },
+    VMs: { name: 'Windows 11', row: '#kvm_list tr', named: '.inner', item: 'Remove VM', posts: '**/include/VMajax.php*', sends: 'domain-undefine', asks: 'vm 9fd1c657-7f2b-41b4-9ff3-5b42706315d5' },
+};
+async function removeReachesServer(drawn, v) {
+    const { name, row, named, item, posts, sends, asks } = REMOVE[v.page];
+    const tab = watched(await drawn.context().newPage(), v);
+    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+    await openFresh(tab, v);
+    const asked = [];
+    await tab.route(posts, (route) => { asked.push(new URLSearchParams(route.request().postData()).get('action')); return route.fulfill({ json: { success: true } }); });
+    const told = tab.waitForResponse('**/server/remove_member.php*', { timeout: 10000 }).catch(() => null);
+    await press(tab.locator(row, { has: tab.locator(named, { hasText: new RegExp(`^${name}`) }) }).locator('span.outer > span.hand').last(), `${name}'s icon`);
+    await press(tab.locator('ul.dropdown-context:visible > li > a', { hasText: new RegExp(`^\\s*${item}\\s*$`) }), `${name}'s menu's ${item}`);
+    await press(tab.locator('.sweet-alert.visible button.confirm'), "the button that confirms Unraid's Remove");
+    const answer = await told;
+    const sent = answer && new URLSearchParams(answer.request().postData());
+    const got = answer ? `${sent.get('type')} ${sent.get('removed')}: ${answer.status()} ${await answer.text()}` : 'nothing within 10 s';
+    check(asked.join() === sends && got === `${asks}: 200 {"success":true}`, `${v.where}: Unraid's ${item} on ${name} sent ${asked.join(', ') || 'nothing'}, and FV3's server then got ${got}`);
+}
+
 // A folder's autostart switch and its members' as drawn: each knob's centre from its track's in px (Unraid's switch puts it at an end)
 function autostartState([id, members]) {
     const { seen } = window.fv3Test;
@@ -1066,6 +1090,7 @@ async function fv3Steps(tab, v) {
     if (longNamesView(v)) await longNames(tab, v);
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (belowView(v)) await previewShutsBelowPage(tab, v);
+    if (removeView(v)) await removeReachesServer(tab, v);
     if (lightView(v)) await lightReads(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
