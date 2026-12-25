@@ -58,3 +58,19 @@ const fv3NameRowField = (field, rowName, headingId) => {
     field.setAttribute('aria-label', rowName);
     field.setAttribute('aria-labelledby', `${field.id} ${headingId}`);
 };
+
+// Makes an element a button for the keyboard and a screen reader. A real <button> would take Unraid's button styles
+const fv3ActAsButton = (el) => {
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    // Clicks when a key pressed here is let go: one held down would answer the dialog that the click opens
+    let pressed = false;
+    $(el).on('keydown keyup blur', (e) => {
+        if (e.type === 'blur') { pressed = false; return; }
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if (e.type === 'keydown') { pressed ||= !e.originalEvent.repeat; return; }
+        if (pressed) el.click();
+        pressed = false;
+    });
+};

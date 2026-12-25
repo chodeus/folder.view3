@@ -330,6 +330,12 @@ table.sortable tbody tr td:first-child::before {
     border: 1px solid var(--fv3-dialog-border);
 }
 
+/* Unraid 7.2+ stacks what is in a dialog's dd; the switch's OFF stays beside it, as on the page */
+.ui-dialog .ui-dialog-content dd.fv3-switch-cell {
+    flex-direction: row;
+    align-items: center;
+}
+
 .ui-dialog .ui-dialog-buttonpane {
     background: var(--fv3-dialog-bg);
     border-top: 1px solid var(--fv3-dialog-border);

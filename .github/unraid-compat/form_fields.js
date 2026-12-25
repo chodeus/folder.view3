@@ -32,9 +32,12 @@ module.exports = ({ check, load, press, settled }) => {
         check(!wrong.length, `${where}: ${wrong.join('; ')}`);
         const away = seen.filter((s) => s.away > 2).map((s) => `${s.field} by ${s.away} px`);
         check(!away.length, `${where}: a checkbox is not over its drawn switch: ${away.join(', ')}`);
-        const nameless = (await tab.locator(root).ariaSnapshot()).split('\n').filter((line) => /^\s*- (checkbox|combobox|textbox|spinbutton|button)(?! ")/.test(line));
-        check(!nameless.length, `${where}: a screen reader gets fields without a name: ${nameless.map((line) => line.trim()).join(', ')}`);
+        await allNamed(tab, root, where);
         return seen;
+    }
+    async function allNamed(tab, root, where) {
+        const nameless = (await tab.locator(root).ariaSnapshot()).split('\n').filter((line) => /^\s*- (checkbox|combobox|textbox|spinbutton|slider|button)(?! ")/.test(line));
+        check(!nameless.length, `${where}: a screen reader gets fields without a name: ${nameless.map((line) => line.trim()).join(', ')}`);
     }
     async function named(tab, root, where, fields) {
         for (const [role, name] of fields) {
@@ -52,6 +55,14 @@ module.exports = ({ check, load, press, settled }) => {
         await tab.keyboard.press('Space');
         const now = await state(tab, field);
         check(is(was, false) && is(now, true), `${where}: Space on ${field}, ${told(was)}, left it ${told(now)}`);
+    }
+    // A key on what a screen reader knows as a button or a field
+    const key = (locator, name, what) => locator.press(name, { timeout: 5000 })
+        .catch(() => { throw new Error(`${what} could not be pressed with ${name}: ${locator} is not on the page within 5 s`); });
+    // Unraid's dialog answered from the keyboard
+    async function answered(tab, button) {
+        await key(tab.locator('.sweet-alert.visible').getByRole('button', { name: button, exact: true }), 'Enter', `the dialog's ${button}`);
+        await tab.locator('.sweet-alert').waitFor({ state: 'hidden', timeout: 5000 });
     }
     // One answer of FV3's server with other values in it, until the page is left
     const answer = async (tab, file, change, wait = 0) => {
@@ -81,7 +92,7 @@ module.exports = ({ check, load, press, settled }) => {
         await keyed(tab, 'input[name="override_default_actions"]', 'default_action', where);
 
         // Included on, from the keyboard: the row gets its Hide Preview box
-        await tab.getByRole('checkbox', { name: `${spare} Included`, exact: true }).press('Space');
+        await key(tab.getByRole('checkbox', { name: `${spare} Included`, exact: true }), 'Space', `${spare}'s Included`);
         await named(tab, form, `${where}, ${spare} included`, [['checkbox', `${spare} Hide Preview`]]);
         await reached(tab, form, `${where}, ${spare} included`);
 
@@ -103,15 +114,21 @@ module.exports = ({ check, load, press, settled }) => {
         check(is(filled, true) && is(clicked, false), `${where}: Use Global Defaults left the preview logs, on in the defaults, ${told(filled)}, and the first click after it ${told(clicked)}`);
         check(!await tab.isChecked('input[name="use_global_defaults"]'), `${where}: Use Global Defaults stays ticked after a setting is changed by hand`);
 
-        await press(tab.locator('a.custom-action'), 'Add a custom action');
+        await key(tab.getByRole('button', { name: 'Add a custom action' }), 'Enter', 'Add a custom action');
         const dialog = tab.getByRole('dialog');
         await named(tab, '.ui-dialog', `${where}'s custom action`, [['textbox', 'Name:'], ['combobox', 'Action:'], ['button', 'Containers: Select options']]);
         await dialog.getByRole('combobox', { name: 'Type:' }).selectOption('1');
         await named(tab, '.ui-dialog', `${where}'s custom action, of a script`, [['textbox', 'Script:'], ['textbox', 'Arguments:'], ['checkbox', 'Sync:'], ['textbox', 'Icon:']]);
+        const sync = (await reached(tab, '.ui-dialog', `${where}'s custom action, of a script`)).find((s) => s.field === 'action_script_sync');
+        check(sync?.unraids, `${where}'s custom action: Sync is ${sync ? "not drawn as Unraid's switch, the style of the page's others" : 'not on screen'}`);
+        const below = await dialog.locator('.fv3-switch-cell').evaluate((cell) => cell.querySelector('.switch-button-label.off').getBoundingClientRect().top >= cell.querySelector('.switch-button-background').getBoundingClientRect().bottom);
+        check(!below, `${where}'s custom action: Sync's OFF is under its switch, not beside it`);
 
-        await answer(tab, 'read.php', (all) => ({ ...all, [folder]: { ...all[folder], settings: { ...all[folder].settings, use_global_defaults: true } } }));
+        const action = (name) => ({ name, type: 1, script: `${name}.sh`, script_args: '', script_sync: true, script_icon: 'fa-bolt' });
+        await answer(tab, 'read.php', (all) => ({ ...all, [folder]: { ...all[folder], actions: ['one', 'two', 'three'].map(action), settings: { ...all[folder].settings, use_global_defaults: true } } }));
         await open(`${url}&id=${folder}`);
         check(await tab.isChecked('input[name="use_global_defaults"]'), `${where}: a folder saved with Use Global Defaults opens without it`);
+        await actionsEdited(tab, where);
         await tab.unroute('**/read.php*');
         await tab.unroute('**/read_settings.php*');
     }
@@ -144,19 +161,114 @@ module.exports = ({ check, load, press, settled }) => {
         await tab.setViewportSize(size);
     }
 
+    // The first of three custom actions deleted, one added, and the first left edited: that one changes and no other does
+    async function actionsEdited(tab, where) {
+        await tab.evaluate(() => document.querySelectorAll('details.fv3-section').forEach((d) => { d.open = true; }));
+        const rows = tab.locator('.custom-action-wrapper > div'), dialog = tab.getByRole('dialog');
+        const name = dialog.getByRole('textbox', { name: 'Name:' });
+        const shut = async (button) => { await dialog.getByRole('button', { name: button, exact: true }).click(); await dialog.waitFor({ state: 'hidden', timeout: 5000 }); };
+        const deletes = async (n, next) => {
+            await key(rows.nth(n).getByRole('button', { name: 'Delete' }), 'Enter', `custom action ${n + 1}'s Delete`);
+            const [at, ring] = await tab.evaluate(() => { const el = document.activeElement; return [`${el.parentElement.querySelector('span')?.innerText.trim()}, ${el.title || el.innerText.trim()}`, getComputedStyle(el).outlineStyle]; });
+            check(at.includes(next) && ring !== 'none', `${where}: Delete on custom action ${n + 1} left the focus on ${at}, not ${next}, its ring: ${ring}`);
+        };
+        await deletes(0, 'two, Delete');
+        await key(tab.getByRole('button', { name: 'Add a custom action' }), 'Space', 'Add a custom action');
+        await name.fill('four');
+        await shut('Add');
+        await key(rows.nth(0).getByRole('button', { name: 'Edit action' }), 'Enter', "the first custom action's Edit");
+        const opened = await name.inputValue();
+        check(opened === 'two', `${where}: with the first of three custom actions deleted, Edit on "two" opens "${opened}"`);
+        await name.fill('two, edited');
+        await shut('Save');
+        const kept = await rows.locator('input[type="hidden"]').evaluateAll((all) => all.map((el) => JSON.parse(el.value)).map((a) => `${a.name}: ${a.script}`));
+        const want = ['two, edited: two.sh', 'three: three.sh', 'four: undefined'];
+        check(kept.join() === want.join(), `${where}: "two" edited after a delete and an add left the custom actions ${kept.join(', ')}, not ${want.join(', ')}`);
+        for (const [n, next] of [[2, 'three, Delete'], [0, 'three, Delete'], [0, 'Add a custom action']]) await deletes(n, next);
+    }
+
+    // The CSS tab's Customize page: a theme preset picked and a variable put back from the keyboard, which keeps its place
+    async function cssTab(tab, where) {
+        await allNamed(tab, '#fv3-panel-css', where);
+        const focused = () => tab.evaluate(() => { const el = document.activeElement; return el === document.body ? 'nothing' : `${el.dataset.fv3Focus}, ${el.getAttribute('aria-pressed') === 'true' ? '' : 'not '}pressed`; });
+        const preset = tab.locator('#fv3-preset-grid').getByRole('button').nth(1), name = await preset.innerText({ timeout: 5000 }).catch(() => { throw new Error('the theme presets are no buttons to a screen reader'); });
+        await key(preset, 'Space', `the ${name} preset`);
+        const picked = await focused();
+        check(picked === `${name}, pressed`, `${where}: Space on the ${name} preset left the focus on ${picked}`);
+        await presetDialogs(tab, where, focused);
+        const row = tab.locator('.fv3-var-row', { has: tab.locator('input[type="color"]') }).first();
+        await row.locator('input[type="color"]').press('Shift');
+        const ring = await row.locator('.fv3-var-swatch').evaluate((el) => getComputedStyle(el).outlineStyle);
+        check(ring === 'solid', `${where}: a colour field with the focus shows the ring: ${ring}`);
+        const caption = await row.locator('.fv3-var-label span').innerText();
+        const reset = row.getByRole('button', { name: `Reset ${caption}`, exact: true }), variable = await reset.getAttribute('data-fv3-focus');
+        await reset.press('Enter');
+        const after = await focused();
+        check(after === `${variable}, not pressed`, `${where}: Enter on ${variable}'s Reset left the focus on ${after}`);
+    }
+
+    // The presets' own dialogs, answered from the keyboard: each does what it says and gives the focus back
+    async function presetDialogs(tab, where, focused) {
+        const grid = tab.locator('#fv3-preset-grid');
+        const now = async () => `${await tab.evaluate(() => document.body.dataset.fv3Preset || 'no preset')} on the page, the focus on ${await focused()}`;
+        const is = async (what, want) => { const got = await now(); check(got === want, `${where}: ${what} left ${got}, not ${want}`); };
+        const page = grid.getByRole('checkbox', { name: 'Settings' });
+        const words = grid.locator('.fv3-preset-scope-label', { hasText: 'Settings' });
+        await words.click({ position: { x: (await words.boundingBox()).width - 4, y: 6 } });
+        await is("a click on the words of Orange Accent's Settings box", 'Orange Accent on the page, the focus on Orange Accent settings, not pressed');
+        await key(grid.getByRole('button', { name: 'Blue Accent' }), 'Enter', 'the Blue Accent preset');
+        await key(page, 'Space', "Blue Accent's Settings box");
+        await answered(tab, 'Switch');
+        await is('Blue Accent put on the Settings page in place of Orange Accent', 'Blue Accent on the page, the focus on Blue Accent settings, not pressed');
+
+        await press(tab.locator('#fv3-css-save-preset'), 'Save Preset');
+        await tab.locator('.sweet-alert.visible input').fill('Mine');
+        await answered(tab, 'Save');
+        const mine = grid.getByRole('button', { name: 'Delete preset', exact: true }), of = await mine.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby'))?.textContent);
+        check(of === 'Mine', `${where}: a screen reader hears "Delete preset, ${of}" on the Mine preset's delete`);
+        await key(mine, 'Enter', "the Mine preset's delete");
+        await answered(tab, 'Delete');
+        await is('the Mine preset deleted', 'Blue Accent on the page, the focus on Muted, not pressed');
+
+        await grid.getByRole('button', { name: 'Default' }).focus();
+        for (let i = 0; i < 3; i++) await tab.keyboard.down('Enter');
+        await is('Enter held down on Default', 'Blue Accent on the page, the focus on Default, not pressed');
+        await tab.keyboard.up('Enter');
+        await answered(tab, 'Reset');
+        await is('Default confirmed', 'no preset on the page, the focus on Default, not pressed');
+    }
+
+    // A config imported, then everything reset: the page shows each at once
+    async function imported(tab, where) {
+        const shows = () => tab.evaluate(() => [document.querySelector('#fv3-toggle-picker [aria-pressed="true"]')?.innerText.trim(), document.querySelectorAll('input.fv3-toggle-pill').length ? 'Pill switches' : 'no Pill switches', document.body.dataset.fv3Preset || 'no preset'].join(', '));
+        await show(tab, 'css');
+        const unsaved = () => tab.evaluate(() => fv3IsCssDirty()), before = await unsaved();
+        await tab.fill('#fv3-user-notes', 'other notes');
+        check(!before && await unsaved(), `${where}: notes typed do not count as a change to save, or something else did before: ${before}`);
+        const config = { toggle_style: 'pill', user_notes: 'my notes', page_presets: { settings: 'Muted' }, page_values: { settings: {} } };
+        await tab.setInputFiles('#fv3-css-import', { name: 'config.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(config)) });
+        await answered(tab, 'OK');
+        const got = `${await shows()}, notes: ${await tab.inputValue('#fv3-user-notes')}`;
+        check(got.startsWith('Pill') && got.endsWith(', Pill switches, Muted, notes: my notes'), `${where}: an imported config with the Pill style, the Muted preset and notes shows ${got}`);
+        await press(tab.locator('#fv3-css-reset'), 'Reset to Defaults');
+        await answered(tab, 'Reset');
+        const reset = await shows();
+        check(reset.startsWith('Unraid Default') && reset.endsWith(', no Pill switches, no preset'), `${where}: Reset to Defaults shows ${reset}`);
+    }
+    const show = (tab, name) => {
+        const open = () => press(tab.locator(`.fv3-page-tab[data-tab="${name}"]`), `the ${name} tab`);
+        return name === 'autostart' ? rowsRead(tab, open, 'opening it') : open();
+    };
+
     async function settings(tab, v, withCssTool) {
         const where = `${v.where}: the settings page`;
-        const show = (name) => {
-            const open = () => press(tab.locator(`.fv3-page-tab[data-tab="${name}"]`), `the ${name} tab`);
-            return name === 'autostart' ? rowsRead(tab, open, 'opening it') : open();
-        };
         // The page draws its switches before these settings arrive
         await answer(tab, 'read_settings.php', (s) => ({ ...s, dashboard_docker_greyscale: 'yes' }), 1500);
         const arrived = tab.waitForResponse((r) => r.url().includes('/read_settings.php'), { timeout: 20000 });
         await load(tab, { ...v, page: 'Settings/FolderView3' });
         await tab.waitForSelector('.switch-button-background', { state: 'attached', timeout: 20000 });
         await arrived;
-        await show('dashboard');
+        await show(tab, 'dashboard');
         const start = await reached(tab, '#fv3-panel-dashboard', `${where}'s Dashboard tab`);
         const grey = start.find((s) => s.field === 'dashboard-docker-greyscale');
         check(is(grey, true), `${where}: greyscale, saved as on, is ${told(grey)} once the settings arrive late`);
@@ -170,15 +282,15 @@ module.exports = ({ check, load, press, settled }) => {
         const reset = await state(tab, field);
         check(is(reset, false), `${where}: Reset left ${field} ${told(reset)}`);
 
-        await show('defaults');
+        await show(tab, 'defaults');
         await reached(tab, '#fv3-panel-defaults', `${where}'s Defaults tab`);
-        await show('autostart');
+        await show(tab, 'autostart');
         const autostart = `${where}'s Autostart tab`;
         await reached(tab, '#fv3-panel-autostart', autostart);
         const appB = tab.getByRole('checkbox', { name: 'app-b Autostart', exact: true });
         check(await appB.isDisabled(), `${autostart}: app-b's switch is not locked while Start order mode is Folder-based`);
         await tab.selectOption('#fv3-autostart-mode', 'custom');
-        await appB.press('Space');
+        await key(appB, 'Space', "app-b's switch");
         const moved = await tab.evaluate(() => [document.activeElement.name, document.querySelector('#fv3-as-rows .fv3-as-item:last-child').dataset.name]);
         check(moved[0] === 'fv3-as-autostart-app-b' && moved[1] === 'app-b', `${autostart}: Space on app-b's switch left ${moved[1]} last in the sequence and the focus on ${moved[0] || 'nothing'}`);
         await named(tab, '#fv3-panel-autostart', autostart, [['spinbutton', 'app-b Startup sequence'], ['checkbox', 'app-b Autostart'], ['spinbutton', 'app-b Wait (s)']]);
@@ -190,20 +302,26 @@ module.exports = ({ check, load, press, settled }) => {
 
         // The CSS Tool's toggle style changed and changed back, with the page open
         await withCssTool(v, async () => {
-            for (const [n, style, unraids] of [[1, 'Flat', false], [0, 'Unraid Default', true]]) {
-                await show('css');
+            for (const [style, unraids] of [['Flat', false], ['Unraid Default', true]]) {
+                await show(tab, 'css');
                 await press(tab.locator('button[data-tier="customize"]'), 'Customize');
-                const saved = tab.waitForResponse((r) => r.url().includes('/update_css_config.php'), { timeout: 10000 });
-                await press(tab.locator('#fv3-toggle-picker .fv3-toggle-option').nth(n), `the ${style} toggle style`);
-                await saved;
+                if (unraids) await cssTab(tab, `${where}'s CSS tab`);
+                const card = tab.locator('#fv3-toggle-picker').getByRole('button', { name: style, exact: true });
+                await Promise.all([
+                    tab.waitForResponse((r) => r.url().includes('/update_css_config.php'), { timeout: 10000 }),
+                    key(card, unraids ? 'Enter' : 'Space', `the ${style} toggle style`),
+                ]);
+                const on = await card.evaluate((el) => [document.activeElement === el, el.getAttribute('aria-pressed')]);
+                check(on[0] && on[1] === 'true', `${where}'s CSS tab: the ${style} toggle style picked from the keyboard ${on[0] ? 'keeps' : 'loses'} the focus, pressed: ${on[1]}`);
                 for (const name of ['dashboard', 'autostart']) {
-                    await show(name);
+                    await show(tab, name);
                     const now = await reached(tab, `#fv3-panel-${name}`, `${where}'s ${name} tab in ${style}`);
                     const other = now.filter((s) => s.unraids !== unraids).map((s) => s.field);
                     check(!other.length && (name !== 'dashboard' || now.length === start.length), `${where}'s ${name} tab in ${style}: ${now.length} switches, not in that style: ${other.join(', ')}`);
                     if (name === 'autostart') await clickedRowLeaves(tab, `${where}'s autostart tab in ${style}`);
                 }
             }
+            await imported(tab, `${where}'s CSS tab`);
         });
         await tab.unroute('**/read_settings.php*');
     }

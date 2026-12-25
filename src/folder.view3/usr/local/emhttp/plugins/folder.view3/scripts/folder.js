@@ -53,7 +53,10 @@ const fv3HighlightColors = { preview_update_folder_color: 'default_update_folder
 let fv3Settings = {};
 
 // A custom action's row in the editor: its name, Edit and Delete, and the action itself as submitForm reads it
-const fv3ActionRow = (n, cfg) => {
+let fv3ActionRows = 0;
+const fv3ActionRow = (cfg) => {
+    // Never used twice: a number from the row count is taken again after a delete
+    const n = fv3ActionRows++;
     const button = (onclick, icon, key, name) => `<button type="button" onclick="return ${onclick}(${n});" title="${escapeHtml(fv3I18nOr(key, name))}" data-i18n="[title]${key}"><i class="fa ${icon}" aria-hidden="true"></i></button>`;
     return `<div class="custom-action-n-${n}"><span>${escapeHtml(cfg.name)} </span>${button('customAction', 'fa-pencil', 'action-edit', 'Edit action')}${button('rCcustomAction', 'fa-trash', 'delete', 'Delete')}<input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(cfg))}"></div>`;
 };
@@ -88,6 +91,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
     }
 
     fv3NameFields('div.canvas > form');
+    fv3ActAsButton(document.querySelector('a.custom-action'));
 
     if (type !== 'docker') {
         $('[constraint*="docker"]').hide();
@@ -176,8 +180,8 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
         hiddenPreview = currFolder.hidden_preview || [];
 
-        currFolder.actions?.forEach((e, i) => {
-            $('.custom-action-wrapper').append(fv3ActionRow(i, e));
+        currFolder.actions?.forEach((e) => {
+            $('.custom-action-wrapper').append(fv3ActionRow(e));
         });
 
 
@@ -442,8 +446,6 @@ const updateList = () => {
 
     $('.sortable > tbody > .item[draggable="true"] > td:first-child').wrapInner('<span style="cursor: move;"></span>');
 
-    $('.sortable').on('dragover', sortTable).on('dragenter', (e) => { e.preventDefault(); });
-
     $('.item').on('dragstart', (e) => { e.target.classList.add("dragging") }).on('dragend', (e) => { e.target.classList.remove("dragging") });
 
     $('.item[draggable="true"]').on('touchstart', function() {
@@ -480,6 +482,7 @@ const sortTable = (e) => {
 
     $(near).before($('.dragging'));
 }
+$('.sortable').on('dragover', sortTable).on('dragenter', (e) => { e.preventDefault(); });
 
 const syncHidePreview = ($row) => {
     const $cb = $row.find('input.container-switch');
@@ -653,7 +656,7 @@ const customAction = (action = undefined) => {
         script_icon: ''
     }
     if(action !== undefined) {
-        config = fv3SafeParse($('input[name*="custom_action"]').map((i, e) => $(e).val()).get()[action], {});
+        config = fv3SafeParse($(`.custom-action-n-${action} > input[type="hidden"]`).val(), {});
     }
     const selectCt = $('.action-subject [name="action_elements"]');
     selectCt.children().remove();
@@ -665,7 +668,6 @@ const customAction = (action = undefined) => {
         }
     });
     const dialog = $('.dialogCustomAction');
-    const customNumber = $('input[name*="custom_action"]').length;
     dialog.html($('.templateDialogCustomAction').html());
     dialog.find('[name="action_elements"]').multiselect({
         header: false,
@@ -682,7 +684,8 @@ const customAction = (action = undefined) => {
     dialog.find('[name="action_type"]').val(config.type);
     dialog.find('[constraint*=\'action-type-\']').hide();
     dialog.find(`[constraint*=\'action-type-${config.type}\']`).show();
-    dialog.find('input.basic-switch-sync').addClass('fv3-toggle').prop("checked", config.script_sync || false);
+    dialog.find('input.basic-switch-sync').addClass('fv3-checkbox').prop("checked", config.script_sync || false);
+    fv3DrawSwitches();
     if(config.type === 0) {
         dialog.find('[name="action_standard"]').val(config.action);
         dialog.find('[constraint*=\'action-standard-\']').hide();
@@ -722,7 +725,7 @@ const customAction = (action = undefined) => {
             $(`.custom-action-n-${action} > input[type="hidden"]`).val(JSON.stringify(cfg));
             $(`.custom-action-n-${action} > span`).text(cfg.name + ' ');
         } else {
-            $('.custom-action-wrapper').append(fv3ActionRow(customNumber, cfg));
+            $('.custom-action-wrapper').append(fv3ActionRow(cfg));
         }
         $(this).dialog("close");
     };
@@ -751,7 +754,11 @@ const customAction = (action = undefined) => {
 
 // Remove a custom action from the folder.
 const rCcustomAction =  (action) => {
-    $(`.custom-action-n-${action}`).remove();
+    const $row = $(`.custom-action-n-${action}`);
+    const near = $row.next()[0] || $row.prev()[0];
+    $row.remove();
+    // The focus went with the row
+    (near ? near.querySelector('button:last-of-type') : document.querySelector('a.custom-action')).focus({ preventScroll: true });
     return false;
 };
 
