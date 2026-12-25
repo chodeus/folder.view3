@@ -133,11 +133,20 @@ const apply = async (dockers, vms, answers, { save = OK, reloads = true, stored 
         && one.shown.default_context_graph === String(gets.context_graph) && one.shown.default_preview_status === gets.preview_status, [one.shown, gets]);
     check('one changed setting is saved alone', one.posted[0].fields.settings === '{"dashboard_docker_layout":"inset"}', one.posted[0]);
     const untouched = await apply(DOCKERS, VMS, [OK, OK], { stored: { default_preview: '0' }, fill: () => {} });
-    check('with no change nothing is saved, and a saved None stays None', untouched.posted.map((p) => p.file).join() === 'apply_defaults.php,apply_defaults.php' && JSON.parse(untouched.defaults[0].fields.settings).preview === 0, untouched.posted);
+    check('with no change the settings save changes none, and a saved None stays None', untouched.posted.map((p) => p.file).join() === 'update_settings_batch.php,apply_defaults.php,apply_defaults.php'
+        && untouched.posted[0].fields.settings === '{}' && JSON.parse(untouched.defaults[0].fields.settings).preview === 0, untouched.posted);
     fillForm();
     run('fv3CancelSettings()');
     const reset = run('fv3CollectSettings()');
     check('Reset takes back each change, also to a setting that was never saved', JSON.stringify(reset) === JSON.stringify(untouched.shown), [reset, untouched.shown]);
+    // A settings.json cut off by a full or failing flash is read as an empty one: only a save finds out
+    const broken = phpServer('broken-settings-test');
+    fs.writeFileSync(path.join(broken.config, 'settings.json'), '{"default_preview":"4"');
+    const shownThen = broken.server('read_settings.php', 'GET', {}), refusal = broken.server('update_settings_batch.php', 'POST', untouched.posted[0].fields);
+    broken.cleanup();
+    const cutOff = await apply(DOCKERS, VMS, [OK, OK], { stored: JSON.parse(shownThen), save: { status: 500, body: refusal, ...JSON_HEAD }, fill: () => {} });
+    check('and where settings.json cannot be read, the folders keep their settings and the reason is shown', shownThen === '{}' && cutOff.defaults.length === 0
+        && cutOff.dialog === 'error: Failed to save settings: settings.json is unreadable — refusing to save so other settings are not reset', [shownThen, refusal, cutOff]);
     const unread = await apply(DOCKERS, VMS, [OK, OK], { stored: null });
     check('settings that cannot be read are said at load, and neither saved over nor put on the folders', unread.posted.length === 0
         && [unread.atLoad, unread.dialog].every((d) => d === 'error: Could not load the settings. Try refreshing the page.'), unread);

@@ -92,8 +92,11 @@
     transition: opacity 0.15s, border-color 0.15s;
 }
 
-.fv3-tier-btn:hover {
+/* Unraid's hover: white text on red */
+:is(.fv3-tier-btn, .fv3-subtab):hover {
     opacity: 0.85;
+    color: inherit;
+    background: var(--fv3-hover-bg, rgba(128,128,128,0.08));
 }
 
 .fv3-tier-btn.fv3-tier-active {
@@ -117,10 +120,6 @@
     font-size: 13px;
     cursor: pointer;
     opacity: 0.6;
-}
-
-.fv3-subtab:hover {
-    opacity: 0.85;
 }
 
 .fv3-subtab.fv3-subtab-active {
@@ -170,7 +169,7 @@
 }
 
 .fv3-theme-card.fv3-theme-disabled {
-    opacity: 0.5;
+    opacity: 0.75;
 }
 
 .fv3-theme-select {
@@ -194,11 +193,12 @@
 
 .fv3-theme-status {
     font-size: 12px;
-    opacity: 0.7;
+    opacity: 0.85;
 }
 
 .fv3-theme-active-label {
-    color: #4ecca3;
+    --_accent: #4ecca3;
+    color: var(--_accent);
     font-weight: 600;
 }
 
@@ -219,14 +219,14 @@
     margin-top: 2px;
 }
 
-.fv3-update-available i,
-.fv3-update-available span {
-    color: #3b82f6;
+.fv3-update-available {
+    --_accent: #3b82f6;
+    color: var(--_accent);
 }
 
-.fv3-update-current i,
-.fv3-update-current span {
-    color: #4ecca3;
+.fv3-update-current {
+    --_accent: #4ecca3;
+    color: var(--_accent);
 }
 
 .fv3-theme-button-bar {
@@ -290,6 +290,23 @@
     font-size: 1.2rem;
     margin: 0;
     padding: 0;
+}
+
+.fv3-log-success {
+    --_accent: hsl(var(--success, 120 40% 55%));
+}
+
+.fv3-log-error {
+    --_accent: hsl(var(--error, 0 65% 55%));
+    font-weight: bold;
+}
+
+.fv3-log-warning {
+    --_accent: var(--color-orange, #f0a30a);
+}
+
+:is(.fv3-log-success, .fv3-log-error, .fv3-log-warning) {
+    color: var(--_accent);
 }
 
 .sweet-alert.fv3-progress .fv3-swal-spinner {
