@@ -248,7 +248,7 @@ const check = (label, ok, detail) => {
     {
         const redis = { info: { Config: { Image: 'redis' } } };
         const edit = (containers, more) => openEditor({ id: 'A', containers: ['app', 'cache', 'spare'], raw: { cache: redis, spare: redis },
-            folders: { A: { name: 'Apps', regex: '', containers, containerImages: { gone: 'redis' } }, ...more } });
+            folders: { A: { name: 'Apps', regex: '', containers, containerImages: { gone: 'redis' }, sameImage: { gone: ['down'] } }, ...more } });
         const held = { B: { name: 'B', regex: '', containers: ['spare'] } };
         const out = await edit(['gone', 'cache'], held);
         out.tick('cache', false);
@@ -263,6 +263,9 @@ const check = (label, ok, detail) => {
         const vm = await openEditor({ id: 'A', type: 'vm', containers: ['new'], folders: { A: { name: 'Apps', regex: '', containers: ['old'], containerIds: { old: 'u-new' } } } });
         await vm.save();
         check('a VM keeps its UUID, which no other has: its rename is found', vm.afterPageLoad() === 'new', vm.savedFolder());
+        const s = alone.savedFolder();
+        check('Save keeps what is known of a missing member and adds the others on its image that the editor lists',
+            JSON.stringify([s.containerImages, s.sameImage]) === '[{"gone":"redis","cache":"redis"},{"gone":["down","cache"]}]', s);
         check('with no such container free, the image is kept, so that a rename is still found', alone.savedFolder().containerImages.gone === 'redis' && alone.afterPageLoad() === 'gone,cache', alone.savedFolder());
     }
     // Members a regex or a label takes in have no row while they do not exist

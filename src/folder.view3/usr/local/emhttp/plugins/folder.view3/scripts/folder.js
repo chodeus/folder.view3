@@ -31,6 +31,7 @@ let choose = [];
 let selectedRegex = [];
 let selected = [];
 let hiddenPreview = [];
+let knownSameImage = {};
 // What exists, and the folder's own members: any other name a folder holds is one its regex or label took in, gone for now
 const knownNames = new Set();
 let labelFolderNames = new Set();
@@ -171,6 +172,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         form.regex_match.value = currFolder.regexMatch || 'name';
         form.regex_ignore_case.checked = currFolder.regexIgnoreCase === true;
         form.regex.value = currFolder.regex;
+        knownSameImage = currFolder.sameImage || {};
         for (const ct of currFolder.containers) {
             knownNames.add(ct);
             const index = choose.findIndex((e) => e.Name === ct);
@@ -534,12 +536,13 @@ const fv3Listed = () => [...selected, ...selectedRegex, ...choose];
 // Those of the names that a regex or a label takes in and that do not exist now: no row stands for them
 const fv3Missing = (names) => (names || []).filter((name) => !knownNames.has(name));
 
-// Name => the UUID or image that tells a rename. A member that does not exist now goes without an image that a container in no
-// folder's list has too: fv3ResolveRenamedContainers would take that one for the renamed member
-const fv3MemberIdentity = (members, key) => {
-    const taken = new Set([...members, ...otherExplicitMembers]);
-    const free = new Set(fv3Listed().filter((el) => !el.Absent && !taken.has(el.Name)).map((el) => el.Image));
-    return Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key] && !(el.Absent && free.has(el[key]))).map((el) => [el.Name, el[key]]));
+// Name => the UUID or image that tells a rename
+const fv3MemberIdentity = (members, key) => Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key]).map((el) => [el.Name, el[key]]));
+
+// Name => the other containers seen on its image, now or before: fv3ResolveRenamedContainers takes none of them for that member
+const fv3SameImage = (members) => {
+    const seen = (el) => [...new Set([...(knownSameImage[el.Name] || []), ...fv3Listed().filter((o) => !o.Absent && o.Name !== el.Name && o.Image === el.Image).map((o) => o.Name)])];
+    return Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el.Image).map((el) => [el.Name, seen(el)]).filter(([, others]) => others.length));
 };
 
 // Serializes the form to a folder object, posts it, then returns to the tab. Returns whether it was saved
@@ -600,6 +603,7 @@ const fv3SaveFolder = async (e) => {
         containers: members,
         containerIds: type === 'vm' ? fv3MemberIdentity(members, 'ContainerId') : undefined,
         containerImages: type === 'docker' ? fv3MemberIdentity(members, 'Image') : undefined,
+        sameImage: type === 'docker' ? fv3SameImage(members) : undefined,
         hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val()), ...fv3Missing(hiddenPreview)],
         actions
     }

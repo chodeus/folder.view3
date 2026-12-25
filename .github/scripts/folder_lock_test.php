@@ -174,16 +174,19 @@ $answer = $post('update_ids.php', $rename);
 $check('a rename reported by a page whose copy of the folder is behind keeps what another tab saved to that folder since',
     $answer === $ok && $dockerMap()['abc']['containers'] === ['app-a', 'app-new', 'app-b'], [$answer, $dockerMap()]);
 
-$tracked = ['abc' => $folder('Media', ['app-a', 'app-old']) + ['containerImages' => ['app-a' => 'img/a', 'app-old' => 'img/x'], 'hidden_preview' => ['app-old']],
+$tracked = ['abc' => $folder('Media', ['app-a', 'app-old']) + ['containerImages' => ['app-a' => 'img/a', 'app-old' => 'img/x'], 'sameImage' => ['app-old' => ['app-y']],
+        'hidden_preview' => ['app-old']],
     'def' => $folder('Tools', ['app-t'])];
 $prepare($savedSetup($tracked));
 $answer = $post('update_ids.php', ['type' => 'docker', 'data' => json_encode([
-    'abc' => ['renames' => ['app-old' => 'app-new', 'never-here' => 'x', 'app-a' => ''], 'identity' => ['app-a' => 'img/other', 'not-a-member' => 'img/n']],
+    'abc' => ['renames' => ['app-old' => 'app-new', 'never-here' => 'x', 'app-a' => ''], 'identity' => ['app-a' => 'img/a:2', 'not-a-member' => 'img/n'],
+        'sameImage' => ['app-new' => ['app-z', 5], 'not-a-member' => ['app-a']]],
     'def' => ['identity' => ['app-t' => 'img/t']], 'gone' => ['renames' => ['a' => 'b']], 'bad id' => ['renames' => ['a' => 'b']]])]);
 $after = $dockerMap();
-$check('a rename moves the member, its image and its hidden-preview entry; an identity entry is added only for a member that has none',
+$check('a rename moves the member, all that is known of it and its hidden-preview entry; what a page learned of a member replaces the old image and adds to the others on it',
     $answer === $ok && array_keys($after) === ['abc', 'def'] && $after['abc']['containers'] === ['app-a', 'app-new']
-    && $after['abc']['containerImages'] === ['app-a' => 'img/a', 'app-new' => 'img/x'] && $after['abc']['hidden_preview'] === ['app-new']
+    && $after['abc']['containerImages'] === ['app-a' => 'img/a:2', 'app-new' => 'img/x'] && $after['abc']['hidden_preview'] === ['app-new']
+    && $after['abc']['sameImage'] === ['app-new' => ['app-y', 'app-z']]
     && $after['def']['containerImages'] === ['app-t' => 'img/t'], [$answer, $after]);
 
 // The page loaded while app-new was in no folder. Since then another tab put it in one: the rename must not take it from there
@@ -211,14 +214,15 @@ $check('as before, a report that changes something leaves a container that was l
     $answer === $ok && array_column($dockerMap(), 'containers') === [['app-a', 'twice'], ['app-new']], [$answer, $dockerMap()]);
 
 $prepare(['vm.json' => json_encode(['v1' => $folder('Desktops', ['win-old']) + ['containerIds' => ['win-old' => 'uuid-1']]]), 'docker.json' => '{}']);
-$answer = $post('update_ids.php', ['type' => 'vm', 'data' => json_encode(['v1' => ['renames' => ['win-old' => 'win11'], 'identity' => ['win11' => 'uuid-2']]])]);
+$answer = $post('update_ids.php', ['type' => 'vm', 'data' => json_encode(['v1' => ['renames' => ['win-old' => 'win11']]])]);
 $v1 = json_decode(file_get_contents("$configDir/vm.json"), true)['v1'];
 $check('a VM rename moves its UUID entry the same way', $answer === $ok && [$v1['containers'], $v1['containerIds']] === [['win11'], ['win11' => 'uuid-1']], [$answer, $v1]);
 
 $prepare($savedSetup($tracked));
 $inode = fileinode("$configDir/docker.json");
 $quiet = [];
-foreach ([['abc' => ['renames' => ['never-here' => 'x'], 'identity' => ['app-a' => 'img/other']]], ['abc' => 'text'], ['abc' => ['renames' => 'x', 'identity' => 7]],
+foreach ([['abc' => ['renames' => ['never-here' => 'x'], 'identity' => ['app-a' => 'img/a'], 'sameImage' => ['app-old' => ['app-y']]]], ['abc' => 'text'],
+          ['abc' => ['renames' => 'x', 'identity' => 7, 'sameImage' => 'x']], ['abc' => ['sameImage' => ['app-a' => 'x', 'app-old' => [5], 'nobody' => ['x']]]],
           ['abc' => ['renames' => ['app-old' => 5], 'identity' => ['app-a' => ['x']]]], ['gone' => ['renames' => ['app-old' => 'app-new']]]] as $data) {
     $answer = $post('update_ids.php', ['type' => 'docker', 'data' => json_encode($data)]);
     if ($answer !== $ok) $quiet[json_encode($data)] = $answer;

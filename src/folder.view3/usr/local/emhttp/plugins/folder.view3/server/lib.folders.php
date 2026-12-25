@@ -40,7 +40,7 @@
             $f['hidden_preview'] = is_array($f['hidden_preview'] ?? null) ? array_values($f['hidden_preview']) : [];
             $f['actions'] = is_array($f['actions'] ?? null) ? array_values(array_filter($f['actions'], 'is_array')) : [];
             $f['settings'] = (object)(is_array($f['settings'] ?? null) ? $f['settings'] : []);
-            foreach (['containerImages', 'containerIds'] as $k) {
+            foreach (['containerImages', 'containerIds', 'sameImage'] as $k) {
                 if (array_key_exists($k, $f)) { $f[$k] = (object)(is_array($f[$k]) ? $f[$k] : []); }
             }
             $out[$id] = $f;
@@ -176,8 +176,8 @@
         });
     }
 
-    // What a Docker, VMs or Dashboard page found at load, per folder: `renames` (old name => new) and `identity` (name => the
-    // image or UUID to know it by), applied to the folder as it is on disk. Whole lists from a page's copy are not taken
+    // What a Docker, VMs or Dashboard page found at load, per folder: `renames` (old name => new), `identity` (name => the image or
+    // UUID to know it by) and `sameImage` (name => other containers seen on its image), applied to the folder as it is on disk. Whole lists from a page's copy are not taken
     function updateFolderIds(string $type, string $data) : void {
         $updates = json_decode($data, true);
         // A JSON list is not a report: its positions would be read as folder ids. Told by the text: a map keyed "0" decodes the same
@@ -221,18 +221,25 @@
             $claimed[$new] = true;
             $members[$at] = $new;
             $folder['containers'] = $members;
-            if (is_array($folder[$identity] ?? null) && array_key_exists($old, $folder[$identity])) {
-                $folder[$identity][$new] = $folder[$identity][$old];
-                unset($folder[$identity][$old]);
+            foreach ([$identity, 'sameImage'] as $known) {
+                if (!is_array($folder[$known] ?? null) || !array_key_exists($old, $folder[$known])) continue;
+                $folder[$known][$new] = $folder[$known][$old];
+                unset($folder[$known][$old]);
             }
             $hidden = is_array($folder['hidden_preview'] ?? null) ? array_search((string)$old, $folder['hidden_preview'], true) : false;
             if ($hidden !== false) $folder['hidden_preview'][$hidden] = $new;
         }
         foreach (is_array($patch['identity'] ?? null) ? $patch['identity'] : [] as $name => $value) {
             if (!is_string($value) || $value === '' || $find($name) === null) continue;
-            if (is_array($folder[$identity] ?? null) && array_key_exists($name, $folder[$identity])) continue;
             if (!is_array($folder[$identity] ?? null)) $folder[$identity] = [];
             $folder[$identity][$name] = $value;
+        }
+        foreach (is_array($patch['sameImage'] ?? null) ? $patch['sameImage'] : [] as $name => $others) {
+            $others = array_filter(is_array($others) ? $others : [], 'is_string');
+            if (!$others || $find($name) === null) continue;
+            if (!is_array($folder['sameImage'] ?? null)) $folder['sameImage'] = [];
+            $before = is_array($folder['sameImage'][$name] ?? null) ? $folder['sameImage'][$name] : [];
+            $folder['sameImage'][$name] = array_values(array_unique([...$before, ...$others]));
         }
         return $folder;
     }
