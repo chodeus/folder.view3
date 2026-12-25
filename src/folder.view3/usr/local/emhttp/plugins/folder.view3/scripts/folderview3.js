@@ -196,7 +196,7 @@ const fv3ImportFolderMap = async (content, type) => {
     const warnings = fv3ImportWarnings(outcome);
     // listed in the file's order, not the last-first order VM folders are saved in
     if (showBatchErrors(type === 'vm' ? [...failed].reverse() : failed, { key: 'import-folders-failed', text: 'These folders could not be imported: $1' }, null, warnings)) return;
-    if (warnings) { swal({ title: fv3I18nOr('warning', 'Warning'), text: warnings, type: 'warning' }); } else { swal.close(); }
+    if (warnings) { fv3NextSwal({ title: fv3I18nOr('warning', 'Warning'), text: warnings, type: 'warning' }); } else { swal.close(); }
 };
 
 const importDocker = () => {
@@ -584,7 +584,7 @@ $('#fv3-apply-defaults').on('click', function() {
         const reloaded = await populateTable();
         const stale = reloaded ? '' : fv3I18nOr('folder-data-load-failed', 'Could not load folder data. Try refreshing the page.');
         if (showBatchErrors(failed, { key: 'defaults-not-applied', text: 'Defaults were not applied to these folders: $1' }, null, stale) || !reloaded) return;
-        swal({ title: fv3I18nOr('done', 'Done'), text: fv3I18nOr('defaults-applied', 'Defaults applied to all folders.'), type: 'success', timer: 1500 });
+        fv3NextSwal({ title: fv3I18nOr('done', 'Done'), text: fv3I18nOr('defaults-applied', 'Defaults applied to all folders.'), type: 'success', timer: 1500 });
     });
 });
 
@@ -609,7 +609,7 @@ window.fv3ExportAll = fv3ExportAll;
 
 const fv3ImportFolderExport = async (content, type) => {
     // Replace the choice modal rather than close it: a swal reopened inside close()'s hide timer is blanked
-    swal({ title: fv3I18nOr('importing-folders', 'Importing folders…'), text: '', showConfirmButton: false });
+    fv3NextSwal({ title: fv3I18nOr('importing-folders', 'Importing folders…'), text: '', showConfirmButton: false });
     try {
         await fv3ImportFolderMap(content, type);
     } catch (err) {
@@ -721,7 +721,7 @@ const fv3ImportForeignBundle = async (text, type) => {
         if (result.error) { fv3SwalError(fv3ForeignError(result.error), 'SETTINGS'); return; }
         const added = Object.values(result.report.types).reduce((n, r) => n + r.folders.length, 0);
         populateTable();
-        swal(fv3ImportedDialog(fv3I18nOr('foreign-imported-title', 'Imported'), fv3I18nOr('foreign-imported', '$1 folders imported.', added), result));
+        fv3NextSwal(fv3ImportedDialog(fv3I18nOr('foreign-imported-title', 'Imported'), fv3I18nOr('foreign-imported', '$1 folders imported.', added), result));
     });
 };
 

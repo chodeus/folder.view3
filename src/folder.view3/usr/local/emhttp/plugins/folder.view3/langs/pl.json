@@ -191,6 +191,7 @@
     "folder-order-load-failed": "Nie można wczytać kolejności folderów. Odśwież stronę.",
     "list-load-failed": "Nie można wczytać listy. Odśwież stronę.",
     "settings-load-failed": "Nie można wczytać ustawień. Odśwież stronę.",
+    "css-config-damaged": "Plik css-config.json jest uszkodzony, więc nie można odczytać ustawień CSS. „Przywróć wartości domyślne” lub „Importuj konfigurację” zastępuje plik.",
     "member-absent": "Obecnie nie istnieje",
     "member-absent-tooltip": "Ten kontener lub maszyna wirtualna obecnie nie istnieje. Pozostaje w folderze i pojawi się znowu, gdy wróci. Wyłącz „Uwzględniony”, aby usunąć go z folderu.",
     "reset-order-failed": "Nie można zresetować kolejności folderów. Spróbuj ponownie.",

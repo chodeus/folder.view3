@@ -246,6 +246,9 @@ module.exports = ({ check, load, press, settled }) => {
         await press(tab.locator('#fv3-css-save-preset'), 'Save Preset');
         const dialog = tab.locator('.sweet-alert.visible'), save = dialog.getByRole('button', { name: 'Save', exact: true });
         await dialog.locator('input').fill('Muted');
+        await dialog.locator('input').press('Tab');
+        await tab.keyboard.press('Shift+Tab');
+        check(await dialog.locator('input').evaluate((el) => el === document.activeElement), `${where}: Shift+Tab does not go back to the preset's name`);
         await key(save, 'Enter', "the dialog's Save");
         const refused = await settled(tab, () => document.querySelector('.sa-error-container.show')?.innerText || 'nothing');
         check(refused.includes('A built-in preset has this name'), `${where}: a preset saved under the built-in name Muted is told ${refused}`);
@@ -269,7 +272,8 @@ module.exports = ({ check, load, press, settled }) => {
     }
 
     // A theme import's progress dialog and an error after it, from the keyboard: Unraid's swal shows every dialog in the same elements
-    async function themeDialogs(tab, where) {
+    async function themeDialogs(tab, where, errors) {
+        const before = errors.length;
         const ours = (json, status = 200) => ({ status, json, headers: { 'X-FV3-Answer': '1' } });
         const routes = {
             'https://api.github.com/**': { json: [{ type: 'file', name: 'a.css' }] },
@@ -300,6 +304,9 @@ module.exports = ({ check, load, press, settled }) => {
         goes('in an error dialog, with Tab, Tab and Shift+Tab,', await walk(['Tab', 'Tab', 'Shift+Tab']), 'OK, Download Debug Info, OK, Download Debug Info');
         await answered(tab, 'OK');
         goes("after the error's OK", await at(), 'demo fv3-theme-delete');
+        await tab.keyboard.press('Tab');
+        check(await at() !== 'demo fv3-theme-delete', `${where}: Tab does nothing once an error that took another dialog's place is closed`);
+        errors.push(...errors.splice(before).filter((e) => !e.includes('/delete_theme.php')));
         for (const url of Object.keys(routes)) await tab.unroute(url);
     }
 
@@ -392,7 +399,7 @@ module.exports = ({ check, load, press, settled }) => {
                 }
             }
             await imported(tab, `${where}'s CSS tab`);
-            await themeDialogs(tab, `${where}'s CSS tab`);
+            await themeDialogs(tab, `${where}'s CSS tab`, v.errors);
         });
         await tab.unroute('**/read_settings.php*');
     }

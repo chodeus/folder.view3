@@ -32,7 +32,7 @@ async function open(answers) {
     const run = (src, filename) => new vm.Script(src, { filename }).runInContext(dom.getInternalVMContext());
     const settingsJs = read('scripts/folderview3.js');
     run(scriptHelpers(read('langs/script.php')), 'script.php');
-    run(settingsJs.slice(settingsJs.indexOf('const escapeHtml = '), settingsJs.indexOf('const rgbToHex = ')), 'folderview3.js');
+    run(settingsJs.slice(settingsJs.indexOf('const escapeHtml = '), settingsJs.indexOf('const rgbToHex = ')) + settingsJs.match(/^const fv3SettingsLoadFailed = .*$/m)[0], 'folderview3.js');
     for (const file of ['debug.js', 'form-fields.js', 'csstool.js']) run(read(`scripts/${file}`), file);
     w.fv3SaveFile = (name) => page.files.push(name);
     w.document.getElementById('fv3-css-import').click = () => { page.chosen++; };
@@ -68,6 +68,38 @@ async function open(answers) {
     again.w.document.querySelector('[data-fv3-focus="Mine settings"]')?.click();
     await again.settle();
     check('changes discarded while the server cannot be read are not saved after all', !again.posts.length && again.dialogs.length === 2 && refused(again), summary(again));
+
+    const quiet = await open(reads({ graphql: () => new Promise(() => {}) }));
+    check("Unraid's API that never answers does not hold up the tab", quiet.w.document.querySelector('.fv3-preset-card') && !quiet.dialogs.length, quiet.dialogs);
+
+    let arrive;
+    const slow = await open(reads({ 'read_css_config.php': () => new Promise((r) => { arrive = () => r(json(config())()); }) }));
+    for (const id of ['save', 'import-btn']) await slow.click(id);
+    const early = JSON.stringify(summary(slow));
+    arrive();
+    await slow.settle();
+    check('Save and Import pressed before the config is read wait for it', early === '{"dialogs":[],"posts":[],"files":[],"chosen":0}'
+        && slow.posts.length === 1 && slow.posts[0][1].user_notes === 'my notes' && slow.chosen === 1 && slow.dialogs.every((o) => o.type === 'success'), [early, summary(slow)]);
+
+    const away = await open(reads());
+    away.answers['read_css_config.php'] = json({}, 500);
+    away.w.fv3ResetCssDirty();
+    await away.settle();
+    away.w.document.querySelector('[data-fv3-focus="Mine vm"]').click();
+    const asking = away.dialogs.length;
+    away.answered(true);
+    const within = away.dialogs.length;
+    await away.settle();
+    check("Switch's error opens after swal has closed the question, not before, which would close the error too", away.dialogs[asking - 1].type === 'warning' && within === asking && away.dialogs.length === asking + 1 && away.dialogs[asking].type === 'error', away.dialogs);
+
+    const damaged = await open(reads({ 'read_css_config.php': json(null) }));
+    for (const id of ['save', 'save-preset', 'export']) await damaged.click(id);
+    check('a damaged css-config.json: the page says so, and Save, Save Preset and Export do nothing', damaged.dialogs.length === 4 && damaged.dialogs.every((o) => o.type === 'error' && o.text.startsWith('css-config.json is damaged')) && !damaged.posts.length && !damaged.files.length, summary(damaged));
+    await damaged.click('import-btn');
+    await damaged.click('reset');
+    damaged.answered(true);
+    await damaged.settle();
+    check('Import Config and Reset still replace it', damaged.chosen === 1 && damaged.posts.length === 1 && damaged.w.document.querySelector('.fv3-preset-card') && damaged.dialogs.at(-1).type === 'success', summary(damaged));
 
     const page = await open(reads());
     for (const [name, error] of [['', 'Enter a name'], ['   ', 'Enter a name'], ['Muted', 'A built-in preset'], [' Default ', 'A built-in preset']]) {

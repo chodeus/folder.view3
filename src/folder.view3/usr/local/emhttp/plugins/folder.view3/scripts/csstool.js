@@ -5,8 +5,8 @@
     let cssDefaults = {};
     let currentScope = 'global';
     let dirty = false;
-    // False until the config is read: there is then nothing to save, export or change
-    let loaded = false;
+    // The last load: 'read', 'damaged' (css-config.json holds no config, a Reset or an import replaces it) or 'failed'
+    let loading = Promise.resolve('failed');
     let fv3ThemeName = null;
     window.fv3IsCssDirty = () => dirty;
     window.fv3ResetCssDirty = () => { dirty = false; loadConfig(); };
@@ -700,25 +700,41 @@
         } catch (e) {}
     }
 
-    const isLoaded = () => {
-        if (!loaded) fv3SwalError(fv3I18nOr('settings-load-failed', 'Could not load the settings. Try refreshing the page.'), 'SETTINGS');
-        return loaded;
+    // Waits for a load under way, and says why there is no config to work with
+    const isLoaded = async (replacesAll) => {
+        const state = await loading;
+        if (state === 'read' || (replacesAll && state === 'damaged')) return true;
+        if (state === 'damaged') fv3SwalError(fv3I18nOr('css-config-damaged', 'css-config.json is damaged, so your CSS settings could not be read. Reset to Defaults or Import Config replaces the file.'), 'SETTINGS');
+        else fv3SettingsLoadFailed();
+        return false;
     };
 
-    async function loadConfig() {
-        loaded = false;
+    async function readConfig() {
         const read = async (file) => {
             const resp = await fetch(API + file);
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             return resp.json();
         };
         try {
-            [cssConfig, cssDefaults] = await Promise.all([read('/read_css_config.php'), read('/read_css_defaults.php'), detectUnraidTheme()]);
-            loaded = true;
+            [cssConfig, cssDefaults] = await Promise.all([read('/read_css_config.php'), read('/read_css_defaults.php')]);
+            return cssConfig ? 'read' : 'damaged';
         } catch (e) {
             console.error('[FV3] CSS Tool: failed to load config', e);
+            return 'failed';
         }
-        if (isLoaded()) showConfig();
+    }
+
+    async function loadConfig() {
+        loading = readConfig();
+        if (await isLoaded()) showConfig();
+    }
+
+    // A reset or an import: no part of the config that was read is left
+    function replaceConfig(config) {
+        cssConfig = config;
+        loading = Promise.resolve('read');
+        dirty = true;
+        showConfig();
     }
 
     // Draws all that the config holds: after a load, a reset and an import
@@ -760,7 +776,7 @@
     }
 
     async function saveConfig(silent) {
-        if (!isLoaded()) return;
+        if (!(await isLoaded())) return;
         const customCss = document.getElementById('fv3-custom-css');
         if (customCss) cssConfig[customCssKey(currentScope)] = customCss.value;
         const userNotes = document.getElementById('fv3-user-notes');
@@ -805,9 +821,7 @@
             cancelButtonText: fv3I18nOr('cancel', 'Cancel')
         }, (confirmed) => {
             if (!confirmed) return;
-            cssConfig = { user_notes: document.getElementById('fv3-user-notes')?.value };
-            dirty = true;
-            showConfig();
+            replaceConfig({ user_notes: document.getElementById('fv3-user-notes')?.value });
             saveConfig();
         });
     }
@@ -872,9 +886,7 @@
             try {
                 const imported = JSON.parse(e.target.result);
                 if (typeof imported !== 'object' || imported === null) throw new Error('Invalid');
-                cssConfig = imported;
-                dirty = true;
-                showConfig();
+                replaceConfig(imported);
                 const hasUrl = imported.custom_css && /url\s*\(/i.test(imported.custom_css);
                 swal({ title: fv3I18nOr('imported', 'Imported'), text: fv3I18nOr('css-config-loaded', 'Config loaded. Click Save to persist.') + (hasUrl ? '\n\n' + fv3I18nOr('css-import-url-note', 'Note: url() references are kept as-is — verify they point to sources you trust before saving.') : ''), type: hasUrl ? 'warning' : 'info', timer: hasUrl ? 0 : 2000 });
             } catch (err) {
@@ -1218,7 +1230,9 @@
         return { repo: val, branch: '' };
     }
 
+    let importing = false;
     async function importTheme() {
+        if (importing) return;
         const input = document.getElementById('fv3-theme-repo');
         const rawInput = input?.value?.trim();
         if (!rawInput) { swal({ title: fv3I18nOr('error', 'Error'), text: fv3I18nOr('theme-repo-required', 'Enter a GitHub repo (owner/repo or owner/repo:branch)'), type: 'error' }); return; }
@@ -1226,7 +1240,9 @@
         const repo = parsed.repo;
         const branch = parsed.branch;
         const btn = document.getElementById('fv3-theme-import-btn');
-        if (btn) { btn.disabled = true; btn.textContent = fv3I18nOr('checking-repo', 'Checking repo...'); }
+        // Not disabled: a button that is loses the focus, and the dialogs could not give it back
+        importing = true;
+        if (btn) btn.textContent = fv3I18nOr('checking-repo', 'Checking repo...');
         try {
             var apiUrl = 'https://api.github.com/repos/' + repo + '/contents/';
             if (branch) apiUrl += '?ref=' + encodeURIComponent(branch);
@@ -1236,7 +1252,6 @@
             const dirs = contents.filter(f => f.type === 'dir');
             const rootCss = contents.filter(f => f.type === 'file' && /\.css$/i.test(f.name));
             if (dirs.length > 0 && rootCss.length === 0) {
-                if (btn) { btn.disabled = false; btn.textContent = fv3I18nOr('css-theme-import', 'Import from GitHub'); }
                 const dirNames = dirs.map(d => d.name);
                 showDirPicker(repo, dirNames, branch);
                 return;
@@ -1245,7 +1260,8 @@
         } catch (e) {
             fv3SwalError(fv3I18nOr('theme-repo-fetch-failed', 'Failed to fetch repo: $1', e.message), 'SETTINGS');
         } finally {
-            if (btn) { btn.disabled = false; btn.textContent = fv3I18nOr('css-theme-import', 'Import from GitHub'); }
+            importing = false;
+            if (btn) btn.textContent = fv3I18nOr('css-theme-import', 'Import from GitHub');
         }
     }
 
@@ -1605,11 +1621,11 @@
             if (btn) btn.disabled = !list.querySelectorAll('.fv3-theme-select:checked').length;
         });
         document.getElementById('fv3-css-save')?.addEventListener('click', () => saveConfig());
-        const onLoaded = (id, run) => document.getElementById(id)?.addEventListener('click', () => { if (isLoaded()) run(); });
-        onLoaded('fv3-css-reset', resetConfig);
+        const onLoaded = (id, run, replacesAll) => document.getElementById(id)?.addEventListener('click', async () => { if (await isLoaded(replacesAll)) run(); });
+        onLoaded('fv3-css-reset', resetConfig, true);
         onLoaded('fv3-css-save-preset', savePreset);
         onLoaded('fv3-css-export', exportConfig);
-        onLoaded('fv3-css-import-btn', () => document.getElementById('fv3-css-import')?.click());
+        onLoaded('fv3-css-import-btn', () => document.getElementById('fv3-css-import')?.click(), true);
         document.getElementById('fv3-css-import')?.addEventListener('change', (e) => {
             if (e.target.files[0]) importConfig(e.target.files[0]);
             e.target.value = '';
@@ -1624,6 +1640,7 @@
             e.returnValue = '';
         });
 
+        detectUnraidTheme();
         loadConfig();
         loadThemes().then(() => maybeAutoCheckThemes());
     }

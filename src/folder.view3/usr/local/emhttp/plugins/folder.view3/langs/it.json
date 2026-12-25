@@ -191,6 +191,7 @@
     "folder-order-load-failed": "Impossibile caricare l'ordine delle cartelle. Ricarica la pagina.",
     "list-load-failed": "Impossibile caricare l'elenco. Ricarica la pagina.",
     "settings-load-failed": "Impossibile caricare le impostazioni. Ricarica la pagina.",
+    "css-config-damaged": "css-config.json è danneggiato, quindi non è stato possibile leggere le impostazioni CSS. \"Ripristina valori predefiniti\" o \"Importa configurazione\" sostituisce il file.",
     "member-absent": "Al momento non esiste",
     "member-absent-tooltip": "Questo container o questa VM al momento non esiste. Resta nella cartella e verrà mostrato di nuovo quando tornerà a esistere. Disattiva \"Incluso\" per toglierlo.",
     "reset-order-failed": "Impossibile reimpostare l'ordine delle cartelle. Riprova.",
