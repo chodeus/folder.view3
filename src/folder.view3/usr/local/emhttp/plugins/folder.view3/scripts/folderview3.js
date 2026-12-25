@@ -432,7 +432,7 @@ const fv3ApplyFormState = (settings) => {
     $('.fv3-expand-only').css('display', overflow === 'expand' ? '' : 'none');
     fv3ColorFields.forEach(cf => {
         fv3ShowColor(cf, settings[cf.key] || '');
-        $(`#${cf.rowId}`).css('display', $(`#${cf.toggleId}`).is(':checked') ? 'flex' : 'none');
+        $(`#${cf.rowId}`).css('display', $(`#${cf.toggleId}`).is(':checked') ? '' : 'none');
     });
     if (settings.default_preview_text_width) $(`#default-preview-text-width`).val(settings.default_preview_text_width);
     else $(`#default-preview-text-width`).val('');
@@ -533,7 +533,7 @@ $('select#dashboard-context').on('change', function() {
     $('.fv3-dashboard-context-advanced').css('display', this.value === '2' ? '' : 'none');
 });
 fv3ColorFields.forEach(cf => {
-    $(`#${cf.toggleId}`).on('change', function() { $(`#${cf.rowId}`).css('display', this.checked ? 'flex' : 'none'); });
+    $(`#${cf.toggleId}`).on('change', function() { $(`#${cf.rowId}`).css('display', this.checked ? '' : 'none'); });
     $(`#${cf.colorId}`).on('input', function() { $(`#${cf.textId}`).val(this.value); });
     $(`#${cf.textId}`).on('change', function() { fv3ShowColor(cf, this.value); });
     // Named by the switch's label too: "Highlight color:" alone fits two rows of a tab

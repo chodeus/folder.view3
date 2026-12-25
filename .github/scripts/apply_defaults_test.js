@@ -157,6 +157,14 @@ const apply = async (dockers, vms, answers, { save = OK, reloads = true } = {}) 
         row('defaults', 'Preview vertical bars Color:'), row('defaults', 'Show preview border Color:'), row('defaults', 'Row separator (expand mode) Color:'),
     ]), names);
 
+    // Unraid makes the last label of the list before a help text open it
+    const layout = run('fv3ColorFields').map((cf) => {
+        const colour = w.document.getElementById(cf.rowId), toggle = w.document.getElementById(cf.toggleId).closest('dl');
+        return [cf.key, colour.matches('dl') && colour.parentElement === toggle.parentElement && !!(toggle.compareDocumentPosition(colour) & w.Node.DOCUMENT_POSITION_FOLLOWING),
+            toggle.parentElement.querySelector('blockquote.inline_help').previousElementSibling === toggle].join(' ');
+    });
+    check("each colour is a row of its own under its switch's, and the help stays with the switch", layout.length === 7 && layout.every((l) => l.endsWith(' true true')), layout);
+
     // The colour row under each highlight switch, on the Defaults and the Dashboard tab
     for (const [toggle, color, key] of [['default-preview-update-folder', 'default-update-folder-color', 'default_update_folder_color'], ['default-preview-update', 'default-update-color', 'default_update_color'],
         ['dashboard-update-folder', 'dashboard-update-folder-color', 'dashboard_update_folder_color'], ['dashboard-update-container', 'dashboard-update-container-color', 'dashboard_update_container_color']]) {
