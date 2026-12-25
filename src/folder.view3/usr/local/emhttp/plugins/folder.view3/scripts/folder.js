@@ -251,6 +251,9 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
     $('.canvas form div.basic > dl > dt').css('cursor', 'default').wrapInner('<span style="cursor: help;"></span>');
     // Reached only if every await above resolved; a rejection skips this and the catch alerts
     fv3FolderLoaded = true;
+    // Must stay a ready callback, so it runs after Unraid's own, which greys Apply out.
+    // A color, a moved row or a row's switch does not turn Apply on again
+    $(() => $('div.canvas > form input[type="submit"]').prop('disabled', false));
 })().catch((err) => {
     console.error('[FV3] Folder editor setup failed:', err);
     if (!fv3FolderLoaded) fv3LoadFailedAlert();

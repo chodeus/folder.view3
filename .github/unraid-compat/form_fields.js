@@ -143,12 +143,30 @@ module.exports = ({ check, leaves, load, press, settled }) => {
         check(ringed === 'Add, solid', `${where}'s custom action: the button with the focus and its ring: ${ringed}`);
 
         const action = (name) => ({ name, type: 1, script: `${name}.sh`, script_args: '', script_sync: true, script_icon: 'fa-bolt' });
-        await answer(tab, 'read.php', (all) => ({ ...all, [folder]: { ...all[folder], actions: ['one', 'two', 'three'].map(action), settings: { ...all[folder].settings, use_global_defaults: true } } }));
+        await answer(tab, 'read.php', (all) => ({ ...all, [folder]: { ...all[folder], actions: ['one', 'two', 'three'].map(action), settings: { ...all[folder].settings, use_global_defaults: true, preview_border: true } } }));
         await open(`${url}&id=${folder}`);
         check(await tab.isChecked('input[name="use_global_defaults"]'), `${where}: a folder saved with Use Global Defaults opens without it`);
         await actionsEdited(tab, where);
+        await appliesAfterOne(tab, () => open(`${url}&id=${folder}`), where);
         await tab.unroute('**/read.php*');
         await tab.unroute('**/read_settings.php*');
+    }
+
+    // One thing changed in a saved folder, each on a fresh page: Unraid greys Apply out as the page loads
+    async function appliesAfterOne(tab, open, where) {
+        const drawnIn = (box) => tab.locator(`table.sortable ${box}:enabled ~ .switch-button-background`).first();
+        const changes = [
+            ['Included switched off', () => press(drawnIn('.container-switch:checked'), 'Included')],
+            ['Hide Preview switched on', () => press(drawnIn('.preview-switch'), 'Hide Preview')],
+            ['a row moved', () => key(tab.locator('.fv3-row-handle').first(), 'ArrowDown', "a row's handle")],
+            ['the border color picked', () => tab.locator('input[name="preview_border_color"]').fill('#123456', { timeout: 5000 })],
+        ];
+        for (const [what, change] of changes) {
+            await open();
+            await tab.evaluate(() => document.querySelectorAll('details.fv3-section').forEach((d) => { d.open = true; }));
+            await change();
+            check(await tab.getByRole('button', { name: 'Apply', exact: true }).isEnabled(), `${where}: with only ${what}, Apply is greyed out`);
+        }
     }
 
     // The Autostart tab reads the saved order again when it is opened with nothing changed, and on Reset: `act` does one of them, and the old rows go
