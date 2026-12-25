@@ -525,6 +525,22 @@ const submitForm = async (e) => {
     return false;
 };
 
+const fv3Listed = () => [...selected, ...selectedRegex, ...choose];
+
+// Names the table has no row for: what a regex or a label takes in has none while it does not exist
+const fv3NotListed = (names) => {
+    const listed = new Set(fv3Listed().map((el) => el.Name));
+    return (names || []).filter((name) => !listed.has(name));
+};
+
+// Name => the UUID or image that tells a rename. A member that does not exist now goes without an image that a container in no
+// folder's list has too: fv3ResolveRenamedContainers would take that one for the renamed member
+const fv3MemberIdentity = (members, key) => {
+    const taken = new Set([...members, ...otherExplicitMembers]);
+    const free = new Set(fv3Listed().filter((el) => !el.Absent && !taken.has(el.Name)).map((el) => el.Image));
+    return Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key] && !(el.Absent && free.has(el[key]))).map((el) => [el.Name, el[key]]));
+};
+
 // Serializes the form to a folder object, posts it, then returns to the tab. Returns whether it was saved
 const fv3SaveFolder = async (e) => {
     if (!fv3FolderLoaded) { fv3LoadFailedAlert(); return false; }
@@ -539,6 +555,7 @@ const fv3SaveFolder = async (e) => {
         return false;
     }
     const actions = $('input[name*="custom_action"]').map((i, e) => fv3SafeParse($(e).val(), {})).get();
+    const members = [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())];
     const folder = {
         name: e.name.value.toString(),
         icon: e.icon.value.toString(),
@@ -579,26 +596,10 @@ const fv3SaveFolder = async (e) => {
         regex: e.regex.value.toString(),
         regexMatch: type === 'docker' ? e.regex_match.value : 'name',
         regexIgnoreCase: e.regex_ignore_case.checked,
-        containers: [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())],
-        containerIds: type === 'vm' ? (() => {
-            const ids = {};
-            const allKnown = [...selected, ...selectedRegex, ...choose];
-            for (const name of [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())]) {
-                const entry = allKnown.find(c => c.Name === name);
-                if (entry && entry.ContainerId) ids[name] = entry.ContainerId;
-            }
-            return ids;
-        })() : undefined,
-        containerImages: type === 'docker' ? (() => {
-            const imgs = {};
-            const allKnown = [...selected, ...selectedRegex, ...choose];
-            for (const name of [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())]) {
-                const entry = allKnown.find(c => c.Name === name);
-                if (entry && entry.Image) imgs[name] = entry.Image;
-            }
-            return imgs;
-        })() : undefined,
-        hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val())],
+        containers: members,
+        containerIds: type === 'vm' ? fv3MemberIdentity(members, 'ContainerId') : undefined,
+        containerImages: type === 'docker' ? fv3MemberIdentity(members, 'Image') : undefined,
+        hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val()), ...fv3NotListed(hiddenPreview)],
         actions
     }
     try {
@@ -619,7 +620,8 @@ const fv3SaveFolder = async (e) => {
             await $.post('/plugins/folder.view3/server/sync_order.php', { type: type }).promise();
         } catch (err) {
             console.warn('[FV3] Autostart order sync failed after save:', fv3FailReason(err));
-            swal({ title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('order-sync-failed', 'Saved, but the Docker start order could not be updated: $1', fv3FailReason(err)), type: 'warning' }, back);
+            // Unraid's swal tells only a plain function(ok) of Escape, not an arrow one
+            swal({ title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('order-sync-failed', 'Saved, but the Docker start order could not be updated: $1', fv3FailReason(err)), type: 'warning' }, function(ok) { back(); });
             return true;
         }
     }
@@ -685,12 +687,11 @@ const customAction = (action = undefined) => {
     }
     const selectCt = $('.action-subject [name="action_elements"]');
     selectCt.children().remove();
-    [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val()), ...selectedRegex.map(e => e.Name)].forEach((e) => {
-        if(config.conatiners?.includes(e)) {
-            selectCt.append(`<option value="${escapeHtml(e)}" selected>${escapeHtml(e)}</option>`);
-        } else {
-            selectCt.append(`<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`);
-        }
+    const listed = [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val()), ...selectedRegex.map(e => e.Name)];
+    const absent = new Set([...fv3NotListed(config.conatiners), ...selected.filter((el) => el.Absent).map((el) => el.Name)]);
+    [...listed, ...fv3NotListed(config.conatiners)].forEach((e) => {
+        const text = absent.has(e) ? `${e} (${fv3I18nOr('member-absent', 'Does not exist now')})` : e;
+        selectCt.append(`<option value="${escapeHtml(e)}"${config.conatiners?.includes(e) ? ' selected' : ''}>${escapeHtml(text)}</option>`);
     });
     const dialog = $('.dialogCustomAction');
     dialog.html($('.templateDialogCustomAction').html());

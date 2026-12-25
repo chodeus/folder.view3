@@ -13,13 +13,12 @@ const JQUERY = fs.readFileSync(require.resolve('jquery/dist/jquery.js'), 'utf8')
 // Unraid's own .orange-text
 const ORANGE = '#e68a00';
 
-// The editor's markup, without the PHP and the page's own script tags
+// The editor's markup and its custom action dialog, without the PHP and the page's own script tags
 const pageHtml = () => {
     const page = read('Folder.page');
     const start = page.indexOf('<div class="canvas">');
-    const end = page.indexOf('<script src="<?php autov(\'/plugins/folder.view3/scripts/debug.js\')');
-    if (start < 0 || end < 0) throw new Error('Folder.page: editor markup not found');
-    return page.slice(start, end).replace(/<\?(php|=)?[\s\S]*?\?>/g, '');
+    if (start < 0 || !page.includes('<div class="templateDialogCustomAction"')) throw new Error('Folder.page: editor markup not found');
+    return page.slice(start).replace(/<script[\s\S]*?<\/script>/g, '').replace(/<\?(php|=)?[\s\S]*?\?>/g, '');
 };
 
 // Only Unraid's side is stubbed: read.php gives `folders`, read_info.php the containers (raw: name => more fields of a Docker entry; with
@@ -27,7 +26,7 @@ const pageHtml = () => {
 const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, type = 'docker', settings = {} }) => {
     const errors = [];
     // jsdom cannot leave the page: each try to (the editor going back to its tab) is counted instead
-    let left = 0;
+    let left = 0, returned = 0;
     const vc = new VirtualConsole();
     vc.on('error', (...a) => errors.push(a.map(String).join(' ')));
     vc.on('jsdomError', (e) => { if (/navigation/i.test(String(e.message))) left++; else errors.push(`jsdom: ${e.message}`); });
@@ -67,9 +66,16 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
     w.fetch = async (url) => (String(url).includes('read_settings.php') ? new Response(w.fv3tSettings ? JSON.stringify(w.fv3tSettings) : '', { status: w.fv3tSettings ? 200 : 500 }) : new Response('{}'));
     $.i18n = (key) => key;
     run(scriptHelpers(read('langs/script.php')));
-    // Unraid's dialog: what it was given, and the callback its OK button runs
-    w.swal = (o, closed) => { w.swal.closed = closed || null; errors.push(`swal: ${JSON.stringify(o)}`); };
+    // Unraid's dialog: what it was given, and `close`, which tells the callback of OK, and of Escape as SweetAlert's handleCancel does
+    w.swal = (o, closed) => {
+        errors.push(`swal: ${JSON.stringify(o)}`);
+        w.swal.close = (ok) => { if (closed && (ok || (o.allowEscapeKey !== false && /^function\([^)]/.test(String(closed).replace(/\s/g, ''))))) closed(ok); };
+    };
     $.fn.switchButton = function () { return this; };
+    $.fn.multiselect = function () { return this; };
+    // jQuery UI's dialog: its buttons alone
+    $.fn.dialog = function (o) { if (o.buttons) w.dialogButtons = { on: this, ...o.buttons }; return this; };
+    $.fx.off = true;
     // page order: debug.js (fv3SwalError), form-fields.js, then folder.js
     run(read('scripts/debug.js'));
     run(read('scripts/form-fields.js'));
@@ -132,19 +138,33 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         toTop: (name) => { const tr = doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr'); tr.parentElement.prepend(tr); },
         // Apply clicked twice, as fast as a double click does, and once more while the tab's page is still loading
         saveTwice: async () => { const before = posts.length; await Promise.all([run('submitForm')(form), run('submitForm')(form)]); await run('submitForm')(form); return posts.slice(before); },
+        // The members the folder the last Save sent has once a Docker or VMs page has loaded: the page's own rename detection
+        afterPageLoad() {
+            if (!w.fv3ResolveRenamedContainers) run(read('scripts/include/customEvents.js'));
+            const all = { ...JSON.parse(JSON.stringify(folders)), [id]: this.savedFolder() };
+            w.fv3ResolveRenamedContainers(all, info, type);
+            return all[id].containers.join();
+        },
+        // A custom action's dialog: the containers it offers, a chosen one marked with *, and what its Save makes of the action
+        action: (n) => {
+            run('customAction')(n);
+            return [...doc.querySelectorAll('.dialogCustomAction [name="action_elements"] option')].map((o) => (o.selected ? '*' : '') + o.textContent).join(', ');
+        },
+        saveAction: () => { w.dialogButtons.Save.call(w.dialogButtons.on); },
         // The folder the last Save sent
         savedFolder: () => JSON.parse(new w.URLSearchParams(bodies.filter(([n]) => ['update.php', 'create.php'].includes(n)).pop()?.[1] || '').get('content') || 'null'),
         // Submits the form as Save does: the requests it sent, the dialogs it showed, whether it went back to the tab, and
         // whether it had once the dialog left up was closed
-        save: async () => {
+        save: async (close = 'OK') => {
             // jsdom never leaves the page: a Save after one that did starts as the browser's Back does
-            w.dispatchEvent(new w.Event('pageshow'));
+            if (left > returned) w.dispatchEvent(new w.Event('pageshow'));
+            returned = left;
             const [sent, shown, before] = [posts.length, errors.length, left];
-            w.swal.closed = null;
+            w.swal.close = null;
             await run('submitForm')(form);
             await new Promise((r) => setTimeout(r, 20));
             const result = { posts: posts.slice(sent), dialogs: errors.splice(shown), back: left > before };
-            if (w.swal.closed) w.swal.closed();
+            if (w.swal.close) w.swal.close(close === 'OK');
             await new Promise((r) => setTimeout(r, 20));
             return { ...result, backOnceClosed: left > before };
         },
@@ -224,6 +244,40 @@ const check = (label, ok, detail) => {
         ed.typeRegex('gone');
         check(`${type}: and a regex does not pick it up again`, ed.rows() === 'web, db, (plex)', ed.rows());
     }
+    // Two stacks on one image, one of them down: the pages tell a renamed container by its image
+    {
+        const redis = { info: { Config: { Image: 'redis' } } };
+        const edit = (containers, more) => openEditor({ id: 'A', containers: ['app', 'cache', 'spare'], raw: { cache: redis, spare: redis },
+            folders: { A: { name: 'Apps', regex: '', containers, containerImages: { gone: 'redis' } }, ...more } });
+        const held = { B: { name: 'B', regex: '', containers: ['spare'] } };
+        const out = await edit(['gone', 'cache'], held);
+        out.tick('cache', false);
+        await out.save();
+        check('a member switched off does not come back in the place of a missing one with its image', out.afterPageLoad() === 'gone', out.afterPageLoad());
+        const other = await edit(['gone'], {});
+        other.tick('cache');
+        await other.save();
+        check('nor does a container the user never chose, the last one free with that image', other.afterPageLoad() === 'cache,gone' || other.afterPageLoad() === 'gone,cache', other.afterPageLoad());
+        const alone = await edit(['gone', 'cache'], held);
+        await alone.save();
+        const vm = await openEditor({ id: 'A', type: 'vm', containers: ['new'], folders: { A: { name: 'Apps', regex: '', containers: ['old'], containerIds: { old: 'u-new' } } } });
+        await vm.save();
+        check('a VM keeps its UUID, which no other has: its rename is found', vm.afterPageLoad() === 'new', vm.savedFolder());
+        check('with no such container free, the image is kept, so that a rename is still found', alone.savedFolder().containerImages.gone === 'redis' && alone.afterPageLoad() === 'gone,cache', alone.savedFolder());
+    }
+    // Members a regex or a label takes in have no row while they do not exist
+    {
+        const actions = [{ name: 'Restart', type: 0, conatiners: ['app-1', 'app-<2>', 'own'], action: 0, modes: 0, script_icon: 'fa-cogs' }];
+        const ed = await openEditor({ id: 'A', containers: ['app-1', 'app-3', 'plex'], folders: { A: { name: 'Apps', regex: '^app-', containers: ['own'], hidden_preview: ['app-<2>', 'app-1', 'plex'], actions } } });
+        ed.doc.querySelector('table.sortable input.preview-switch[value="app-1"]').checked = false;
+        const offered = ed.action(0);
+        check('a custom action offers those it has, marked as missing', offered === '*own (Does not exist now), *app-1, app-3, *app-<2> (Does not exist now)', [offered, ed.errors]);
+        ed.saveAction();
+        await ed.save();
+        const s = ed.savedFolder();
+        check('a Save keeps their Hide preview and their place in the custom action', JSON.stringify([s.hidden_preview, s.actions[0].conatiners.sort()]) === '[["app-<2>"],["app-1","app-<2>","own"]]', s);
+        check('and does not make them members of their own', s.containers.join() === 'own', s.containers);
+    }
     {
         const fresh = await openEditor({ containers: ['plex'], folders: {} });
         fresh.setName('New');
@@ -274,6 +328,9 @@ const check = (label, ok, detail) => {
     check('a Save whose start-order sync was refused warns with the reason, and goes back to the tab only once that warning is closed',
         unsynced.posts.join() === 'update.php,sync_order.php' && unsynced.dialogs.length === 1 && !unsynced.back && unsynced.backOnceClosed
         && unsynced.dialogs[0].includes('"type":"warning"') && unsynced.dialogs[0].includes('Saved, but the Docker start order could not be updated: the autostart file could not be written'), unsynced);
+
+    const escaped = await editor({ 'sync_order.php': { status: 503, body: '{"error":"no"}', type: 'application/json' } });
+    check('closed with Escape it goes back too', (await escaped.save('Escape')).backOnceClosed);
 
     const bad = await openEditor({ id: 'A', folders: { ...folders, A: { name: 'Apps', regex: '(plex', containers: [] } }, containers: ['plex', 'sonarr'] });
     const badSaved = "The folder can't be saved until the regex is fixed: Invalid regular expression: /(plex/: Unterminated group";
