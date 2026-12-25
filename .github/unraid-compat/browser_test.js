@@ -615,11 +615,19 @@ async function reads(tab, roots, what) {
 }
 
 async function lightReads(tab, v) {
+    // With a member that does not exist now, for its tag
+    await tab.route('**/server/read.php*', async (route) => {
+        const real = await route.fetch(), folders = await real.json();
+        folders[MEDIA].containers.push('gone');
+        await route.fulfill({ response: real, json: folders });
+    });
     await load(tab, { ...v, page: `${EDITOR.Docker}&id=${MEDIA}` });
     const add = tab.locator('a.custom-action');
     await add.waitFor({ state: 'attached', timeout: 20000 });
     await tab.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+    await tab.locator('.fv3-absent-tag').waitFor({ timeout: 5000 });
     await reads(tab, 'div.canvas', `${v.where}: the folder editor`);
+    await tab.unroute('**/server/read.php*');
     await press(add, 'Add a custom action');
     const name = tab.locator('.ui-dialog [name="action_name"]');
     await name.fill('Restart');

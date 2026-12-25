@@ -153,7 +153,7 @@ dl.fv3-folder-settings dt {
 }
 
 /* Amber, orange and light blue are too pale for text on a light theme */
-.fv3-light :is(.fv3-global-defaults-toggle, .fv3-regex-held-toggle, .fv3-label-claim, .fv3-regex-held-tag, .fv3-regex-overlap-tag),
+.fv3-light :is(.fv3-global-defaults-toggle, .fv3-regex-held-toggle, .fv3-absent-tag, .fv3-label-claim, .fv3-regex-held-tag, .fv3-regex-overlap-tag),
 .fv3-light :is(.fv3-global-defaults-toggle, .fv3-regex-held-toggle) span {
     color: color-mix(in srgb, var(--_accent) 60%, black);
 }
