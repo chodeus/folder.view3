@@ -385,6 +385,27 @@ button.fv3-collapse-toggle {
     cursor: pointer;
 }
 
+/* A closed folder's is for the keyboard, over the tile's corner; a mouse opens the folder at its icon */
+.folder-showcase-outer > span.outer:has(> .fv3-collapse-toggle[aria-expanded="false"]) {
+    position: relative;
+}
+
+.folder-showcase-outer button.fv3-collapse-toggle[aria-expanded="false"] {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+}
+
+/* Over the next folder's tile, which would cut the focus ring off */
+.folder-showcase-outer > span.outer:has(> .fv3-collapse-toggle:focus-visible) {
+    z-index: 1;
+}
+
+button.fv3-collapse-toggle[aria-expanded="false"]:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+}
+
 button.fv3-collapse-toggle:hover {
     border-color: var(--fv3-toggle-hover-color, var(--color-orange, #ffad5c));
     color: var(--fv3-toggle-hover-color, var(--color-orange, #ffad5c));

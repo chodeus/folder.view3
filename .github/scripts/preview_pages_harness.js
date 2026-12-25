@@ -386,10 +386,10 @@ const vmRow = (name, i, auto = false) => `<tr parent-id="${i}" class="sortable">
     `<span class="inner"><a>${name}</a><br><i class="fa fa-square stopped red-text"></i><span class="state">stopped</span></span></span></td><td></td>` +
     `<td><input class="autostart" type="checkbox" uuid="u${i}"${auto ? ' checked' : ''}></td></tr><tr child-id="${i}" id="name-${i}" style="display:none"><td colspan="3"></td></tr>`;
 
-// The VMs page drawn by the real vm.js from vm.json's folders as given, the VMs (shut off unless `states` says otherwise, uuid u0, u1, …) and userprefs.cfg's values.
-// autostart: the VMs that autostart (default none); states: VM name => its read_info.php state (the rows stay drawn as stopped)
-const drawVms = async ({ folders, names, prefs, autostart = [], switchButton, api = false, graphql, states = {} }) => {
-    const info = Object.fromEntries(names.map((n, i) => [n, { uuid: `u${i}`, state: states[n] || 'shutoff', autostart: autostart.includes(n) }]));
+// The VMs page drawn by the real vm.js: vm.json's folders, the VMs' names (uuid u0, u1, …) and userprefs.cfg's values. autostart: the VMs that do (default none);
+// states: VM name => its read_info.php state (default shut off; the rows stay drawn as stopped); raw: VM name => more of its read_info.php fields
+const drawVms = async ({ folders, names, prefs, autostart = [], switchButton, api = false, graphql, states = {}, raw = {} }) => {
+    const info = Object.fromEntries(names.map((n, i) => [n, { uuid: `u${i}`, state: states[n] || 'shutoff', autostart: autostart.includes(n), ...raw[n] }]));
     const p = await makePage({ page: 'vm', api, graphql, switchButton, answers: {
         'read.php': () => JSON.stringify(folders), 'read_order.php': () => JSON.stringify(prefs),
         'read_unraid_order.php': () => JSON.stringify(names), 'read_info.php': () => JSON.stringify(info),

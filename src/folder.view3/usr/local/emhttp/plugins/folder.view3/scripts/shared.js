@@ -422,6 +422,15 @@ window.fv3Incognito = false;
             }
         });
 
+        // What a screen reader says: a folder's arrow, and a preview's icon (fv3IconName)
+        document.querySelectorAll('.folder-dropdown[aria-label], .folder-element-custom-btn a[aria-label]').forEach(function(el) {
+            if (el.hasAttribute('data-fv3-real-label')) return;
+            var label = el.getAttribute('aria-label'), isFolder = el.matches('.folder-dropdown');
+            var nameAt = isFolder ? 0 : label.indexOf(': ') + 2;
+            el.setAttribute('data-fv3-real-label', label);
+            el.setAttribute('aria-label', label.slice(0, nameAt) + getAnon(label.slice(nameAt).trim(), isFolder ? 'folder' : document.querySelector('#kvm_table') ? 'vm' : 'container'));
+        });
+
         document.querySelectorAll('img.img, .folder-img-docker img, .folder-img-vm img, td.ct-name img, td.vm-name img').forEach(function(el) {
             el.setAttribute('data-fv3-real-src', el.src);
             el.style.filter = 'blur(8px) brightness(0.7)';
@@ -592,6 +601,10 @@ window.fv3Incognito = false;
             if (el.matches('.folder-appname, .fv3-folder-appname') && el.title) el.title = el.textContent;
             el.removeAttribute('data-fv3-real');
         });
+        document.querySelectorAll('[data-fv3-real-label]').forEach(function(el) {
+            el.setAttribute('aria-label', el.getAttribute('data-fv3-real-label'));
+            el.removeAttribute('data-fv3-real-label');
+        });
         document.querySelectorAll('[data-fv3-real-src]').forEach(function(el) {
             el.src = el.getAttribute('data-fv3-real-src');
             el.style.filter = '';
@@ -696,18 +709,24 @@ window.fv3ShowBanner = (message, level) => {
     var banner = _fv3BannerShown[message] = document.createElement('div');
     banner.className = 'fv3-banner fv3-banner-' + (level || 'warn');
     var text = document.createElement('span');
+    // Read out when it comes up; not on the banner, whose button changes its words
+    text.setAttribute('role', 'alert');
     text.textContent = message;
     banner.appendChild(text);
     if (level !== 'error') {
-        var close = document.createElement('span');
+        var close = document.createElement('button');
+        close.type = 'button';
         close.className = 'fv3-banner-close';
+        close.setAttribute('aria-label', fv3I18nOr('close', 'Close'));
         close.textContent = '\u00d7';
-        close.onclick = function() { banner.remove(); delete _fv3BannerShown[message]; };
+        close.onclick = function() { fv3HideBanner(message); };
         banner.appendChild(close);
-        setTimeout(function() { if (banner.parentNode) banner.remove(); delete _fv3BannerShown[message]; }, 15000);
+        // By then the message may have been hidden and shown again
+        setTimeout(function() { if (_fv3BannerShown[message] === banner) fv3HideBanner(message); }, 15000);
     } else if (window.fv3CaptureDebug) {
         // Plain DOM here (not a swal modal), so a normal click handler is fine.
-        var dl = document.createElement('span');
+        var dl = document.createElement('button');
+        dl.type = 'button';
         dl.className = 'fv3-banner-debug-link';
         dl.textContent = (window.fv3I18nOr && fv3I18nOr('download-debug-info', 'Download Debug Info')) || 'Download Debug Info';
         var label = dl.textContent, busy = false;
@@ -720,8 +739,8 @@ window.fv3ShowBanner = (message, level) => {
         banner.appendChild(dl);
     }
     // The lists are table BODIES: a banner put there lays out in an anonymous cell and shrinks
-    // to fit, so sit above the table itself — same id pair injectToggle() uses
-    var list = document.querySelector('table#docker_containers, table#kvm_table');
+    // to fit, so sit above the table itself, or the Dashboard's tiles: Unraid 7.0 and 7.1 have no div.content there
+    var list = document.querySelector('table#docker_containers, table#kvm_table, div.frame');
     var host = list ? list.parentNode : (document.querySelector('div.content') || document.body);
     host.insertBefore(banner, list || host.firstChild);
     fv3Error('Banner', message);
@@ -776,6 +795,9 @@ window.fv3AttachMenu = (selector, opts) => {
     if (!bind($(document.getElementById(`dropdown-${selector.slice(1)}`)), opts)) context.attach(selector, opts);
 };
 
+// The aria-label of a preview's link that is an icon alone
+window.fv3IconName = (key, fallback, name) => `aria-label="${escapeHtml(`${fv3I18nOr(key, fallback)}: ${name}`)}"`;
+
 window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
     folderEvents.dispatchEvent(new CustomEvent(eventPrefix + '-pre-folder-expansion', {detail: { id }}));
     const element = $(`.dropDown-${id}`);
@@ -784,13 +806,13 @@ window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
         element.children().removeClass('fa-chevron-up').addClass('fa-chevron-down');
         $(`tr.folder-id-${id}`).addClass('sortable');
         $(`tr.folder-id-${id} .folder-storage`).append($(`.folder-${id}-element`));
-        element.attr('active', 'false');
+        element.attr({ active: 'false', 'aria-expanded': 'false' });
     } else {
         element.children().removeClass('fa-chevron-down').addClass('fa-chevron-up');
         $(`tr.folder-id-${id}`).removeClass('sortable').removeClass('ui-sortable-handle').off().css('cursor', '');
         $(`tr.folder-id-${id}`).after($(`.folder-${id}-element`));
         $(`.folder-${id}-element > td > i.fa-arrows-v`).remove();
-        element.attr('active', 'true');
+        element.attr({ active: 'true', 'aria-expanded': 'true' });
         // listview() on view toggle skips readmore for cells hidden inside .folder-storage; rewrap on expand
         if (eventPrefix === 'docker') {
             const $readmoreEls = $(`.folder-${id}-element .docker_readmore`);
