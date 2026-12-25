@@ -90,8 +90,8 @@ const badgeIntact = (b) => !!b.querySelector('img') && b.textContent.trim() === 
         await docker.draw();
         const vms = await drawVms({ folders: { v: { ...vmFolder('My VMs: old', ['win: 11']), settings: { ...vmFolder('', []).settings, preview: 1 } } }, names: ['win: 11'], prefs: ['folder-v', 'win: 11'], states: { 'win: 11': 'running' }, raw: { 'win: 11': { logs: 'win.log', vnc_port: '5700' } } });
         for (const [page, p, real, hidden] of [
-            ['Docker', docker.p, 'My media|WebUI: web|Console: web|Logs: web', 'Folder 1|WebUI: Container 1|Console: Container 1|Logs: Container 1'],
-            ['VMs', vms, 'My VMs: old|Console: win: 11|Logs: win: 11', 'Folder 1|Console: VM 1|Logs: VM 1'],
+            ['Docker', docker.p, 'My media|My media|WebUI: web|Console: web|Logs: web', 'Folder 1|Folder 1|WebUI: Container 1|Console: Container 1|Logs: Container 1'],
+            ['VMs', vms, 'My VMs: old|My VMs: old|Console: win: 11|Logs: win: 11', 'Folder 1|Folder 1|Console: VM 1|Logs: VM 1'],
         ]) {
             const labels = () => [...p.w.document.querySelectorAll('.folder [aria-label]')].map((el) => el.getAttribute('aria-label')).join('|');
             const seen = [labels()];

@@ -102,7 +102,8 @@ module.exports = ({ check, leaves, load, press, settled }) => {
         await open(url);
         await tab.evaluate(() => document.querySelectorAll('details.fv3-section').forEach((d) => { d.open = true; }));
         await reached(tab, form, where);
-        await named(tab, form, where, [['textbox', 'Name:'], ['textbox', 'Icon:'], ['textbox', 'Regex:'], ['checkbox', 'Ignore case:'], ['combobox', 'Preview:'], ['checkbox', `${spare} Included`]]);
+        await named(tab, form, where, [['textbox', 'Name:'], ['textbox', 'Icon:'], ['textbox', 'Regex:'], ['checkbox', 'Ignore case:'], ['combobox', 'Preview:'], ['checkbox', `${spare} Included`],
+            ['spinbutton', `Order: ${spare}`], ['button', `Use as the folder's icon: ${spare}`]]);
         await keyed(tab, 'input[name="override_default_actions"]', 'default_action', where);
 
         // Included on, from the keyboard: the row gets its Hide Preview box

@@ -425,10 +425,10 @@ window.fv3Incognito = false;
             }
         });
 
-        // What a screen reader says: a folder's arrow, and a preview's icon (fv3IconName)
-        document.querySelectorAll('.folder-dropdown[aria-label], .folder-element-custom-btn a[aria-label]').forEach(function(el) {
+        // What a screen reader says: a folder's icon and arrow, and a preview's icon (fv3IconName)
+        document.querySelectorAll('.folder-dropdown[aria-label], .folder-hand[aria-label], .folder-element-custom-btn a[aria-label]').forEach(function(el) {
             if (el.hasAttribute('data-fv3-real-label')) return;
-            var label = el.getAttribute('aria-label'), isFolder = el.matches('.folder-dropdown');
+            var label = el.getAttribute('aria-label'), isFolder = el.matches('.folder-dropdown, .folder-hand');
             var nameAt = isFolder ? 0 : label.indexOf(': ') + 2;
             el.setAttribute('data-fv3-real-label', label);
             el.setAttribute('aria-label', label.slice(0, nameAt) + getAnon(label.slice(nameAt).trim(), isFolder ? 'folder' : document.querySelector('#kvm_table') ? 'vm' : 'container'));
@@ -793,10 +793,79 @@ window.fv3AttachMenu = (selector, opts) => {
         if (action) link.on('click', action);
         return (!action || link.length === 1) && (!subMenu || bind(item.children('ul'), subMenu));
     });
-    context.attach(selector, withoutActions(opts));
+    // context.js drops no click of an earlier attach, and two of them hide the menu again for 100 ms
+    const attach = (items) => { $(document).off('click', selector); context.attach(selector, items); };
+    attach(withoutActions(opts));
+    const drawn = () => $(document.getElementById(`dropdown-${selector.slice(1)}`));
     // An Unraid that builds its menus another way binds the clicks itself
-    if (!bind($(document.getElementById(`dropdown-${selector.slice(1)}`)), opts)) context.attach(selector, opts);
+    if (!bind(drawn(), opts)) attach(opts);
+    drawn().find('ul').addBack().attr('role', 'menu').find('li').attr('role', 'none').find('a').attr('role', 'menuitem');
+    drawn().find('ul').siblings('a').attr('aria-haspopup', 'menu');
 };
+
+// A folder's icon for the keyboard: a button whose menu opens with Enter or Space
+const fv3MenuIcons = '.folder-hand, .fv3-folder-hand';
+window.fv3MenuButton = (name) => `role="button" tabindex="0" aria-haspopup="menu" aria-label="${escapeHtml(name)}"`;
+
+$(document).on('keydown', fv3MenuIcons, (e) => {
+    if (!['Enter', ' '].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (e.originalEvent.repeat) return;
+    const icon = e.currentTarget, { left, bottom } = icon.getBoundingClientRect();
+    // Unraid's context.js opens the menu 13px left of the pointer and 24px under it
+    icon.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: left + 13, clientY: bottom - 24 }));
+    $(document.getElementById(`dropdown-${icon.id}`)).find('a').first().trigger('focus');
+});
+
+const fv3MenuOf = (item) => {
+    const menu = $(item).parents('.dropdown-context').last();
+    return { menu, icon: document.getElementById(menu.attr('id').replace('dropdown-', '')) };
+};
+let fv3PressedItem = null;
+
+$(document).on('keydown', '.dropdown-context a', function(e) {
+    const { menu, icon } = fv3MenuOf(this), link = $(this);
+    if (!$(icon).is(fv3MenuIcons) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const list = link.closest('ul'), links = list.find('> li > a'), at = links.index(link), subMenu = link.siblings('ul');
+    const show = (sub, open) => {
+        sub.removeClass('drop-left').css('display', open ? 'block' : '');
+        // As Unraid's context.js does for a pointer
+        sub.toggleClass('drop-left', open && sub[0].getBoundingClientRect().right > window.innerWidth);
+        (open ? sub.find('a').first() : sub.siblings('a')).trigger('focus');
+    };
+    const leave = () => { menu.stop(true, true).hide(); icon.focus(); };
+    const back = () => (list.is(menu) ? null : show(list, false));
+    const press = () => {
+        if (e.originalEvent.repeat) return;
+        if (subMenu.length) show(subMenu, true);
+        else fv3PressedItem = this;
+    };
+    const keys = {
+        ArrowDown: () => links.eq((at + 1) % links.length).trigger('focus'),
+        ArrowUp: () => links.eq(at - 1).trigger('focus'),
+        Home: () => links.first().trigger('focus'),
+        End: () => links.last().trigger('focus'),
+        ArrowRight: () => subMenu.length && show(subMenu, true),
+        ArrowLeft: back,
+        Escape: () => (list.is(menu) ? leave() : back()),
+        Enter: press,
+        ' ': press,
+        // The browser goes on from the icon
+        Tab: leave,
+    };
+    if (!keys[e.key]) return;
+    if (e.key !== 'Tab') e.preventDefault();
+    keys[e.key]();
+}).on('keyup focusout', '.dropdown-context a', function(e) {
+    if (e.type === 'keyup' && !['Enter', ' '].includes(e.key)) return;
+    // Runs when the key is let go: one held down would answer the dialog that the action opens
+    const runs = e.type === 'keyup' && fv3PressedItem === this;
+    fv3PressedItem = null;
+    if (!runs) return;
+    // Before the action: a dialog it opens gives the focus back to the icon
+    fv3MenuOf(this).icon.focus();
+    this.click();
+});
 
 // The aria-label of a preview's link that is an icon alone
 window.fv3IconName = (key, fallback, name) => `aria-label="${escapeHtml(`${fv3I18nOr(key, fallback)}: ${name}`)}"`;

@@ -718,7 +718,7 @@ Markdown="false"
                 </dd>
                 <blockquote class="inline_help">
                     <p data-i18n="[html]order-tooltip">
-                        Drag and drop rows to reorder containers within this folder. Check "Included" to add a container, "Hide Preview" to exclude it from the preview row.
+                        Drag and drop rows to reorder containers within this folder. Check "Included" to add a container, "Hide Preview" to exclude it from the preview row. With the keyboard, go to the lines before a row's icon with Tab, then move the row with the up and down arrow keys. Enter on the icon makes it the folder's icon.
                     </p>
                 </blockquote>
             </dl>

@@ -566,6 +566,8 @@ const MENUS = [
     ['with an item more in the submenu', 'ul > li:first', ['one', 'three']],
     ['with a link inside a label', '> li:first > a', ['one', 'three']],
 ];
+// Unraid's context.js fades each menu out at a click, and hides every menu as that ends, one opened meanwhile too
+const menusGone = (tab) => tab.waitForFunction(() => !$('.dropdown-context').is(':animated, :visible'), null, { timeout: 5000 });
 async function menuRunsOneAction(tab, v) {
     const { where, page } = v;
     const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
@@ -574,6 +576,7 @@ async function menuRunsOneAction(tab, v) {
     await tab.waitForFunction(() => !document.querySelector('.tooltipster-base'), null, { timeout: 5000 }).catch(() => { throw new Error('the advanced preview did not close within 5 s'); });
     // The click on the icon builds the menu: every id the same, or every id its own
     const openMenu = async (oneId) => {
+        await menusGone(tab);
         await tab.evaluate((oneId) => { const real = Math.random; let n = 0; Math.random = () => (oneId ? 0 : (n += 0.001) % 1); window.fv3Test.realRandom = () => { Math.random = real; }; }, oneId);
         await press(tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`), `${folder}'s icon`);
         await tab.evaluate(() => window.fv3Test.realRandom());
@@ -583,14 +586,23 @@ async function menuRunsOneAction(tab, v) {
     await tab.route(RUNS_ACTION, (route) => { sent.push(route.request().url().split('/').pop()); return route.abort(); });
     try {
         const [remove, asks] = await tab.evaluate(() => [$.i18n('remove'), $.i18n('remove-folder')]);
-        await openMenu(true);
-        await press(link(remove), `${folder}'s menu's Remove`);
-        // Long enough for a second action to send its request, leave the page or put its own dialog up
-        await tab.waitForTimeout(1500);
-        const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
-        check(tab.url() === at && !sent.length && dialog === `${asks}: ${folder}`,
-            `${where}: Remove in ${folder}'s menu showed "${dialog}", ${tab.url() === at ? 'stayed on the page' : `went to ${tab.url()}`} and sent ${sent.join(', ') || 'no action'}`);
-        await tab.evaluate(() => swal.close());
+        // A key held down goes on in what the action opens
+        const hold = async (key) => {
+            await link(remove).focus({ timeout: 5000 });
+            for (let i = 0; i < 6; i++) { await tab.keyboard.down(key); await tab.waitForTimeout(200); }
+            await tab.keyboard.up(key);
+        };
+        for (const [how, act] of [['clicked', () => press(link(remove), `${folder}'s menu's Remove`)], ['with Enter held on it', () => hold('Enter')], ['with Space held on it', () => hold('Space')]]) {
+            await openMenu(true);
+            await act();
+            // Long enough for a second action to send its request, leave the page or put its own dialog up
+            await tab.waitForTimeout(1500);
+            const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
+            check(tab.url() === at && !sent.length && dialog === `${asks}: ${folder}`,
+                `${where}: Remove in ${folder}'s menu, ${how}, showed "${dialog}", ${tab.url() === at ? 'stayed on the page' : `went to ${tab.url()}`} and sent ${sent.join(', ') || 'no action'}`);
+            await tab.evaluate(() => swal.close());
+            await tab.waitForFunction(() => !document.querySelector('.sweet-alert.visible, .sweet-overlay[style*="display: block"]'), null, { timeout: 5000 });
+        }
     } finally {
         await tab.unroute(RUNS_ACTION);
     }
@@ -615,6 +627,49 @@ async function menuRunsOneAction(tab, v) {
         const ran = await tab.evaluate(() => window.fv3Test.ran.join(' and ') || 'nothing');
         check(ran === text, `${where}: in ${folder}'s menu ${built}, a click on "${text}" ran ${ran}`);
     }
+}
+
+// The same menu, with the extension's items (one, a divider, two, more > three and four) in it, without a pointer
+async function menuFromKeyboard(tab, v) {
+    const { where, page } = v;
+    const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
+    const icon = tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`);
+    // The item with the focus, or the folder's name for its icon; then the lists on screen
+    const now = () => tab.evaluate(() => {
+        const el = document.activeElement, open = [...document.querySelectorAll('ul.dropdown-context, ul.dropdown-context ul')].filter((ul) => ul.getClientRects().length).length;
+        return `${el.closest('.dropdown-context') ? el.innerText.trim() : el.getAttribute('aria-label') || el.tagName} ${open}`;
+    });
+    await tab.evaluate(() => { window.fv3Test.menuPart = ''; window.fv3Test.ran = []; });
+    // A pointer on an item opens its submenu
+    await tab.mouse.move(0, 0);
+    await menusGone(tab);
+    await icon.focus({ timeout: 5000 });
+    for (const [what, keys, ran] of [
+        ['the arrows, Home and End', [['Enter', 'one 1'], ['ArrowDown', 'two 1'], ['ArrowDown', 'more 1'], ['ArrowDown', 'one 1'], ['ArrowUp', 'more 1'], ['Home', 'one 1'], ['End', 'more 1']], ''],
+        ['the submenu', [['ArrowRight', 'three 2'], ['ArrowDown', 'four 2'], ['ArrowLeft', 'more 1'], ['Enter', 'three 2'], ['Escape', 'more 1'], ['Escape', `${folder} 0`]], ''],
+        ['Enter on an item', [['Space', 'one 1'], ['Enter', `${folder} 0`]], 'one'],
+        ['Space on an item of the submenu', [['Enter', 'one 1'], ['End', 'more 1'], ['Space', 'three 2'], ['End', 'four 2'], ['Space', `${folder} 0`]], 'four'],
+        ['Ctrl held: no menu opened, no item left', [['Control+Enter', `${folder} 0`], ['Enter', 'one 1'], ['Control+ArrowDown', 'one 1'], ['Escape', `${folder} 0`]], ''],
+    ]) {
+        const wrong = [];
+        for (const [key, want] of keys) {
+            await tab.keyboard.press(key);
+            // An action closes the menu in 100 ms
+            if (want.endsWith(' 0')) await tab.waitForTimeout(300);
+            const got = await now();
+            if (got !== want) wrong.push(`${key} went to ${got}, not ${want}`);
+        }
+        const did = await tab.evaluate(() => window.fv3Test.ran.splice(0).join(' and '));
+        check(!wrong.length && did === ran, `${where}: ${folder}'s menu from the keyboard, ${what} (the focus, then the lists on screen): ${wrong.join('; ')}; it ran ${did || 'nothing'}, not ${ran || 'nothing'}`);
+    }
+    // Down twice with no up between is a key held down
+    for (let i = 0; i < 3; i++) await tab.keyboard.down('Enter');
+    await tab.keyboard.up('Enter');
+    const held = [await now(), await tab.evaluate(() => window.fv3Test.ran.join())];
+    check(same(held, ['one 1', '']), `${where}: Enter held on ${folder}'s icon left the focus at ${held[0]} and ran ${held[1] || 'nothing'}`);
+    await tab.keyboard.press('Tab');
+    const [after, inMenu] = [await now(), await icon.evaluate((el) => el === document.activeElement || !!document.activeElement.closest('.dropdown-context'))];
+    check(after.endsWith(' 0') && !inMenu, `${where}: Tab in ${folder}'s menu went to ${after}`);
 }
 
 async function reads(tab, roots, what) {
@@ -980,7 +1035,10 @@ async function fv3Steps(tab, v) {
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
     // On the page as drawn: leaving 7.4.1's Dashboard runs Unraid's beforeunload, which throws without the API (DashStats.page)
     if (flashView(v)) await reloadsPaintFolders(tab, v);
-    if (menuView(v)) await menuRunsOneAction(tab, v);
+    if (menuView(v)) {
+        await menuRunsOneAction(tab, v);
+        await menuFromKeyboard(tab, v);
+    }
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);

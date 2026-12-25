@@ -256,7 +256,8 @@ table.sortable td .switch-button-label + div[style*="clear"] {
 }
 
 /* Drag handle icon hint */
-table.sortable tbody tr td:first-child::before {
+table.sortable tbody tr:not([draggable="true"]) td:first-child::before,
+.fv3-row-handle::before {
     content: '\f0c9';
     font-family: FontAwesome;
     opacity: 0.3;
