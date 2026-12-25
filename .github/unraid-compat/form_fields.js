@@ -70,7 +70,7 @@ module.exports = ({ check, load, press, settled }) => {
         await key(tab.locator('.sweet-alert.visible').getByRole('button', { name: button, exact: true }), 'Enter', `the dialog's ${button}`);
         await tab.locator('.sweet-alert').waitFor({ state: 'hidden', timeout: 5000 });
     }
-    // One answer of FV3's server with other values in it, until the page is left
+    // Every answer of one of FV3's server files with other values in it, until it is unrouted
     const answer = async (tab, file, change, wait = 0) => {
         const url = `**/${file}*`;
         await tab.unroute(url);
