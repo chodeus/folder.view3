@@ -78,7 +78,7 @@ module.exports = ({ check, leaves, load, press, settled }) => {
         check(shown, `${where}: ${button} is not followed by the message "${text}"`);
         await tab.locator('.sweet-alert').waitFor({ state: 'hidden', timeout: 5000 });
     }
-    // One answer of FV3's server with other values in it, until the page is left
+    // Every answer of one of FV3's server files with other values in it, until it is unrouted
     const answer = async (tab, file, change, wait = 0) => {
         const url = `**/${file}*`;
         await tab.unroute(url);
