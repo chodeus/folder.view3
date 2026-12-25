@@ -1,6 +1,6 @@
 // node .github/scripts/preview_pages_test.js — the advanced preview's CPU/MEM on the Docker page and the Dashboard, through the real page scripts in jsdom (npm ci in this folder first)
 'use strict';
-const { makePage, drawVms, check, done, read } = require('./preview_pages_harness.js');
+const { makePage, drawVms, fakeSwitchButton, check, done, read } = require('./preview_pages_harness.js');
 
 const A = 'a0a0a0a0a0a0';
 const B = 'b0b0b0b0b0b0';
@@ -395,6 +395,43 @@ const addRow = (p, id) => p.$(`<table><tr><td><span class="cpu-${id}">0%</span><
         click(html);
         check('A click below the page once it is closed: FV3 no longer listens', closes === 1, closes);
         check('Clicks below the page: no page errors', p.errors.length === 0, p.errors);
+    }
+
+    // The popup's Autostart is the container's own row's, which Unraid saves on its change
+    {
+        const p = await makePage({ page: 'docker', switchButton: fakeSwitchButton });
+        const row = p.$(`<table><tr class="folder-element"><td><span id="${A}"></span></td><td><input type="checkbox" id="${A}-auto" class="autostart"></td></tr></table>`).appendTo(p.w.document.body).find('.autostart');
+        row.switchButton({ labels_placement: 'right', off_label: 'off', on_label: 'on' });
+        const saves = [];
+        row.on('change', (e) => saves.push(e.target.checked));
+        const flip = (box) => p.$(box).siblings('.switch-button-background').click();
+        // Autostart was on when the page read it, and has been switched off in the row since
+        const tip = p.attach(p.ct(A));
+        const open = () => { tip.open(); return tip.el.querySelector('.status-autostart input'); };
+        check('The preview opens with the row\'s Autostart, and that saves nothing', open().checked === false && saves.length === 0, [tip.el.querySelector('.status-autostart').innerHTML, saves]);
+        flip(open());
+        check('Its switch turns the row\'s on, once', saves.join() === 'true', saves);
+        tip.close();
+        flip(row);
+        check('Opened again after the row\'s was turned off, it is off too', open().checked === false && saves.join() === 'true,false', saves);
+        flip(open());
+        check('and a click on it turns the row\'s on', saves.join() === 'true,false,true' && row.prop('checked'), saves);
+        const compose = p.ct(B);
+        Object.assign(compose.info.State, { manager: 'composeman', Autostart: false });
+        const other = p.attach(compose);
+        other.open();
+        check('A Compose container has no Autostart to switch', other.el.querySelector('.status-autostart').innerHTML === '\u2013', other.el.querySelector('.status-autostart').innerHTML);
+        check('Autostart in the preview: no page errors', p.errors.length === 0, p.errors);
+        // The Dashboard has no rows to save it through
+        const dash = await makePage({ page: 'dashboard', switchButton: fakeSwitchButton });
+        const shown = [true, false].map((Autostart, i) => {
+            const c = dash.ct([A, B][i]);
+            c.info.State.Autostart = Autostart;
+            const t = dash.attach(c);
+            t.open(); t.close(); t.open();
+            return t.el.querySelector('.status-autostart').innerHTML;
+        });
+        check('The Dashboard\'s preview says whether it autostarts, with no switch that would save nothing', shown.join() === 'on,off', shown);
     }
 
     // Unraid 7.4 makes .tooltipster-content white-space: pre-line; the popup's markup is written over many lines
