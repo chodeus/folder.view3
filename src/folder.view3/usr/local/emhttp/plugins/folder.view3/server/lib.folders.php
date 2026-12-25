@@ -158,7 +158,8 @@
             exit;
         }
         if (!$patch) { return; }
-        $unlocked = array_diff_key($patch, array_flip(['preview_vertical_bars_color', 'preview_border_color', 'preview_row_separator_color']));
+        $rules = fv3_foreign_setting_rules();
+        $unlocked = array_filter($patch, fn($key) => $rules[$key][0] !== 'color', ARRAY_FILTER_USE_KEY);
         fv3_write_folders($type, 'applyFolderDefaults', function (array $fileData) use ($patch, $unlocked): ?array {
             $changed = false;
             foreach ($fileData as $folderId => $folder) {

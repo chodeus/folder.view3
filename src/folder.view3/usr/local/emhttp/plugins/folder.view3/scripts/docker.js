@@ -494,7 +494,10 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
                 fv3Debug('createFolder', id, container_name_in_folder, 'Applying preview options based on folder.settings:', JSON.parse(JSON.stringify(folder.settings)));
 
                 const $previewElementTarget = $(`tr.folder-id-${id} div.folder-preview > span:last`);
-                let $targetForAppend;
+                let $targetForAppend = $previewElementTarget.children('span.inner').last();
+                if (!$targetForAppend.length) {
+                    $targetForAppend = $previewElementTarget;
+                }
 
                 if (folder.settings.preview_grayscale) {
                     let $imgToGrayscale = $previewElementTarget.children('span.hand').children('img.img');
@@ -510,22 +513,13 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
                 }
 
                 if (folder.settings.preview_update && fv3HasUpdate(ct)) {
-                    let $appNameSpan = $previewElementTarget.children('span.inner').children('span.appname');
-                    if (!$appNameSpan.length) {
-                        $appNameSpan = $previewElementTarget.children('span.appname');
-                    }
+                    const $appNameSpan = $targetForAppend.children('span.appname');
                     if ($appNameSpan.length) {
-                        $appNameSpan.addClass('orange-text');
-                        $appNameSpan.children('a.exec').addClass('orange-text');
-                        fv3Debug('createFolder', id, container_name_in_folder, 'Applied orange-text for update status to preview appname.');
+                        fv3HighlightUpdate($appNameSpan.add($appNameSpan.children('a.exec')), folder.settings.preview_update_color);
+                        fv3Debug('createFolder', id, container_name_in_folder, 'Highlighted the preview appname for its update.');
                     } else {
                          fv3DebugWarn('createFolder', id, container_name_in_folder, 'Update style: Could not find appname span in preview element.');
                     }
-                }
-
-                $targetForAppend = $previewElementTarget.children('span.inner').last();
-                if (!$targetForAppend.length) {
-                    $targetForAppend = $previewElementTarget;
                 }
 
                 if (folder.settings.preview_webui && ct.info.State.WebUi) {
@@ -660,8 +654,8 @@ const createFolder = (folder, id, positionInMainOrder, liveOrderArray, container
         $(`tr.folder-id-${id} > td.updatecolumn`).append($(`<a class="exec" onclick="updateFolder(${fv3JsArg(id)});"><span style="white-space:nowrap;"><i class="fa fa-cloud-download fa-fw"></i> ${$.i18n('apply-update')}</span></a>`));
         fv3Debug('createFolder', id, 'Set update ready status in update column.');
         if (folder.settings && folder.settings.preview_update_folder) {
-            $(`tr.folder-id-${id} a.folder-appname`).addClass('orange-text');
-            fv3Debug('createFolder', id, 'Applied orange-text to folder name (preview_update_folder).');
+            fv3HighlightUpdate($(`tr.folder-id-${id} a.folder-appname`), folder.settings.preview_update_folder_color);
+            fv3Debug('createFolder', id, 'Highlighted the folder name (preview_update_folder).');
         }
     }
     if (started) {

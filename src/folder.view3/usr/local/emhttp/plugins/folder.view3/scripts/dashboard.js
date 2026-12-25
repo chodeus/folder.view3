@@ -14,6 +14,8 @@ let fv3VmShowLabel = false;
 let fv3AnimationEnabled = false;
 let fv3DashboardUpdateContainer = false;
 let fv3DashboardUpdateFolder = false;
+let fv3DashboardUpdateContainerColor = '';
+let fv3DashboardUpdateFolderColor = '';
 // Per tile: false from the start of a draw to its panel pass or failure, so opened folders get full-width panels after it
 const fv3LayoutReady = { docker: false, vm: false };
 // Opened folders in this tile get full-width panels at once: the tile is full-width and not mid-draw
@@ -361,7 +363,7 @@ const createFolderDocker = (folder, id, position, order, containersInfo, folders
             newFolder[container].manager = ct.info.State.manager;
 
             if (fv3DashboardUpdateContainer && newFolder[container].update) {
-                $containerEl.find('.blue-text').addClass('orange-text');
+                fv3HighlightUpdate($containerEl.find('.blue-text'), fv3DashboardUpdateContainerColor);
             }
 
             if (dashboardContext === 2 && typeof fv3AttachAdvancedPreview === 'function') {
@@ -431,7 +433,9 @@ const createFolderDocker = (folder, id, position, order, containersInfo, folders
     const sel = $(`tbody#docker_view span#folder-id-${id}`)
 
     if (!upToDate && managerTypes.has('dockerman')) {
-        sel.next('span.inner').children().first().addClass(fv3DashboardUpdateFolder ? 'orange-text' : 'blue-text');
+        const $folderName = sel.next('span.inner').children().first();
+        if (fv3DashboardUpdateFolder) fv3HighlightUpdate($folderName, fv3DashboardUpdateFolderColor);
+        else $folderName.addClass('blue-text');
     }
 
     if (started) {
@@ -1380,6 +1384,8 @@ const fv3SettingsReq = fv3Native($.get('/plugins/folder.view3/server/read_settin
         fv3AnimationEnabled = s.dashboard_animation === 'yes';
         fv3DashboardUpdateContainer = s.dashboard_update_container === 'yes';
         fv3DashboardUpdateFolder = s.dashboard_update_folder === 'yes';
+        fv3DashboardUpdateContainerColor = s.dashboard_update_container_color || '';
+        fv3DashboardUpdateFolderColor = s.dashboard_update_folder_color || '';
         dashboardContext = parseInt(s.dashboard_context || '0', 10);
         dashboardContextTrigger = parseInt(s.dashboard_context_trigger || '0', 10);
         dashboardContextGraph = parseInt(s.dashboard_context_graph || '1', 10);

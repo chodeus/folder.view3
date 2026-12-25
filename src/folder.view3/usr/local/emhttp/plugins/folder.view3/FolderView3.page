@@ -149,22 +149,44 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
             <div class="basic">
                 <dl>
-                    <dt><label for="dashboard-update-folder" data-i18n="dashboard-update-folder">Orange folder text on update</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-update-folder" type="checkbox" /></dd>
+                    <dt><label for="dashboard-update-folder" data-i18n="dashboard-update-folder">Highlight folder name on update</label></dt>
+                    <dd>
+                        <img class="img" style="visibility: hidden;">
+                        <input class="fv3-toggle" id="dashboard-update-folder" type="checkbox" />
+                    </dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-update-folder-tooltip">On the Dashboard, highlights the folder name in orange when any container in the folder has an update available.</p>
+                    <p data-i18n="dashboard-update-folder-tooltip">On the Dashboard, highlights the folder name when any container in the folder has an update available.</p>
                 </blockquote>
+                <dl class="fv3-color-row" id="fv3-dashboard-update-folder-color-row" style="display: none;">
+                    <dt><label for="dashboard-update-folder-color" data-i18n="highlight-color">Highlight color:</label></dt>
+                    <dd>
+                        <input type="color" id="dashboard-update-folder-color" style="height:28px; vertical-align:middle;">
+                        <input type="text" id="dashboard-update-folder-color-text" style="width:80px;">
+                        <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    </dd>
+                </dl>
             </div>
 
             <div class="basic">
                 <dl>
-                    <dt><label for="dashboard-update-container" data-i18n="dashboard-update-container">Orange container text on update</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-update-container" type="checkbox" /></dd>
+                    <dt><label for="dashboard-update-container" data-i18n="dashboard-update-container">Highlight container names on update</label></dt>
+                    <dd>
+                        <img class="img" style="visibility: hidden;">
+                        <input class="fv3-toggle" id="dashboard-update-container" type="checkbox" />
+                    </dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-update-container-tooltip">On the Dashboard, highlights container names in the folder showcase in orange when an update is available.</p>
+                    <p data-i18n="dashboard-update-container-tooltip">On the Dashboard, highlights container names in the folder showcase when an update is available.</p>
                 </blockquote>
+                <dl class="fv3-color-row" id="fv3-dashboard-update-container-color-row" style="display: none;">
+                    <dt><label for="dashboard-update-container-color" data-i18n="highlight-color">Highlight color:</label></dt>
+                    <dd>
+                        <input type="color" id="dashboard-update-container-color" style="height:28px; vertical-align:middle;">
+                        <input type="text" id="dashboard-update-container-color-text" style="width:80px;">
+                        <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_container_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    </dd>
+                </dl>
             </div>
 
             <div class="basic">
@@ -315,12 +337,23 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
     <div class="basic">
         <dl>
-            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update-folder" data-i18n="preview-update-folder">Orange folder text on update</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-update-folder" type="checkbox" /></dd>
+            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update-folder" data-i18n="preview-update-folder">Highlight folder name on update</label></dt>
+            <dd>
+                <img class="img" style="visibility: hidden;">
+                <input class="fv3-toggle" id="default-preview-update-folder" type="checkbox" />
+            </dd>
         </dl>
         <blockquote class="inline_help">
-            <p data-i18n="preview-update-folder-tooltip">On the Docker page, highlights the folder name in orange when any container in the folder has an update available.</p>
+            <p data-i18n="preview-update-folder-tooltip">On the Docker page, highlights the folder name when any container in the folder has an update available.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-default-update-folder-color-row" style="display: none;">
+            <dt><label for="default-update-folder-color" data-i18n="highlight-color">Highlight color:</label></dt>
+            <dd>
+                <input type="color" id="default-update-folder-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-update-folder-color-text" style="width:80px;">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('default_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <dt class="fv3-section-heading" data-i18n="preview">Preview</dt>
@@ -346,12 +379,23 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
     <div class="basic" data-fv3-show-preview="1 3 4">
         <dl>
-            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update" data-i18n="preview-update">Orange container text on update</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-update" type="checkbox" /></dd>
+            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update" data-i18n="preview-update">Highlight container names on update</label></dt>
+            <dd>
+                <img class="img" style="visibility: hidden;">
+                <input class="fv3-toggle" id="default-preview-update" type="checkbox" />
+            </dd>
         </dl>
         <blockquote class="inline_help">
-            <p data-i18n="preview-update-tooltip">On the Docker page, highlights container names in the folder preview in orange when an update is available.</p>
+            <p data-i18n="preview-update-tooltip">On the Docker page, highlights container names in the folder preview when an update is available.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-default-update-color-row" style="display: none;">
+            <dt><label for="default-update-color" data-i18n="highlight-color">Highlight color:</label></dt>
+            <dd>
+                <input type="color" id="default-update-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-update-color-text" style="width:80px;">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('default_update_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <div class="basic" data-fv3-show-preview="1 3 4">
@@ -437,17 +481,19 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <dd>
                 <img class="img" style="visibility: hidden;">
                 <input class="fv3-toggle" id="default-preview-vertical-bars" type="checkbox" />
-                <div class="fv3-color-row" id="fv3-bars-color-row" style="display: none;">
-                    <label for="default-vertical-bars-color" data-i18n="bars-color">Color:</label>
-                    <input type="color" id="default-vertical-bars-color" style="height:28px; vertical-align:middle;">
-                    <input type="text" id="default-vertical-bars-color-text" style="width:80px;" placeholder="#000000">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-vertical-bars-color', 'default-vertical-bars-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
-                </div>
             </dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="preview-vertical-bars-tooltip">Shows vertical divider lines between containers in the preview row.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-bars-color-row" style="display: none;">
+            <dt><label for="default-vertical-bars-color" data-i18n="bars-color">Color:</label></dt>
+            <dd>
+                <input type="color" id="default-vertical-bars-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-vertical-bars-color-text" style="width:80px;" placeholder="#000000">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-vertical-bars-color', 'default-vertical-bars-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <div class="basic" data-fv3-show-preview="1 2 3 4">
@@ -456,17 +502,19 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <dd>
                 <img class="img" style="visibility: hidden;">
                 <input class="fv3-toggle" id="default-preview-border" type="checkbox" />
-                <div class="fv3-color-row" id="fv3-border-color-row" style="display: none;">
-                    <label for="default-border-color" data-i18n="border-color">Color:</label>
-                    <input type="color" id="default-border-color" style="height:28px; vertical-align:middle;">
-                    <input type="text" id="default-border-color-text" style="width:80px;" placeholder="#000000">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-border-color', 'default-border-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
-                </div>
             </dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="border-tooltip">Draws a border around the preview area.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-border-color-row" style="display: none;">
+            <dt><label for="default-border-color" data-i18n="border-color">Color:</label></dt>
+            <dd>
+                <input type="color" id="default-border-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-border-color-text" style="width:80px;" placeholder="#000000">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-border-color', 'default-border-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <div class="basic" data-fv3-show-preview="1 2 3 4">
@@ -492,17 +540,19 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <dd>
                 <img class="img" style="visibility: hidden;">
                 <input class="fv3-toggle" id="default-row-separator" type="checkbox" />
-                <div class="fv3-color-row" id="fv3-separator-color-row" style="display: none;">
-                    <label for="default-separator-color" data-i18n="separator-color">Color:</label>
-                    <input type="color" id="default-separator-color" style="height:28px; vertical-align:middle;">
-                    <input type="text" id="default-separator-color-text" style="width:80px;" placeholder="#808080">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-separator-color', 'default-separator-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
-                </div>
             </dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="row-separator-tooltip">Shows a faint horizontal line between rows when the preview expands to multiple lines.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-separator-color-row" style="display: none;">
+            <dt><label for="default-separator-color" data-i18n="separator-color">Color:</label></dt>
+            <dd>
+                <input type="color" id="default-separator-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-separator-color-text" style="width:80px;" placeholder="#808080">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-separator-color', 'default-separator-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <div class="basic" data-fv3-show-preview="1 2 3 4">

@@ -1,14 +1,17 @@
-// node .github/scripts/folder_editor_dom_test.js [plugin-dir] — the folder editor's regex-held rows, its regex warning and its Save, run through the real Folder.page and folder.js in jsdom (npm ci in this folder first)
+// node .github/scripts/folder_editor_dom_test.js [plugin-dir] — the folder editor's regex-held rows, its regex warning, its highlight colours and its Save, run through the real Folder.page and folder.js in jsdom (npm ci in this folder first)
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { JSDOM, VirtualConsole } = require('jsdom');
-const { fakeXhr, scriptHelpers } = require('./preview_pages_harness.js');
+const { fakeXhr, scriptHelpers, spokenName } = require('./preview_pages_harness.js');
 
 const plugin = process.argv[2] || path.join(__dirname, '..', '..', 'src/folder.view3/usr/local/emhttp/plugins/folder.view3');
 const read = (rel) => fs.readFileSync(path.join(plugin, rel), 'utf8');
 const JQUERY = fs.readFileSync(require.resolve('jquery/dist/jquery.js'), 'utf8');
+
+// Unraid's own .orange-text
+const ORANGE = '#e68a00';
 
 // The editor's markup, without the PHP and the page's own script tags
 const pageHtml = () => {
@@ -20,23 +23,23 @@ const pageHtml = () => {
 };
 
 // Only Unraid's side is stubbed: read.php gives `folders`, read_info.php the containers (raw: name => more fields of a Docker entry; with
-// type vm, VMs), and `answers` (file name => { status, body }) what a save gets back through jQuery's own $.post; any other gets {"success":true}
-const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, type = 'docker' }) => {
+// type vm, VMs), `settings` settings.json, and `answers` (file name => { status, body }) what a save gets back through jQuery's own $.post, {"success":true} if not named. No id: a new folder
+const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, type = 'docker', settings = {} }) => {
     const errors = [];
     // jsdom cannot leave the page: each try to (the editor going back to its tab) is counted instead
     let left = 0;
     const vc = new VirtualConsole();
     vc.on('error', (...a) => errors.push(a.map(String).join(' ')));
     vc.on('jsdomError', (e) => { if (/navigation/i.test(String(e.message))) left++; else errors.push(`jsdom: ${e.message}`); });
-    const dom = new JSDOM(`<!doctype html><html><head></head><body>${pageHtml()}</body></html>`, {
-        url: `http://tower.local/Docker/Folder?type=${type}&id=${id}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
+    const dom = new JSDOM(`<!doctype html><html><head><style>.orange-text { color: ${ORANGE}; }</style></head><body>${pageHtml()}</body></html>`, {
+        url: `http://tower.local/Docker/Folder?type=${type}${id === undefined ? '' : `&id=${id}`}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
     });
     const w = dom.window;
     // Run as a classic script, so folder.js's top-level let/const are reachable as on the page
     const run = (src) => new vm.Script(src).runInContext(dom.getInternalVMContext());
-    // jsdom has no form.<name> lookup, which folder.js uses
+    // jsdom has no form.<name> lookup, which folder.js uses (use_global_defaults is a box folder.js itself adds)
     const form = w.document.querySelector('div.canvas > form');
-    for (const n of new Set([...form.querySelectorAll('[name]')].map((x) => x.getAttribute('name')))) {
+    for (const n of new Set(['use_global_defaults', ...[...form.querySelectorAll('[name]')].map((x) => x.getAttribute('name'))])) {
         Object.defineProperty(form, n, { configurable: true, get: () => form.elements.namedItem(n) });
     }
     w.eval(JQUERY);
@@ -58,7 +61,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         bodies.push([name, body]);
         return answers[name] || { status: 200, body: '{"success":true}', type: 'application/json' };
     });
-    w.fetch = async () => ({ json: async () => ({}) });
+    w.fetch = async (url) => new Response(JSON.stringify(String(url).includes('read_settings.php') ? settings : {}));
     $.i18n = (key) => key;
     run(scriptHelpers(read('langs/script.php')));
     // Unraid's dialog: what it was given, and the callback its OK button runs
@@ -78,8 +81,11 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
     };
     const change = (input, on) => { input.checked = on; input.dispatchEvent(new w.Event('change', { bubbles: true })); };
     const toggle = doc.querySelector('.fv3-regex-held-toggle');
+    // Runs an element's own on*= attribute, as the browser would (jsdom runs none here)
+    const inline = (el, attr) => run(`(function (event) { ${el.getAttribute(attr)} })`).call(el, { preventDefault() {} });
+    const shown = (el) => { for (let x = el; x; x = x.parentElement) if (x.style.display === 'none') return false; return true; };
     return {
-        errors, row, toggle, loaded: run('fv3FolderLoaded'),
+        doc, errors, row, toggle, loaded: run('fv3FolderLoaded'),
         show: (on) => change(toggle.querySelector('input'), on),
         tick: (name, on = true) => change(doc.querySelector(`table.sortable input.container-switch[value="${name}"]`), on),
         // The warning under the regex field as shown; '' while it is hidden
@@ -92,8 +98,20 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         setMatch: (value) => { doc.querySelector('select[name="regex_match"]').value = value; run('updateRegex')(form.regex); },
         setIgnoreCase: (on) => { doc.querySelector('input[name="regex_ignore_case"]').checked = on; run('updateRegex')(form.regex); },
         matchShown: () => doc.querySelector('select[name="regex_match"]').closest('div.basic').style.display !== 'none',
-        // The folder the last Save sent to update.php
-        savedFolder: () => JSON.parse(new w.URLSearchParams(bodies.filter(([n]) => n === 'update.php').pop()?.[1] || '').get('content') || 'null'),
+        // A click on a switch: its own onchange, then the page's listener
+        flip: (name, on = true) => { form[name].checked = on; inline(form[name], 'onchange'); form[name].dispatchEvent(new w.Event('change', { bubbles: true })); },
+        // A highlight colour's row: the colour its picker shows, or null while the row is hidden; pick and reset as a user does them
+        picker: (name) => { const el = form[`${name}_picker`]; return shown(el) ? el.value : null; },
+        pick: (name, color) => { const el = form[`${name}_picker`]; el.value = color; inline(el, 'oninput'); el.dispatchEvent(new w.Event('input', { bubbles: true })); },
+        reset: (name) => inline(form[`${name}_picker`].nextElementSibling, 'onclick'),
+        shows: (name) => shown(form[name]),
+        setName: (value) => { form.name.value = value; },
+        useDefaults: async () => { form.use_global_defaults.checked = true; await run('fv3ToggleGlobalDefaults')(true); },
+        usesDefaults: () => form.use_global_defaults.checked,
+        // The button a browser clicks when Enter is pressed in a text field: the form's first submit button, shown or not
+        enter: () => [...form.elements].find((el) => el.type === 'submit').value,
+        // The folder the last Save sent
+        savedFolder: () => JSON.parse(new w.URLSearchParams(bodies.filter(([n]) => ['update.php', 'create.php'].includes(n)).pop()?.[1] || '').get('content') || 'null'),
         // Submits the form as Save does: the requests it sent, the dialogs it showed, whether it went back to the tab, and
         // whether it had once the dialog left up was closed
         save: async () => {
@@ -223,6 +241,121 @@ const check = (label, ok, detail) => {
     const vSaved = (await v.save(), v.savedFolder());
     check('a VM folder saves Match as Name', vSaved?.regexMatch === 'name' && vSaved?.regexIgnoreCase === true, vSaved);
     check('another VM folder\'s tag shows no Match: its regex read the name', v.row('web').held && v.row('web').tag.endsWith('\nWeb: ^web$'), v.row('web'));
+
+    // The colour rows under the two highlight switches
+    const NAME = 'preview_update_color', FOLDER = 'preview_update_folder_color';
+    const colours = async (ed) => { await ed.save(); const s = ed.savedFolder().settings; return [s[FOLDER], s[NAME]].join('|'); };
+    const pickers = (ed) => [ed.picker(FOLDER), ed.picker(NAME)].join('|');
+    const edit = (own, settings, type) => openEditor({ id: 'A', type, settings, containers: ['plex'], folders: { A: { name: 'Apps', regex: '', containers: [], settings: { preview: 1, ...own } } } });
+    const ON = { preview_update: true, preview_update_folder: true };
+    {
+        const ed = await edit({});
+        check('with both switches off, neither colour row shows', pickers(ed) === '|' && ed.errors.length === 0, [pickers(ed), ed.errors]);
+        ed.flip('preview_update_folder');
+        check('switching on the folder name shows its colour row alone, on the orange it would be drawn in', pickers(ed) === `${ORANGE}|`, pickers(ed));
+        ed.flip('preview_update');
+        check('switching on the container names shows theirs too', pickers(ed) === `${ORANGE}|${ORANGE}`, pickers(ed));
+        ed.flip('preview_update_folder', false);
+        check('switching the folder name off hides its row', pickers(ed) === `|${ORANGE}`, pickers(ed));
+        check('a Save with nothing picked saves no colour, not the orange shown', await colours(ed) === '|', await colours(ed));
+    }
+    {
+        const ed = await edit(ON);
+        ed.pick(NAME, '#00aa00');
+        check('a picked colour is saved, for its own names only', await colours(ed) === '|#00aa00', await colours(ed));
+        const again = await edit({ ...ON, [NAME]: '#00aa00', [FOLDER]: 'red' });
+        check('the editor opens on the saved colours', pickers(again) === '#ff0000|#00aa00', pickers(again));
+        check('and saves them as they were', await colours(again) === 'red|#00aa00', await colours(again));
+        again.reset(NAME);
+        check('the reset button goes back to orange and saves no colour', pickers(again) === `#ff0000|${ORANGE}` && await colours(again) === 'red|', [pickers(again), await colours(again)]);
+    }
+    {
+        const defaults = { default_preview_update: 'yes', default_preview_update_folder: 'yes', default_update_color: '#123456' };
+        const ed = await edit({ ...ON, [NAME]: '#00aa00', [FOLDER]: '#0000ff' }, defaults);
+        ed.reset(NAME);
+        check("with a colour on the Defaults tab, the reset button shows that one", pickers(ed) === '#0000ff|#123456', pickers(ed));
+        ed.flip('lock_colors');
+        check('locking the colours shows the orange instead: a locked folder takes no default', pickers(ed) === `#0000ff|${ORANGE}`, pickers(ed));
+        await ed.useDefaults();
+        check('Use Global Defaults leaves the colours of a folder that locks them', await colours(ed) === '#0000ff|', await colours(ed));
+        ed.flip('lock_colors', false);
+        await ed.useDefaults();
+        check('else it drops them, so the Defaults tab decides', pickers(ed) === `${ORANGE}|#123456` && await colours(ed) === '|', [pickers(ed), await colours(ed)]);
+        ed.reset(NAME);
+        check('the box stays ticked until a colour is picked, a reset with none picked included', ed.usesDefaults() && (ed.pick(FOLDER, '#0000ff'), !ed.usesDefaults()), ed.usesDefaults());
+        const fresh = await openEditor({ settings: defaults, containers: ['plex'], folders: {} });
+        check("a new folder opens with the Defaults tab's switches and colour", fresh.loaded && pickers(fresh) === `${ORANGE}|#123456`, [pickers(fresh), fresh.errors]);
+        const actions = [{ name: 'Restart', type: 0, conatiners: [], action: 0, modes: 0 }];
+        const withAction = await openEditor({ id: 'A', containers: ['plex'], folders: { A: { name: 'Apps', regex: '', containers: [], settings: {}, actions } } });
+        check('Enter in a text field presses Apply, not a reset button or a custom action\'s', withAction.loaded && withAction.enter() === 'Apply', [withAction.enter(), withAction.errors]);
+        const vmFolder = await edit(ON, defaults, 'vm');
+        check('a VM folder has no colour rows: VMs have no updates', vmFolder.loaded && pickers(vmFolder) === '|', [pickers(vmFolder), vmFolder.errors]);
+    }
+
+    // Lock colors keeps the folder name's colour too, which a folder without a preview can have as well
+    {
+        const none = await edit({ preview: 0 });
+        check('with Preview at None and no highlight there is no colour to lock', !none.shows('lock_colors') && none.errors.length === 0, none.errors);
+        none.flip('preview_update_folder');
+        check('highlighting the folder name shows Lock colors at Preview None', none.shows('lock_colors'));
+        none.flip('lock_colors');
+        await none.save();
+        check('and it is saved', none.savedFolder()?.settings.lock_colors === true, none.savedFolder());
+        for (const preview of [1, 2, 3, 4]) {
+            const ed = await edit({ preview, preview_update_folder: true });
+            ed.flip('preview_update_folder', false);
+            check(`Preview ${preview} shows Lock colors with no folder name highlight: it has other colours to lock`, ed.shows('lock_colors'));
+        }
+        const vmNone = await edit({ preview: 0, preview_update_folder: true }, {}, 'vm');
+        check('a VM folder at Preview None has none: its name is never highlighted', vmNone.loaded && !vmNone.shows('lock_colors'), vmNone.errors);
+        const vmPreview = await edit({ preview: 1 }, {}, 'vm');
+        check('a VM folder with a preview has it', vmPreview.loaded && vmPreview.shows('lock_colors'), vmPreview.errors);
+    }
+
+    // What the pages draw for a setting the folder was saved without is what the editor shows and saves
+    {
+        const defaults = { default_preview: '4', default_preview_update_folder: 'yes', default_context: '2', default_context_trigger: '1', default_context_graph: '2', default_context_graph_time: '120',
+            default_border_color: '#abcdef', default_update_folder_color: '#123456' };
+        const KEYS = ['preview', 'preview_update_folder', 'context', 'context_trigger', 'context_graph', 'context_graph_time', 'preview_border_color', FOLDER];
+        const saved = async (ed) => { await ed.save(); const s = ed.savedFolder().settings; return KEYS.map((k) => s[k]).join('|'); };
+        const all = '4|true|2|1|2|120|#abcdef|';
+        const old = await openEditor({ id: 'A', settings: defaults, containers: ['plex'], folders: { A: { name: 'Apps', regex: '', containers: [] } } });
+        check('a folder saved without them opens on the Defaults tab\'s settings, and a Save keeps them', old.picker(FOLDER) === '#123456' && await saved(old) === all, [old.picker(FOLDER), await saved(old), old.errors]);
+        const fresh = await openEditor({ settings: defaults, containers: ['plex'], folders: {} });
+        fresh.setName('New');
+        check('so does a new folder', await saved(fresh) === all, [await saved(fresh), fresh.errors]);
+        const own = await edit({ preview: 0, preview_update_folder: false, context: 0, context_trigger: 0, context_graph: 0, context_graph_time: 60, preview_border_color: '#000000', [FOLDER]: '#0000ff' }, defaults);
+        check('a folder\'s own settings win, off and 0 included', await saved(own) === '0|false|0|0|0|60|#000000|#0000ff', await saved(own));
+        await own.useDefaults();
+        check('Use Global Defaults takes them all; the highlight colour stays unset, so it follows the Defaults tab', await saved(own) === all, await saved(own));
+        const plain = await openEditor({ containers: ['plex'], folders: {} });
+        plain.setName('Plain');
+        check('with nothing on the Defaults tab a new folder starts plain', (await saved(plain)).startsWith('1|false|1|0|1|60|#'), [await saved(plain), plain.errors]);
+    }
+
+    {
+        const action = { name: 'Say "hi" <b>', type: 1, script: 'hi.sh', script_args: '--to="all"', script_sync: false };
+        const e = await openEditor({ id: 'A', containers: ['plex'], folders: { A: { name: 'Media', containers: ['plex'], settings: {}, actions: [action] } } });
+        const row = e.doc.querySelector('.custom-action-n-0');
+        const named = row && [...row.querySelectorAll('button')].map((b) => [b.type, b.title, b.dataset.i18n]);
+        check('a custom action has its name and an Edit and a Delete button that say so', row && row.querySelector('span').textContent.trim() === action.name
+            && JSON.stringify(named) === '[["button","Edit action","[title]action-edit"],["button","Delete","[title]delete"]]', [row && row.outerHTML, e.errors]);
+        await e.save();
+        check('and a Save keeps it as it was', JSON.stringify(e.savedFolder()?.actions) === JSON.stringify([action]), e.savedFolder());
+    }
+    {
+        const names = [...(await edit(ON)).doc.querySelectorAll('input[type="color"]')].map((el) => `${el.name}: ${spokenName(el)}`);
+        check('a screen reader tells the colour pickers apart', JSON.stringify(names) === JSON.stringify([
+            'preview_update_folder_color_picker: Highlight folder name on update: Highlight color:',
+            'preview_update_color_picker: Highlight container names on update: Highlight color:',
+            'preview_vertical_bars_color: Vertical bars color:', 'preview_border_color: Border color:', 'preview_row_separator_color: Separator color:',
+        ]), names);
+    }
+    for (const file of ['Folder.page', 'FolderView3.page']) {
+        const buttons = [...new JSDOM(read(file)).window.document.querySelectorAll('.fv3-color-reset')];
+        const nameless = buttons.filter((b) => !b.title || b.dataset.i18n !== '[title]reset-color').map((b) => b.outerHTML);
+        check(`${file}: its colour reset buttons, icons only, have a translated name`, buttons.length && !nameless.length, nameless);
+    }
 
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);

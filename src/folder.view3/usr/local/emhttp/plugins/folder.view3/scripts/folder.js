@@ -48,6 +48,16 @@ const rgbToHex = (rgb) => {
     return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : rgb;
 };
 
+// Each highlight colour ('' = none picked) and its default on the Defaults tab; fv3Settings: settings.json as last read
+const fv3HighlightColors = { preview_update_folder_color: 'default_update_folder_color', preview_update_color: 'default_update_color' };
+let fv3Settings = {};
+
+// A custom action's row in the editor: its name, Edit and Delete, and the action itself as submitForm reads it
+const fv3ActionRow = (n, cfg) => {
+    const button = (onclick, icon, key, name) => `<button type="button" onclick="return ${onclick}(${n});" title="${escapeHtml(fv3I18nOr(key, name))}" data-i18n="[title]${key}"><i class="fa ${icon}" aria-hidden="true"></i></button>`;
+    return `<div class="custom-action-n-${n}"><span>${escapeHtml(cfg.name)} </span>${button('customAction', 'fa-pencil', 'action-edit', 'Edit action')}${button('rCcustomAction', 'fa-trash', 'delete', 'Delete')}<input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(cfg))}"></div>`;
+};
+
 $('div.canvas > form')[0].preview_border_color.value = rgbToHex($('body').css('color'));
 $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body').css('color'));
 
@@ -121,6 +131,36 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
     const allNames = choose.map(e => e.Name);
     const factsOf = Object.fromEntries(choose.map(e => [e.Name, e.Facts]));
 
+    try {
+        fv3Settings = await (await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' })).json();
+    } catch (e) {
+        console.error('[FV3] Failed to load the default settings:', e);
+    }
+
+    const form = $('div.canvas > form')[0];
+    // Every setting the Defaults tab has, but the colours
+    const fillDefaults = (s) => {
+        for (const name of Object.keys(fv3DefaultFolderSettings({})).filter((key) => !key.endsWith('_color'))) {
+            if (form[name].type === 'checkbox') form[name].checked = !!s[name];
+            else form[name].value = s[name];
+        }
+    };
+    // The form as the pages draw the folder: a setting it was saved without is the Defaults tab's
+    const fillSettings = (own) => {
+        const s = fv3FillFolderSettings({ ...own }, fv3DefaultFolderSettings(fv3Settings));
+        const textColor = rgbToHex($('body').css('color'));
+        fillDefaults(s);
+        for (const name of ['folder_webui', 'lock_colors', 'use_global_defaults', 'default_action', 'expand_tab', 'override_default_actions', 'expand_dashboard']) {
+            if (form[name]) form[name].checked = !!s[name];
+        }
+        form.folder_webui_url.value = s.folder_webui_url || '';
+        form.preview_border_color.value = s.preview_border_color || textColor;
+        form.preview_vertical_bars_color.value = s.preview_vertical_bars_color || s.preview_border_color || textColor;
+        form.preview_row_separator_color.value = s.preview_row_separator_color || textColor;
+        // The folder's own alone: saving the Defaults tab's would stop the folder from following it
+        for (const name of Object.keys(fv3HighlightColors)) form[name].value = own[name] || '';
+    };
+
     if (isEdit) {
         const currFolder = folders[folderId];
         if (!currFolder) {
@@ -128,41 +168,10 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
             return;
         }
         delete folders[folderId];
-        if (!currFolder.settings) currFolder.settings = {};
 
-        const form = $('div.canvas > form')[0];
         form.name.value = currFolder.name;
         form.icon.value = currFolder.icon;
-        form.folder_webui.checked = currFolder.settings.folder_webui || false;
-        form.folder_webui_url.value = currFolder.settings.folder_webui_url || '';
-        form.preview.value = (currFolder.settings.preview ?? 1).toString();
-        form.preview_hover.checked = currFolder.settings.preview_hover;
-        form.preview_update.checked = currFolder.settings.preview_update;
-        form.preview_update_folder.checked = currFolder.settings.preview_update_folder || false;
-        form.preview_text_width.value = currFolder.settings.preview_text_width || '';
-        form.preview_grayscale.checked = currFolder.settings.preview_grayscale;
-        if (form.preview_status) form.preview_status.value = currFolder.settings.preview_status || 'none';
-        form.preview_webui.checked = currFolder.settings.preview_webui;
-        form.preview_logs.checked = currFolder.settings.preview_logs;
-        form.preview_console.checked = currFolder.settings.preview_console || false;
-        form.preview_vertical_bars.checked = currFolder.settings.preview_vertical_bars || false;
-        form.preview_overflow.value = (currFolder.settings.preview_overflow || 0).toString();
-        form.preview_row_separator.checked = currFolder.settings.preview_row_separator || false;
-        form.preview_row_separator_color.value = currFolder.settings.preview_row_separator_color || rgbToHex($('body').css('color'));
-        form.context.value = currFolder.settings.context?.toString() || '1';
-        form.context_trigger.value = currFolder.settings.context_trigger?.toString() || '0';
-        form.context_graph.value = currFolder.settings.context_graph?.toString() || '1';
-        form.context_graph_time.value = currFolder.settings.context_graph_time?.toString() || '60';
-        form.preview_border.checked = currFolder.settings.preview_border || false;
-        form.preview_border_color.value = currFolder.settings.preview_border_color || rgbToHex($('body').css('color'));
-        form.preview_vertical_bars_color.value = currFolder.settings.preview_vertical_bars_color || currFolder.settings.preview_border_color || rgbToHex($('body').css('color'));
-        form.lock_colors.checked = currFolder.settings.lock_colors || false;
-        form.update_column.checked = currFolder.settings.update_column || false;
-        if (form.use_global_defaults) form.use_global_defaults.checked = currFolder.settings.use_global_defaults || false;
-        form.default_action.checked = currFolder.settings.default_action || false;
-        form.expand_tab.checked = currFolder.settings.expand_tab;
-        form.override_default_actions.checked = currFolder.settings.override_default_actions;
-        form.expand_dashboard.checked = currFolder.settings.expand_dashboard;
+        fillSettings(currFolder.settings || {});
         form.regex_match.value = currFolder.regexMatch || 'name';
         form.regex_ignore_case.checked = currFolder.regexIgnoreCase === true;
         form.regex.value = currFolder.regex;
@@ -176,7 +185,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         hiddenPreview = currFolder.hidden_preview || [];
 
         currFolder.actions?.forEach((e, i) => {
-            $('.custom-action-wrapper').append(`<div class="custom-action-n-${i}"><span>${escapeHtml(e.name)} </span><button onclick="return customAction(${i});"><i class="fa fa-pencil" aria-hidden="true"></i></button><button onclick="return rCcustomAction(${i});"><i class="fa fa-trash" aria-hidden="true"></i></button><input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(e))}"></div>`);
+            $('.custom-action-wrapper').append(fv3ActionRow(i, e));
         });
 
 
@@ -184,32 +193,8 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         updateRegex(form.regex);
         updateIcon(form.icon);
     } else {
-        try {
-            const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
-            const s = await resp.json();
-            const form = $('div.canvas > form')[0];
-            if (s.default_preview) form.preview.value = s.default_preview;
-            if (s.default_preview_hover === 'yes') form.preview_hover.checked = true;
-            if (s.default_preview_update === 'yes') form.preview_update.checked = true;
-            if (s.default_preview_update_folder === 'yes') form.preview_update_folder.checked = true;
-            if (s.default_preview_grayscale === 'yes') form.preview_grayscale.checked = true;
-            if (form.preview_status && s.default_preview_status) form.preview_status.value = s.default_preview_status;
-            if (s.default_preview_webui === 'yes') form.preview_webui.checked = true;
-            if (s.default_preview_logs === 'yes') form.preview_logs.checked = true;
-            if (s.default_preview_console === 'yes') form.preview_console.checked = true;
-            if (s.default_preview_vertical_bars === 'yes') form.preview_vertical_bars.checked = true;
-            if (s.default_vertical_bars_color) form.preview_vertical_bars_color.value = s.default_vertical_bars_color;
-            if (s.default_preview_border === 'yes') form.preview_border.checked = true;
-            if (s.default_border_color) form.preview_border_color.value = s.default_border_color;
-            if (s.default_row_separator === 'yes') form.preview_row_separator.checked = true;
-            if (s.default_separator_color) form.preview_row_separator_color.value = s.default_separator_color;
-            if (s.default_preview_text_width) form.preview_text_width.value = s.default_preview_text_width;
-            if (s.default_overflow === 'expand') form.preview_overflow.value = '1';
-            else if (s.default_overflow === 'scroll') form.preview_overflow.value = '2';
-            if (s.default_context) form.context.value = s.default_context;
-            if (s.default_update_column === 'yes') form.update_column.checked = true;
-            updateForm();
-        } catch (e) {}
+        fillSettings({});
+        updateForm();
     }
 
     let _fv3ApplyingDefaults = false;
@@ -218,34 +203,14 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         _fv3ApplyingDefaults = true;
         try {
             const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
-            const s = await resp.json();
-            const form = $('div.canvas > form')[0];
-            form.preview.value = s.default_preview || '1';
-            form.preview_hover.checked = s.default_preview_hover === 'yes';
-            form.preview_update.checked = s.default_preview_update === 'yes';
-            form.preview_update_folder.checked = s.default_preview_update_folder === 'yes';
-            form.preview_grayscale.checked = s.default_preview_grayscale === 'yes';
-            if (form.preview_status) form.preview_status.value = s.default_preview_status || 'none';
-            form.preview_webui.checked = s.default_preview_webui === 'yes';
-            form.preview_logs.checked = s.default_preview_logs === 'yes';
-            form.preview_console.checked = s.default_preview_console === 'yes';
-            form.preview_vertical_bars.checked = s.default_preview_vertical_bars === 'yes';
-            form.preview_border.checked = s.default_preview_border === 'yes';
-            form.preview_row_separator.checked = s.default_row_separator === 'yes';
+            const s = fv3Settings = await resp.json();
+            fillDefaults(fv3DefaultFolderSettings(s));
             if (!form.lock_colors.checked) {
                 if (s.default_vertical_bars_color) form.preview_vertical_bars_color.value = s.default_vertical_bars_color;
                 if (s.default_border_color) form.preview_border_color.value = s.default_border_color;
                 if (s.default_separator_color) form.preview_row_separator_color.value = s.default_separator_color;
+                for (const name of Object.keys(fv3HighlightColors)) form[name].value = '';
             }
-            form.preview_text_width.value = s.default_preview_text_width || '';
-            if (s.default_overflow === 'expand') form.preview_overflow.value = '1';
-            else if (s.default_overflow === 'scroll') form.preview_overflow.value = '2';
-            else form.preview_overflow.value = '0';
-            form.context.value = s.default_context || '1';
-            form.context_trigger.value = s.default_context_trigger || '0';
-            form.context_graph.value = s.default_context_graph || '1';
-            form.context_graph_time.value = s.default_context_graph_time || '60';
-            form.update_column.checked = s.default_update_column === 'yes';
             updateForm();
             fv3SyncSwitchButtons();
         } catch (e) {
@@ -254,7 +219,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         _fv3ApplyingDefaults = false;
     };
 
-    $(document).on('change input', 'select[name="preview"], select[name="preview_overflow"], select[name="context"], input[name="preview_hover"], input[name="preview_update"], input[name="preview_update_folder"], input[name="preview_grayscale"], input[name="preview_webui"], input[name="preview_logs"], input[name="preview_console"], input[name="preview_vertical_bars"], input[name="preview_vertical_bars_color"], input[name="preview_border"], input[name="preview_border_color"], input[name="preview_row_separator"], input[name="preview_row_separator_color"], input[name="preview_text_width"], input[name="lock_colors"], input[name="update_column"], select[name="context_trigger"], select[name="context_graph"], input[name="context_graph_time"]', function() {
+    $(document).on('change input', 'select[name="preview"], select[name="preview_overflow"], select[name="context"], input[name="preview_hover"], input[name="preview_update"], input[name="preview_update_folder"], input[name="preview_update_color"], input[name="preview_update_folder_color"], input[name="preview_grayscale"], input[name="preview_webui"], input[name="preview_logs"], input[name="preview_console"], input[name="preview_vertical_bars"], input[name="preview_vertical_bars_color"], input[name="preview_border"], input[name="preview_border_color"], input[name="preview_row_separator"], input[name="preview_row_separator_color"], input[name="preview_text_width"], input[name="lock_colors"], input[name="update_column"], select[name="context_trigger"], select[name="context_graph"], input[name="context_graph_time"]', function() {
         if (_fv3ApplyingDefaults) return;
         const cb = document.querySelector('input[name="use_global_defaults"]');
         if (cb && cb.checked) cb.checked = false;
@@ -380,6 +345,14 @@ const updateForm = () => {
             $('[constraint*="separator-color"]').show();
         }
     }
+    $('[constraint*="update-folder-color"]').toggle(form.preview_update_folder.checked);
+    $('[constraint*="update-color"]').toggle(form.preview_update.checked);
+    // The folder name's colour can be locked without a preview too
+    $('[constraint*="lock-colors"]').toggle(form.preview.value !== '0' || (type === 'docker' && form.preview_update_folder.checked));
+    // A picker cannot be empty: with no colour picked it shows the one the name is drawn in
+    for (const [name, key] of Object.entries(fv3HighlightColors)) {
+        form[`${name}_picker`].value = fv3HighlightHex(form[name].value || (form.lock_colors.checked ? '' : fv3Settings[key]));
+    }
     $('[constraint*="folder-webui"]').hide();
     if(form.folder_webui.checked) {
         $('[constraint*="folder-webui"]').show();
@@ -388,6 +361,15 @@ const updateForm = () => {
     if (type !== 'docker') {
         $('[constraint*="docker"]').hide();
     }
+};
+
+// A highlight colour from its picker, or '' from its reset button
+const fv3PickHighlight = (name, color) => {
+    const form = $('div.canvas > form')[0];
+    if (form[name].value === color) return;
+    form[name].value = color;
+    if (!color) updateForm();
+    $(form[name]).trigger('change');
 };
 
 // Container name -> the other folders whose specific regex matches it, read through each folder's Match (factsOf: fv3MatchFacts by name; docker
@@ -572,7 +554,9 @@ const submitForm = async (e) => {
             preview: parseInt(e.preview.value.toString()),
             preview_hover: e.preview_hover.checked,
             preview_update: e.preview_update.checked,
+            preview_update_color: e.preview_update_color.value,
             preview_update_folder: e.preview_update_folder.checked,
+            preview_update_folder_color: e.preview_update_folder_color.value,
             preview_text_width: e.preview_text_width.value,
             preview_grayscale: e.preview_grayscale.checked,
             preview_status: e.preview_status?.value || 'none',
@@ -772,7 +756,7 @@ const customAction = (action = undefined) => {
             $(`.custom-action-n-${action} > input[type="hidden"]`).val(JSON.stringify(cfg));
             $(`.custom-action-n-${action} > span`).text(cfg.name + ' ');
         } else {
-            $('.custom-action-wrapper').append(`<div class="custom-action-n-${(action !== undefined) ? action : customNumber}"><span>${escapeHtml(cfg.name)} </span><button onclick="return customAction(${(action !== undefined) ? action : customNumber});"><i class="fa fa-pencil" aria-hidden="true"></i></button><button onclick="return rCcustomAction(${(action !== undefined) ? action : customNumber});"><i class="fa fa-trash" aria-hidden="true"></i></button><input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(cfg))}"></div>`);
+            $('.custom-action-wrapper').append(fv3ActionRow(customNumber, cfg));
         }
         $(this).dialog("close");
     };

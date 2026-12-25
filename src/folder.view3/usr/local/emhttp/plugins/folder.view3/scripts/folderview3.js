@@ -398,8 +398,20 @@ const fv3SelectMap = {
 const fv3ColorFields = [
     { toggleId: 'default-preview-vertical-bars', rowId: 'fv3-bars-color-row', colorId: 'default-vertical-bars-color', textId: 'default-vertical-bars-color-text', key: 'default_vertical_bars_color' },
     { toggleId: 'default-preview-border', rowId: 'fv3-border-color-row', colorId: 'default-border-color', textId: 'default-border-color-text', key: 'default_border_color' },
-    { toggleId: 'default-row-separator', rowId: 'fv3-separator-color-row', colorId: 'default-separator-color', textId: 'default-separator-color-text', key: 'default_separator_color' }
+    { toggleId: 'default-row-separator', rowId: 'fv3-separator-color-row', colorId: 'default-separator-color', textId: 'default-separator-color-text', key: 'default_separator_color' },
+    { toggleId: 'default-preview-update-folder', rowId: 'fv3-default-update-folder-color-row', colorId: 'default-update-folder-color', textId: 'default-update-folder-color-text', key: 'default_update_folder_color', highlight: true },
+    { toggleId: 'default-preview-update', rowId: 'fv3-default-update-color-row', colorId: 'default-update-color', textId: 'default-update-color-text', key: 'default_update_color', highlight: true },
+    { toggleId: 'dashboard-update-folder', rowId: 'fv3-dashboard-update-folder-color-row', colorId: 'dashboard-update-folder-color', textId: 'dashboard-update-folder-color-text', key: 'dashboard_update_folder_color', highlight: true },
+    { toggleId: 'dashboard-update-container', rowId: 'fv3-dashboard-update-container-color-row', colorId: 'dashboard-update-container-color', textId: 'dashboard-update-container-color-text', key: 'dashboard_update_container_color', highlight: true }
 ];
+
+// A picker cannot be empty: with no highlight colour set it shows this page's own .orange-text
+const fv3ShowColor = (cf, val) => {
+    const $text = $(`#${cf.textId}`).val(val);
+    if (cf.highlight) $text.attr('placeholder', fv3HighlightHex(''));
+    $(`#${cf.colorId}`).val(cf.highlight ? fv3HighlightHex(val) : val || '#000000');
+};
+const fv3ClearColor = (key) => fv3ShowColor(fv3ColorFields.find((cf) => cf.key === key), '');
 
 const fv3ToggleNonClassicSettings = () => {
     const docker = $('select#dashboard-docker-layout').val();
@@ -419,10 +431,8 @@ const fv3ApplyFormState = (settings) => {
     const overflow = settings.default_overflow || '';
     $('.fv3-expand-only').css('display', overflow === 'expand' ? '' : 'none');
     fv3ColorFields.forEach(cf => {
-        const val = settings[cf.key] || '';
-        if (val) { $(`#${cf.colorId}`).val(val); $(`#${cf.textId}`).val(val); }
-        else { $(`#${cf.colorId}`).val('#000000'); $(`#${cf.textId}`).val(''); }
-        $(`#${cf.rowId}`).css('display', $(`#${cf.toggleId}`).is(':checked') ? 'flex' : 'none');
+        fv3ShowColor(cf, settings[cf.key] || '');
+        $(`#${cf.rowId}`).css('display', $(`#${cf.toggleId}`).is(':checked') ? '' : 'none');
     });
     if (settings.default_preview_text_width) $(`#default-preview-text-width`).val(settings.default_preview_text_width);
     else $(`#default-preview-text-width`).val('');
@@ -523,9 +533,12 @@ $('select#dashboard-context').on('change', function() {
     $('.fv3-dashboard-context-advanced').css('display', this.value === '2' ? '' : 'none');
 });
 fv3ColorFields.forEach(cf => {
-    $(`#${cf.toggleId}`).on('change', function() { $(`#${cf.rowId}`).css('display', this.checked ? 'flex' : 'none'); });
+    $(`#${cf.toggleId}`).on('change', function() { $(`#${cf.rowId}`).css('display', this.checked ? '' : 'none'); });
     $(`#${cf.colorId}`).on('input', function() { $(`#${cf.textId}`).val(this.value); });
-    $(`#${cf.textId}`).on('change', function() { $(`#${cf.colorId}`).val(this.value); });
+    $(`#${cf.textId}`).on('change', function() { fv3ShowColor(cf, this.value); });
+    // Named by the switch's label too: "Highlight color:" alone fits two rows of a tab
+    const labels = [cf.toggleId, cf.colorId].map((id) => $(`label[for="${id}"]`).attr('id', `${id}-label`).attr('id'));
+    $(`#${cf.colorId}, #${cf.textId}`).attr('aria-labelledby', labels.join(' '));
 });
 
 $('#fv3-apply-defaults').on('click', function() {
@@ -542,31 +555,7 @@ $('#fv3-apply-defaults').on('click', function() {
         // Quiet: its timed toasts would close this dialog's result. A failed save shows its error and stops here
         if (!(await fv3SubmitSettings(true))) return;
         const settings = fv3CollectSettings();
-        const defaultMap = {
-            preview: parseInt(settings.default_preview !== undefined ? settings.default_preview : '1', 10),
-            preview_hover: settings.default_preview_hover === 'yes',
-            preview_status: settings.default_preview_status || 'none',
-            preview_grayscale: settings.default_preview_grayscale === 'yes',
-            preview_webui: settings.default_preview_webui === 'yes',
-            preview_logs: settings.default_preview_logs === 'yes',
-            preview_console: settings.default_preview_console === 'yes',
-            preview_update: settings.default_preview_update === 'yes',
-            preview_update_folder: settings.default_preview_update_folder === 'yes',
-            preview_vertical_bars: settings.default_preview_vertical_bars === 'yes',
-            preview_vertical_bars_color: settings.default_vertical_bars_color || '',
-            preview_border: settings.default_preview_border === 'yes',
-            preview_border_color: settings.default_border_color || '',
-            preview_row_separator: settings.default_row_separator === 'yes',
-            preview_row_separator_color: settings.default_separator_color || '',
-            preview_text_width: settings.default_preview_text_width || '',
-            preview_overflow: settings.default_overflow === 'scroll' ? 2 : settings.default_overflow === 'expand' ? 1 : 0,
-            context: parseInt(settings.default_context !== undefined ? settings.default_context : '1', 10),
-            context_trigger: parseInt(settings.default_context_trigger || '0', 10),
-            context_graph: parseInt(settings.default_context_graph || '1', 10),
-            context_graph_time: parseInt(settings.default_context_graph_time || '60', 10),
-            update_column: settings.default_update_column === 'yes',
-            use_global_defaults: true
-        };
+        const defaultMap = { ...fv3DefaultFolderSettings(settings), use_global_defaults: true };
         // One request per type, always both: the server merges the defaults into each folder as it is on disk and keeps the
         // colours of a folder that locks them. This page's copy may be behind a save, or a new folder, from another tab
         const jobs = [['docker', 'Docker folders'], ['vm', 'VM folders']].map(([type, all]) => ({

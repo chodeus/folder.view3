@@ -283,6 +283,32 @@ const fakeSwitchButton = ($) => function (opts, key, value) {
     });
 };
 
+// A VM folder as vm.json holds one
+const vmFolder = (name, vms) => ({ name, icon: '', regex: '', containers: vms, settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] });
+
+// The Dashboard with one Docker folder (web, db) and one VM folder (vm-a, vm-b), drawn by the real createFolders. raw: container => more fields
+// of its info.State (Updated: false has an update, and Unraid draws that name in blue); settings: settings.json's own
+const drawDashboard = async ({ states = {}, raw = {}, api = false, settings = { dashboard_context: '2' } } = {}) => {
+    const docker = {}, vms = { 'vm-a': { uuid: 'u0', state: states['vm-a'] || 'shutoff' }, 'vm-b': { uuid: 'u1', state: states['vm-b'] || 'shutoff' } };
+    const folders = (id, containers) => JSON.stringify({ [id]: { ...vmFolder(id, containers) } });
+    const p = await makePage({ page: 'dashboard', api, answers: {
+        'read_settings.php': () => JSON.stringify(settings),
+        'read.php?type=docker': () => folders('d', ['web', 'db']), 'read.php?type=vm': () => folders('v', ['vm-a', 'vm-b']),
+        'read_info.php?type=docker': () => JSON.stringify(docker), 'read_info.php?type=vm': () => JSON.stringify(vms),
+        'read_unraid_order.php?type=docker': () => '["web","db"]', 'read_unraid_order.php?type=vm': () => '["vm-a","vm-b"]', 'read_order.php': () => '[]',
+    } });
+    ['web', 'db'].forEach((n, i) => { docker[n] = p.ct(String(i).padStart(12, 'a'), n); Object.assign(docker[n].info.State, raw[n]); });
+    const tile = (type, n, i) => `<tr class="updated"><td><span class="outer solid ${type} started"><span id="${type}-${i}" class="hand"><img class="img" src=""></span>`
+        + `<span class="inner"><span class="${raw[n]?.Updated === false ? 'blue-text' : ''}">${n}</span><br><i class="fa fa-play started"></i><span class="state">started</span></span></span></td></tr>`;
+    p.$('#docker_view').append(['web', 'db'].map((n, i) => tile('apps', n, i)).join(''));
+    p.$('div.Dashboard table').append(`<tbody id="vm_view">${['vm-a', 'vm-b'].map((n, i) => tile('vms', n, i)).join('')}</tbody>`);
+    p.w.loadlist_original = () => {};
+    p.g('loadlist()');
+    p.g('createFolders()').catch((e) => p.errors.push(`createFolders: ${e && e.stack || e}`));
+    for (let i = 0; i < 50 && !p.g("!!(globalFolders.docker?.d?.containers?.web && globalFolders.vms?.v?.containers?.['vm-a'])"); i++) await p.tick(100);
+    return p;
+};
+
 // Unraid's row for one container (DockerContainers.php), cut to the cells docker.js reads; auto null: no autostart switch (not dockerman)
 const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${name}"><td class="ct-name"><span class="outer"><span id="${sid}" class="hand"><img class="img" src=""></span>` +
     `<span class="inner"><span class="appname"><a class="exec">${name}</a></span><br><i id="load-${sid}" class="fa fa-play started green-text"></i><span class="state">started</span></span></span></td>` +
@@ -419,4 +445,12 @@ const phpServer = (label, { containers = [] } = {}) => {
     return { config, server, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
 };
 
-module.exports = { makePage, drawDocker, drawVms, fakeSwitchButton, fakeXhr, scriptHelpers, check, done, flush, read, phpServer, plugin, FOLDER_SETTINGS };
+// What a screen reader calls a control: the text its aria-labelledby points to, else its own <label>
+const spokenName = (el) => {
+    const doc = el.ownerDocument;
+    const ids = el.getAttribute('aria-labelledby');
+    const from = ids ? ids.split(' ').map((id) => doc.getElementById(id)) : [...el.labels];
+    return from.map((label) => label?.textContent.trim() ?? '(missing)').join(' ');
+};
+
+module.exports = { makePage, drawDashboard, drawDocker, drawVms, vmFolder, fakeSwitchButton, fakeXhr, scriptHelpers, spokenName, check, done, flush, read, phpServer, plugin, FOLDER_SETTINGS };

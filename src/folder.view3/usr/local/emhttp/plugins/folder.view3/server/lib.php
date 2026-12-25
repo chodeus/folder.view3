@@ -510,7 +510,8 @@
                 'default_update_column'    => ['yes', 'no']
             ],
             'seconds' => ['default_context_graph_time', 'dashboard_context_graph_time'],
-            'text'   => ['default_vertical_bars_color', 'default_border_color', 'default_separator_color', 'default_preview_text_width'],
+            'text'   => ['default_vertical_bars_color', 'default_border_color', 'default_separator_color', 'default_preview_text_width',
+                'default_update_folder_color', 'default_update_color', 'dashboard_update_folder_color', 'dashboard_update_container_color'],
         ];
     }
 

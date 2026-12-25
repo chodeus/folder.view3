@@ -34,24 +34,7 @@ window.fv3LoadFolderDefaults = async () => {
         const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
         const settings = await resp.json();
         fv3FolderDefaults = {
-            preview: parseInt(settings.default_preview !== undefined ? settings.default_preview : '1', 10),
-            preview_hover: settings.default_preview_hover === 'yes',
-            preview_status: settings.default_preview_status || 'none',
-            preview_grayscale: settings.default_preview_grayscale === 'yes',
-            preview_webui: settings.default_preview_webui === 'yes',
-            preview_logs: settings.default_preview_logs === 'yes',
-            preview_console: settings.default_preview_console === 'yes',
-            preview_update: settings.default_preview_update === 'yes',
-            preview_vertical_bars: settings.default_preview_vertical_bars === 'yes',
-            preview_vertical_bars_color: settings.default_vertical_bars_color || '',
-            preview_border: settings.default_preview_border === 'yes',
-            preview_border_color: settings.default_border_color || '',
-            preview_row_separator: settings.default_row_separator === 'yes',
-            preview_row_separator_color: settings.default_separator_color || '',
-            preview_text_width: settings.default_preview_text_width || '',
-            preview_overflow: settings.default_overflow === 'scroll' ? 2 : settings.default_overflow === 'expand' ? 1 : 0,
-            context: parseInt(settings.default_context !== undefined ? settings.default_context : '1', 10),
-            update_column: settings.default_update_column === 'yes',
+            ...fv3DefaultFolderSettings(settings),
             dashboard_context: parseInt(settings.dashboard_context !== undefined ? settings.dashboard_context : '0', 10),
             dashboard_context_trigger: parseInt(settings.dashboard_context_trigger !== undefined ? settings.dashboard_context_trigger : '0', 10),
             dashboard_context_graph: parseInt(settings.dashboard_context_graph !== undefined ? settings.dashboard_context_graph : '1', 10),
@@ -65,14 +48,11 @@ window.fv3LoadFolderDefaults = async () => {
 
 window.fv3ApplyDefaults = (folder) => {
     if (!fv3FolderDefaults || !folder.settings) return;
-    var keys = Object.keys(fv3FolderDefaults);
-    for (var i = 0; i < keys.length; i++) {
-        var k = keys[i];
-        if (folder.settings[k] === undefined || folder.settings[k] === null || folder.settings[k] === '') {
-            folder.settings[k] = fv3FolderDefaults[k];
-        }
-    }
+    fv3FillFolderSettings(folder.settings, fv3FolderDefaults);
 };
+
+// Highlights a folder's or container's name for an update. Inline, or a theme's own .orange-text rule would win; '' leaves the theme's or Unraid's orange
+window.fv3HighlightUpdate = ($name, color) => $name.addClass('orange-text').css('color', color || '');
 
 // Call after the folder data is in, just before the folders are drawn: the function it returns scrolls back there before the next paint
 window.fv3KeepScroll = () => {

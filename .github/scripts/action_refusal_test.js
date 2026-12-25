@@ -1,11 +1,9 @@
 // node .github/scripts/action_refusal_test.js — a folder action reaches the API or Unraid's own handler, whichever does what Unraid's buttons do, and
 // a refusal shows its reason: the real page scripts, answered as Events.php ({success: true|reason}) and VMajax.php ({success: true}|{error: reason}) answer
 'use strict';
-const { makePage, drawDocker, drawVms, fakeXhr, check, done, FOLDER_SETTINGS } = require('./preview_pages_harness.js');
+const { makePage, drawDashboard, drawDocker, drawVms, fakeXhr, vmFolder, check, done } = require('./preview_pages_harness.js');
 
 const folder = (name, containers = [], regex = '') => ({ name, containers, regex });
-// A VM folder as vm.json holds one
-const vmFolder = (name, vms) => ({ name, icon: '', regex: '', containers: vms, settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] });
 
 // Each action post answered by `answer(data)` (or failed when it returns an Error); the dialogs as the user reads them
 const stub = (p, answer) => {
@@ -43,27 +41,6 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sentTo = (posts) => posts.map(({ url, data }) => `${url.split('/').pop()} ${data.action} ${data.container || data.uuid}`);
 // A folder's custom action as the folder editor saves it: action 0 Cycle, 1 Set, 2 Restart; modes 0 Start, 1 Stop, 2 Pause, 3 Resume
 const custom = (members, action, modes) => ({ name: 'Mine', type: 0, action, modes, conatiners: members });
-
-// The Dashboard with one Docker folder (web, db) and one VM folder (vm-a, vm-b), drawn by the real createFolders
-const drawDashboard = async ({ states = {}, raw = {}, api = false } = {}) => {
-    const docker = {}, vms = { 'vm-a': { uuid: 'u0', state: states['vm-a'] || 'shutoff' }, 'vm-b': { uuid: 'u1', state: states['vm-b'] || 'shutoff' } };
-    const folders = (id, containers) => JSON.stringify({ [id]: { ...vmFolder(id, containers) } });
-    const p = await makePage({ page: 'dashboard', api, answers: {
-        'read.php?type=docker': () => folders('d', ['web', 'db']), 'read.php?type=vm': () => folders('v', ['vm-a', 'vm-b']),
-        'read_info.php?type=docker': () => JSON.stringify(docker), 'read_info.php?type=vm': () => JSON.stringify(vms),
-        'read_unraid_order.php?type=docker': () => '["web","db"]', 'read_unraid_order.php?type=vm': () => '["vm-a","vm-b"]', 'read_order.php': () => '[]',
-    } });
-    ['web', 'db'].forEach((n, i) => { docker[n] = p.ct(String(i).padStart(12, 'a'), n); Object.assign(docker[n].info.State, raw[n]); });
-    const tile = (type, n, i) => `<tr class="updated"><td><span class="outer solid ${type} started"><span id="${type}-${i}" class="hand"><img class="img" src=""></span>`
-        + `<span class="inner"><span>${n}</span><br><i class="fa fa-play started"></i><span class="state">started</span></span></span></td></tr>`;
-    p.$('#docker_view').append(['web', 'db'].map((n, i) => tile('apps', n, i)).join(''));
-    p.$('div.Dashboard table').append(`<tbody id="vm_view">${['vm-a', 'vm-b'].map((n, i) => tile('vms', n, i)).join('')}</tbody>`);
-    p.w.loadlist_original = () => {};
-    p.g('loadlist()');
-    p.g('createFolders()').catch((e) => p.errors.push(`createFolders: ${e && e.stack || e}`));
-    for (let i = 0; i < 50 && !p.g("!!(globalFolders.docker?.d?.containers?.web && globalFolders.vms?.v?.containers?.['vm-a'])"); i++) await p.tick(100);
-    return p;
-};
 
 // Runs a folder action to the end on the page's manual clock
 const act = async (p, call) => {

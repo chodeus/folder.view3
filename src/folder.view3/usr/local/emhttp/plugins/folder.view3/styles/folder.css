@@ -53,8 +53,12 @@
 /* Remove bullet points from constraint lists */
 .canvas form ul {
     list-style: none;
-    padding-left: 0;
     margin: 0;
+}
+
+/* Not the section's own list: without the section's padding its switches sit left of the other rows' */
+.canvas form ul:not(.fv3-section > ul) {
+    padding-left: 0;
 }
 
 /* Toggle ON/OFF label to the right, not underneath */
@@ -148,8 +152,8 @@ dl.fv3-folder-settings dt {
     color: inherit;
 }
 
-/* Color reset button */
-.fv3-color-reset {
+/* Color reset button. .canvas: Unraid's button[type="button"] beats a single class */
+.canvas .fv3-color-reset {
     width: 32px;
     height: 28px;
     min-width: 0;

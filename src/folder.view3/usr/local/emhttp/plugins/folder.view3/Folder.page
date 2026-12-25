@@ -95,18 +95,40 @@ Markdown="false"
 
             <div class="basic" constraint="docker">
                 <dl>
-                    <dt data-i18n="preview-update-folder">Orange folder text on update:</dt>
+                    <dt id="fv3-label-update-folder" data-i18n="preview-update-folder">Highlight folder name on update:</dt>
                     <dd>
                         <img class="img" style="visibility: hidden;">
-                        <input class="fv3-checkbox" name="preview_update_folder" type="checkbox" />
+                        <input class="fv3-checkbox" name="preview_update_folder" type="checkbox" onchange="updateForm()" />
                     </dd>
                 </dl>
                 <blockquote class="inline_help">
                     <p data-i18n="[html]preview-update-folder-tooltip">
-                        On the Docker page, highlights the folder name in orange when any container in the folder has an update available.
+                        On the Docker page, highlights the folder name when any container in the folder has an update available.
                     </p>
                 </blockquote>
             </div>
+            <ul constraint="docker update-folder-color" style="display:none">
+                <li>
+                    <div class="basic">
+                        <dl>
+                            <dt id="fv3-label-update-folder-color" data-i18n="highlight-color">Highlight color:</dt>
+                            <dd>
+                                <img class="img" style="visibility: hidden;">
+                                <input type="hidden" name="preview_update_folder_color">
+                                <input type="color" name="preview_update_folder_color_picker" aria-labelledby="fv3-label-update-folder fv3-label-update-folder-color" style="height:28px;" oninput="fv3PickHighlight('preview_update_folder_color', this.value)">
+                                <button type="button" class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3PickHighlight('preview_update_folder_color', '');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                            </dd>
+                        </dl>
+                        <blockquote class="inline_help">
+                            <p data-i18n="[html]highlight-color-tooltip">
+                                Set the color of a highlighted name.
+                                <br>
+                                The <i class="fa fa-repeat" aria-hidden="true"></i> button will reset to the color from Plugin Settings > Defaults, or to orange if none is set there or this folder locks its colors.
+                            </p>
+                        </blockquote>
+                    </div>
+                </li>
+            </ul>
 
             <div class="basic">
                 <dl>
@@ -191,18 +213,40 @@ Markdown="false"
                 <li constraint="preview-1 preview-3 preview-4 docker">
                     <div class="basic">
                         <dl>
-                            <dt data-i18n="preview-update">Orange container text on update:</dt>
+                            <dt id="fv3-label-update" data-i18n="preview-update">Highlight container names on update:</dt>
                             <dd>
                                 <img class="img" style="visibility: hidden;">
-                                <input class="fv3-checkbox" name="preview_update" type="checkbox" />
+                                <input class="fv3-checkbox" name="preview_update" type="checkbox" onchange="updateForm()" />
                             </dd>
                         </dl>
                         <blockquote class="inline_help">
                             <p data-i18n="[html]preview-update-tooltip">
-                                On the Docker page, highlights container names in the folder preview in orange when an update is available.
+                                On the Docker page, highlights container names in the folder preview when an update is available.
                             </p>
                         </blockquote>
                     </div>
+                    <ul constraint="update-color" style="display:none">
+                        <li>
+                            <div class="basic">
+                                <dl>
+                                    <dt id="fv3-label-update-color" data-i18n="highlight-color">Highlight color:</dt>
+                                    <dd>
+                                        <img class="img" style="visibility: hidden;">
+                                        <input type="hidden" name="preview_update_color">
+                                        <input type="color" name="preview_update_color_picker" aria-labelledby="fv3-label-update fv3-label-update-color" style="height:28px;" oninput="fv3PickHighlight('preview_update_color', this.value)">
+                                        <button type="button" class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3PickHighlight('preview_update_color', '');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                    </dd>
+                                </dl>
+                                <blockquote class="inline_help">
+                                    <p data-i18n="[html]highlight-color-tooltip">
+                                        Set the color of a highlighted name.
+                                        <br>
+                                        The <i class="fa fa-repeat" aria-hidden="true"></i> button will reset to the color from Plugin Settings > Defaults, or to orange if none is set there or this folder locks its colors.
+                                    </p>
+                                </blockquote>
+                            </div>
+                        </li>
+                    </ul>
                 </li>
                 <li constraint="preview-1 preview-3 preview-4">
                     <div class="basic">
@@ -339,11 +383,11 @@ Markdown="false"
                         <li>
                             <div class="basic">
                                 <dl>
-                                    <dt data-i18n="bars-color">Vertical bars color:</dt>
+                                    <dt id="fv3-label-bars-color" data-i18n="bars-color">Vertical bars color:</dt>
                                     <dd>
                                         <img class="img" style="visibility: hidden;">
-                                        <input type="color" name="preview_vertical_bars_color" style="height:28px;">
-                                        <button class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_vertical_bars_color.value = rgbToHex($('body').css('color')); $(f.preview_vertical_bars_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                        <input type="color" name="preview_vertical_bars_color" aria-labelledby="fv3-label-bars-color" style="height:28px;">
+                                        <button type="button" class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_vertical_bars_color.value = rgbToHex($('body').css('color')); $(f.preview_vertical_bars_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                                     </dd>
                                 </dl>
                                 <blockquote class="inline_help">
@@ -376,11 +420,11 @@ Markdown="false"
                         <li>
                             <div class="basic">
                                 <dl>
-                                    <dt data-i18n="border-color">Border color:</dt>
+                                    <dt id="fv3-label-border-color" data-i18n="border-color">Border color:</dt>
                                     <dd>
                                         <img class="img" style="visibility: hidden;">
-                                        <input type="color" name="preview_border_color" style="height:28px;">
-                                        <button class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_border_color.value = rgbToHex($('body').css('color')); $(f.preview_border_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                        <input type="color" name="preview_border_color" aria-labelledby="fv3-label-border-color" style="height:28px;">
+                                        <button type="button" class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_border_color.value = rgbToHex($('body').css('color')); $(f.preview_border_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                                     </dd>
                                 </dl>
                                 <blockquote class="inline_help">
@@ -436,11 +480,11 @@ Markdown="false"
                                 <li>
                                     <div class="basic">
                                         <dl>
-                                            <dt data-i18n="separator-color">Separator color:</dt>
+                                            <dt id="fv3-label-separator-color" data-i18n="separator-color">Separator color:</dt>
                                             <dd>
                                                 <img class="img" style="visibility: hidden;">
-                                                <input type="color" name="preview_row_separator_color" style="height:28px;">
-                                                <button class="fv3-color-reset" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_row_separator_color.value = rgbToHex($('body').css('color')); $(f.preview_row_separator_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                                                <input type="color" name="preview_row_separator_color" aria-labelledby="fv3-label-separator-color" style="height:28px;">
+                                                <button type="button" class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); var f=$('div.canvas > form')[0]; f.preview_row_separator_color.value = rgbToHex($('body').css('color')); $(f.preview_row_separator_color).trigger('input');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
                                             </dd>
                                         </dl>
                                         <blockquote class="inline_help">
@@ -456,18 +500,18 @@ Markdown="false"
                         </li>
                     </ul>
                 </li>
-                <li constraint="preview-1 preview-2 preview-3 preview-4">
+                <li constraint="lock-colors">
                     <div class="basic">
                         <dl>
                             <dt data-i18n="lock-colors">Lock colors:</dt>
                             <dd>
                                 <img class="img" style="visibility: hidden;">
-                                <input class="fv3-checkbox" name="lock_colors" type="checkbox" />
+                                <input class="fv3-checkbox" name="lock_colors" type="checkbox" onchange="updateForm()" />
                             </dd>
                         </dl>
                         <blockquote class="inline_help">
                             <p data-i18n="[html]lock-colors-tooltip">
-                                Prevents the border, vertical bar, and separator colors from being changed by CSS presets, "Use Global Defaults", or the "Apply Defaults to All Folders" action. Useful if you've set custom colors for this folder.
+                                Prevents the border, vertical bar, separator, and update highlight colors from being changed by CSS presets, "Use Global Defaults", or the "Apply Defaults to All Folders" action. Useful if you've set custom colors for this folder.
                             </p>
                         </blockquote>
                     </div>
