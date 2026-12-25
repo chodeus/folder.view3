@@ -1469,19 +1469,25 @@ const fv3InjectCollapseToggles = () => {
                 inner.style.whiteSpace = '';
             }
         }
-        if (!enabled || !expanded || isClassic) {
+        if (!enabled || isClassic) {
             outer.querySelectorAll('.fv3-collapse-toggle').forEach(el => el.remove());
             return;
         }
-        if (outer.querySelector('.fv3-collapse-toggle')) return;
+        // A closed folder keeps its arrow for the keyboard: dashboard.css shows it while it has the focus
+        const setState = (button) => {
+            button.setAttribute('aria-expanded', String(expanded));
+            button.firstElementChild.className = `fa fa-chevron-${expanded ? 'up' : 'down'}`;
+        };
+        const drawn = outer.querySelector('.fv3-collapse-toggle');
+        if (drawn) { setState(drawn); return; }
         const idEl = outer.querySelector('[id^="folder-id-"]');
         if (!idEl) return;
         const id = idEl.id.replace('folder-id-', '');
         const btn = document.createElement('button');
         btn.className = 'fv3-collapse-toggle';
         btn.setAttribute('aria-label', outer.querySelector('.folder-showcase')?.dataset.folderName || id);
-        btn.setAttribute('aria-expanded', 'true');
-        btn.innerHTML = '<i class="fa fa-chevron-up" aria-hidden="true"></i>';
+        btn.innerHTML = '<i aria-hidden="true"></i>';
+        setState(btn);
         btn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();

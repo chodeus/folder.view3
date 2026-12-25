@@ -115,11 +115,11 @@ body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
     color: inherit;
 }
 
-/* Shown as text, not as Unraid's buttons */
-.fv3-banner button {
+/* Shown as text, not as Unraid's buttons: its sidebar themes' button rules are (0,3,1) */
+:root .fv3-banner button[type="button"] {
     flex-shrink: 0;
     min-width: 0;
-    margin: 0 0 0 12px;
+    margin: 0;
     padding: 0;
     border: none;
     background: none;
@@ -130,17 +130,19 @@ body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
     cursor: pointer;
 }
 
-.fv3-banner button:hover {
-    background: none;
+/* !important: so is Unraid's hover background in the sidebar themes */
+:root .fv3-banner button[type="button"]:hover {
+    background: none !important;
     color: inherit;
 }
 
-.fv3-banner .fv3-banner-close {
+:root .fv3-banner button.fv3-banner-close[type="button"] {
+    margin-left: 12px;
     font-size: 16px;
     opacity: 0.6;
 }
 
-.fv3-banner .fv3-banner-close:hover {
+:root .fv3-banner button.fv3-banner-close[type="button"]:hover {
     opacity: 1;
 }
 

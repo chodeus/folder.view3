@@ -32,20 +32,41 @@ const OPENS = ['false', 'true', 'false'].map((open) => `BUTTON ${NAME} ${open}`)
     dash.g("expandFolderDocker('d')");
     dash.g("expandFolderVM('v')");
     await dash.tick(1000);
-    const toggles = [...dash.w.document.querySelectorAll('.fv3-collapse-toggle')].map(spoken).join(', ');
-    check('Dashboard: an open folder\'s arrow too', toggles === 'BUTTON d true, BUTTON v true', toggles);
+    const toggles = () => ['d', 'v'].map((id) => spoken(dash.w.document.querySelector(`.folder-showcase-outer-${id} .fv3-collapse-toggle`))).join(', ');
+    check('Dashboard: an open folder\'s arrow too', toggles() === 'BUTTON d true, BUTTON v true', toggles());
+    for (const id of ['d', 'v']) {
+        const button = dash.w.document.querySelector(`.folder-showcase-outer-${id} .fv3-collapse-toggle`);
+        button.focus();
+        const steps = [];
+        for (let i = 0; i < 2; i++) {
+            dash.w.document.activeElement.click();
+            await dash.tick(1000);
+            steps.push(`${dash.w.document.activeElement === button} ${spoken(dash.w.document.activeElement)}`);
+        }
+        check(`Dashboard: closed at its arrow, folder ${id} opens again there: the arrow stays, with the focus on it`, steps.join(', ') === `true BUTTON ${id} false, true BUTTON ${id} true`, steps.join(', '));
+    }
 
     const { document } = docker.p.w;
     docker.p.w.fv3ShowBanner('Could not load the order.');
     const warning = document.querySelector('.fv3-banner');
     const close = warning.querySelector('.fv3-banner-close');
-    check('A banner is read out when it comes up, and its × is a button called Close', warning.getAttribute('role') === 'alert' && spoken(close) === 'BUTTON Close null', warning.outerHTML);
+    check('A banner\'s × is a button called Close', spoken(close) === 'BUTTON Close null', warning.outerHTML);
     close.click();
     check('that closes it', !document.querySelector('.fv3-banner'));
+    const shown = () => document.querySelectorAll('.fv3-banner').length;
+    await docker.p.tick(10000);
+    docker.p.w.fv3ShowBanner('Could not load the order.');
+    await docker.p.tick(6000);
+    docker.p.w.fv3ShowBanner('Could not load the order.');
+    check('closed and shown again, it has 15 seconds of its own, and is on the page once', shown() === 1, shown());
+    await docker.p.tick(9000);
+    check('then it goes', shown() === 0, shown());
     let asked = 0;
     docker.p.w.fv3CaptureDebug = async () => { asked++; };
     docker.p.w.fv3ShowBanner('Could not load the list.', 'error');
     const link = document.querySelector('.fv3-banner-debug-link');
+    const alerts = [...document.querySelectorAll('[role="alert"]')].map((el) => el.textContent).join();
+    check('A banner\'s message is read out when it comes up, without its button, whose words change', alerts === 'Could not load the list.', alerts);
     link.click();
     check('An error\'s Download Debug Info is a button that asks for the file', link.tagName === 'BUTTON' && asked === 1, [link.outerHTML, asked]);
     const errors = [docker.p, vms, dash].flatMap((p) => p.errors).filter((e) => !e.startsWith('[FV3 ERROR] Banner: '));
