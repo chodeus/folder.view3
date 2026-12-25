@@ -277,6 +277,12 @@ const check = (label, ok, detail) => {
         const s = ed.savedFolder();
         check('a Save keeps their Hide preview and their place in the custom action', JSON.stringify([s.hidden_preview, s.actions[0].conatiners.sort()]) === '[["app-<2>"],["app-1","app-<2>","own"]]', s);
         check('and does not make them members of their own', s.containers.join() === 'own', s.containers);
+        ed.typeRegex('^app-1');
+        ed.tick('own', false);
+        ed.typeRegex('^app-');
+        check('a member switched off is not offered to it, after a regex edit too', ed.action(0) === '*app-1, app-3, *app-<2> (Does not exist now)', ed.action(0));
+        const lent = await openEditor({ id: 'A', containers: ['app-1', 'app-<2>', 'own'], folders: { A: { name: 'Apps', regex: '^app-', containers: ['own'], hidden_preview: ['app-<2>'], actions }, B: { name: 'B', regex: '', containers: ['app-<2>'] } } });
+        check('nor is a container that is in another folder now, or it would be marked as missing', lent.action(0) === '*own, *app-1', [lent.action(0), lent.errors]);
     }
     {
         const fresh = await openEditor({ containers: ['plex'], folders: {} });

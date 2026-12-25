@@ -511,8 +511,9 @@ const fv3SubmitSettings = async (quiet = false) => {
         changed.dashboard_vm_folder_label = 'no';
         changed.dashboard_vm_expand_toggle = 'no';
     }
-    if (Object.keys(changed).length === 0) {
-        if (!quiet) swal({ title: fv3I18nOr('no-changes', 'No Changes'), text: fv3I18nOr('settings-unchanged', 'Settings are unchanged.'), type: 'info', timer: 1500 });
+    // Apply Defaults asks the server even so: it alone can tell that settings.json is unreadable, which looks empty here
+    if (!quiet && Object.keys(changed).length === 0) {
+        swal({ title: fv3I18nOr('no-changes', 'No Changes'), text: fv3I18nOr('settings-unchanged', 'Settings are unchanged.'), type: 'info', timer: 1500 });
         return true;
     }
     try {
