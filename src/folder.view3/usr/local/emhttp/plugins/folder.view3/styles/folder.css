@@ -152,6 +152,12 @@ dl.fv3-folder-settings dt {
     color: inherit;
 }
 
+/* Amber, orange and light blue are too pale for text on a light theme */
+.fv3-light :is(.fv3-global-defaults-toggle, .fv3-regex-held-toggle, .fv3-label-claim, .fv3-regex-held-tag, .fv3-regex-overlap-tag),
+.fv3-light :is(.fv3-global-defaults-toggle, .fv3-regex-held-toggle) span {
+    color: color-mix(in srgb, var(--_accent) 60%, black);
+}
+
 /* Color reset button. .canvas: Unraid's button[type="button"] beats a single class */
 .canvas .fv3-color-reset {
     width: 32px;
@@ -223,7 +229,8 @@ table.sortable td:last-child {
     max-width: calc(100% - 0.6em);
     margin-left: 0.6em;
     font-size: 0.85em;
-    color: var(--orange-500, inherit);
+    --_accent: var(--orange-500, currentColor);
+    color: var(--_accent);
     cursor: help;
 }
 
@@ -299,11 +306,16 @@ table.sortable tbody tr td:first-child::before {
 }
 
 /* ===== Dialog theming ===== */
+/* Unraid's dialog colours for the theme in use. The multiselect's list is outside the dialog */
+.ui-dialog,
+.ui-multiselect-menu {
+    --fv3-dialog-bg: var(--dynamix-jquery-ui-content-background, var(--fv3-page-bg));
+    --fv3-dialog-text: var(--dynamix-jquery-ui-content-color, var(--fv3-page-text));
+    --fv3-dialog-header: rgba(128, 128, 128, 0.12);
+    --fv3-dialog-border: rgba(128, 128, 128, 0.3);
+}
+
 .ui-dialog.ui-widget.ui-widget-content {
-    --fv3-dialog-bg: hsl(var(--background, 0 0% 11%));
-    --fv3-dialog-text: hsl(var(--text, 0 0% 95%));
-    --fv3-dialog-header: hsl(var(--header, 0 0% 16%));
-    --fv3-dialog-border: hsl(var(--line, 0 0% 50% / 0.3));
     background: var(--fv3-dialog-bg);
     color: var(--fv3-dialog-text);
     border: 1px solid var(--fv3-dialog-border);
@@ -353,17 +365,18 @@ table.sortable tbody tr td:first-child::before {
 }
 
 .ui-dialog .ui-dialog-buttonpane .ui-button:hover {
+    color: var(--fv3-dialog-text);
     background: var(--fv3-dialog-header);
 }
 
 .ui-multiselect-menu.ui-widget.ui-widget-content {
-    background: var(--fv3-dialog-bg, hsl(0 0% 11%));
-    color: var(--fv3-dialog-text, hsl(0 0% 95%));
-    border: 1px solid var(--fv3-dialog-border, hsl(0 0% 50% / 0.3));
+    background: var(--fv3-dialog-bg);
+    color: var(--fv3-dialog-text);
+    border: 1px solid var(--fv3-dialog-border);
 }
 
 .ui-multiselect-menu label {
-    color: var(--fv3-dialog-text, hsl(0 0% 95%));
+    color: var(--fv3-dialog-text);
 }
 
 /* ===== Collapsible sections ===== */

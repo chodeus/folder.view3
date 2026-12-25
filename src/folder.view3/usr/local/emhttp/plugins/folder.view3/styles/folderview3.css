@@ -20,15 +20,19 @@
     white-space: nowrap;
 }
 
+/* Unraid's hover text, white for its own coloured buttons, does not show on a light theme */
 .fv3-page-tab:hover {
     opacity: 0.85;
+    color: inherit;
     background: var(--fv3-hover-bg, rgba(128,128,128,0.08));
 }
 
-.fv3-page-tab-active {
+.fv3-page-tab-active,
+.fv3-page-tab-active:hover {
+    --_accent: var(--fv3-accent-color, var(--color-orange, #f0a30a));
     opacity: 1;
-    border-bottom-color: var(--fv3-accent-color, var(--color-orange, #f0a30a));
-    color: var(--fv3-accent-color, var(--color-orange, #f0a30a));
+    border-bottom-color: var(--_accent);
+    color: var(--_accent);
 }
 
 .fv3-page-panel {
@@ -133,6 +137,10 @@
     color: rgba(255, 80, 80, 0.9);
 }
 
+.fv3-light .fv3-backup-danger .fv3-backup-group-label {
+    color: rgb(170, 30, 30);
+}
+
 .fv3-backup-actions {
     display: flex;
     flex-wrap: wrap;
@@ -156,6 +164,11 @@
     border: 1px solid color-mix(in srgb, var(--_accent) 30%, transparent);
     background: color-mix(in srgb, var(--_accent) 8%, transparent);
     vertical-align: middle;
+}
+
+/* Amber and orange are too pale for text on a light theme */
+.fv3-light :is(.fv3-page-tab-active, .fv3-scope-badge) {
+    color: color-mix(in srgb, var(--_accent) 60%, black);
 }
 
 .fv3-color-reset {

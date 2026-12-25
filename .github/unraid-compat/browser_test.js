@@ -1,5 +1,5 @@
-// FV3's pages in Chromium and Firefox on the fake Unraid browser_test.sh started, 4 themes at 3 widths, screenshots kept.
-// Usage: node browser_test.js <unraid-version> <screenshot-dir> <the fake's csrf token> <webgui-tree> [unraid-alone]
+// FV3's pages in Chromium or Firefox on the fake Unraid browser_test.sh started, 4 themes at 3 widths, screenshots kept.
+// Usage: node browser_test.js <unraid-version> <screenshot-dir> <the fake's csrf token> <webgui-tree> <chromium|firefox> [unraid-alone]
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -7,10 +7,10 @@ const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
 const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
-const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
+const [version, shots, fakeToken, tree, kind, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
 const ALONE = mode === 'unraid-alone';
-const MEASURED = `${shots}/unraid-alone.json`;
+const MEASURED = `${shots}/unraid-alone-${kind}.json`;
 const base = 'http://127.0.0.1';
 const failures = [];
 let checks = 0;
@@ -170,7 +170,20 @@ function testHelpers() {
     const over = (a, b) => !!a && !!b && a.top < b.bottom - 1 && a.bottom > b.top + 1 && a.left < b.right && a.right > b.left;
     // The first match's box on the page, null when it is missing or cannot be seen
     const box = (sel) => { const el = document.querySelector(sel); return el && seen(el) ? el.getBoundingClientRect() : null; };
-    window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller };
+    // The text in `roots` that hardly shows: a contrast (WCAG 2's) below 3 with the background colours under it. Of buttons, only FV3's tabs and the one under the mouse: Unraid colours the rest, and the switches
+    const faint = (roots) => {
+        const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const rgba = (colour) => { pixel.clearRect(0, 0, 1, 1); pixel.fillStyle = colour; pixel.fillRect(0, 0, 1, 1); return [...pixel.getImageData(0, 0, 1, 1).data]; };
+        const onto = (under, [r, g, b, a]) => [r, g, b].map((c, i) => (c * a + under[i] * (255 - a)) / 255);
+        const back = (el) => onto(el.parentElement ? back(el.parentElement) : [255, 255, 255], rgba(getComputedStyle(el).backgroundColor));
+        const light = (c) => c.map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0.05);
+        const text = (el) => (el.matches('input') ? el.value : el.matches('select') ? el.selectedOptions[0]?.text || '' : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join('')).trim();
+        return [...document.querySelectorAll(roots)].flatMap((root) => [...root.querySelectorAll('*')]).filter((el) => !el.closest('button:not(.fv3-page-tab, .fv3-subtab, :hover), option, [type="button"], [type="submit"], [type="checkbox"], [type="color"], [type="range"], .switch-button-label') && text(el) && seen(el)).map((el) => {
+            const under = back(el), [a, b] = [under, onto(under, rgba(getComputedStyle(el).color))].map(light);
+            return [Math.max(a, b) / Math.min(a, b), text(el)];
+        }).filter(([contrast]) => contrast < 3).map(([contrast, what]) => `"${what.slice(0, 30)}" ${contrast.toFixed(1)}`);
+    };
+    window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller, faint };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw
@@ -259,6 +272,8 @@ const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width ==
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // The advanced preview closed by a click below the page's end: the second theme's narrowest view, which has time left. The window is the first width's
 const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
+// Text FV3 colours itself, on a light theme: the folder editor with its custom action dialog, and the settings page
+const lightView = (v) => v.page === 'Docker' && v.theme === THEMES[1] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // The switches and fields of the folder editor and, in Docker's view, of the settings page: the third theme's narrowest view. The window is the first width's
 const fieldsView = (v) => LIST[v.page] && v.theme === THEMES[2] && v.width === SIZES[2][0];
@@ -594,6 +609,49 @@ async function menuRunsOneAction(tab, v) {
     }
 }
 
+async function reads(tab, roots, what) {
+    const faint = await settled(tab, (roots) => window.fv3Test.faint(roots), roots);
+    check(!faint.length, `${what}: text with a contrast below 3: ${faint.slice(0, 6).join(', ')}${faint.length > 6 ? ` and ${faint.length - 6} more` : ''}`);
+}
+
+async function lightReads(tab, v) {
+    await load(tab, { ...v, page: `${EDITOR.Docker}&id=${MEDIA}` });
+    const add = tab.locator('a.custom-action');
+    await add.waitFor({ state: 'attached', timeout: 20000 });
+    await tab.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+    await reads(tab, 'div.canvas', `${v.where}: the folder editor`);
+    await press(add, 'Add a custom action');
+    const name = tab.locator('.ui-dialog [name="action_name"]');
+    await name.fill('Restart');
+    await tab.locator('.ui-dialog-buttonpane button').first().hover();
+    await reads(tab, '.ui-dialog', `${v.where}: the custom action dialog, the mouse on Add`);
+    await press(tab.locator('.ui-dialog button.ui-multiselect').first(), "the custom action's Containers");
+    // Off the list: Unraid colours the row under the mouse
+    await tab.mouse.move(5, 5);
+    if (!await tab.locator('.ui-multiselect-menu label').count()) throw new Error("the custom action's Containers list is empty");
+    await reads(tab, '.ui-dialog, .ui-multiselect-menu', `${v.where}: the custom action dialog`);
+    await load(tab, { ...v, page: 'Settings/FolderView3' });
+    await tab.locator('.fv3-page-tab').first().waitFor({ timeout: 20000 });
+    for (const at of await tab.locator('.fv3-page-tab').all()) {
+        await press(at, 'a settings tab');
+        await tab.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        await tab.locator('.fv3-page-tab:not(.fv3-page-tab-active)').first().hover();
+        await reads(tab, '.fv3-page-tabs, .fv3-page-panel', `${v.where}: the settings page's ${(await at.innerText()).trim()}, the mouse on another tab`);
+    }
+    // The CSS tool is the last tab
+    await press(tab.locator('.fv3-tier-btn[data-tier="customize"]'), "the CSS tool's Customize");
+    await tab.locator('.fv3-subtab').last().hover();
+    await reads(tab, '.fv3-page-panel', `${v.where}: the CSS tool's Customize, the mouse on a scope's tab`);
+    // A theme import up to its question, no request leaving the page: a downloaded file, and a warning
+    await tab.route('https://api.github.com/**', (route) => route.fulfill({ json: [{ type: 'file', name: 'a.css' }] }));
+    await tab.route('**/import_theme.php*', (route) => route.fulfill({ headers: { 'X-FV3-Answer': '1' }, json: { name: 'demo', entry: 'demo', files: ['a.css'], warnings: [{ type: 'url(', url: 'https://example.invalid/a.png', file: 'a.css' }] } }));
+    await press(tab.locator('.fv3-tier-btn[data-tier="themes"]'), "the CSS tool's Themes");
+    await tab.fill('#fv3-theme-repo', 'some/demo');
+    await press(tab.locator('#fv3-theme-import-btn'), 'Import from GitHub');
+    await tab.locator('.sweet-alert.visible .fv3-log-warning').waitFor({ timeout: 5000 });
+    await reads(tab, '.sweet-alert', `${v.where}: a theme import's log`);
+}
+
 // The folder editor's regex error, on its own line under the Regex field and lined up with it: beside it, it squeezes the field
 async function regexErrorUnderField(tab, v) {
     const { where, page } = v;
@@ -657,6 +715,11 @@ async function previewShutsBelowPage(drawn, v) {
     // Room for the popup, which can reach below the page's end too
     await tab.setViewportSize({ width: SIZES[0][0], height: end + 700 });
     await openPreview(tab, v.page);
+    if (v.page === 'Docker') {
+        await press(tab.locator('.tooltipster-base .tabs-env'), "the popup's Variables tab");
+        await tab.locator('.tooltipster-base .info-env a').first().waitFor({ timeout: 5000 });
+    }
+    await reads(tab, '.tooltipster-base .preview-outbox', `${v.where}: the advanced preview`);
     const popups = () => tab.locator('.tooltipster-base .preview-outbox').count();
     await tab.locator('.tooltipster-base .preview-name').first().click({ timeout: 5000 });
     // Tooltipster fades a closed popup out for 350 ms
@@ -917,6 +980,7 @@ async function fv3Steps(tab, v) {
     if (longNamesView(v)) await longNames(tab, v);
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (belowView(v)) await previewShutsBelowPage(tab, v);
+    if (lightView(v)) await lightReads(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
     if (toggleView(v)) await arrowColours(tab, v);
@@ -1903,8 +1967,8 @@ function hookFiles(webgui) {
     if (!fs.existsSync('/.dockerenv') || !fakeToken || !fs.existsSync(`${webgui}/emhttp`)) { console.error('Run browser_test.sh: this needs the fake Unraid it starts and its webGUI tree'); process.exit(2); }
     if (!ALONE) check(!fv3Unload.length, `FV3 adds an unload handler, which Chromium never runs: ${fv3Unload.join(', ')}`);
     // Chromium with its scrollbars, which Playwright hides: a list's own takes room from its rows
-    const browsers = { chromium: await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] }), firefox: await firefox.launch() };
-    const setup = await browsers.chromium.newContext();
+    const browser = await (kind === 'firefox' ? firefox.launch() : chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] }));
+    const setup = await browser.newContext();
     const tab = await setup.newPage();
     admin = setup.request;
     const loaded = await tab.goto(`${base}/Docker`);
@@ -1925,12 +1989,10 @@ function hookFiles(webgui) {
             if (!ALONE) for (const [card, layout] of [['docker', LAYOUTS[i][0]], ['vm', LAYOUTS[i][1]]]) {
                 await post(setup.request, '/plugins/folder.view3/server/update_settings.php', { key: `dashboard_${card}_layout`, value: layout, csrf_token: token }, `the Dashboard's ${layout} ${card} card`);
             }
-            for (const [kind, browser] of Object.entries(browsers)) {
-                fs.mkdirSync(`${shots}/${kind}`, { recursive: true });
-                for (const size of SIZES) for (const page of ['Docker', 'VMs', 'Dashboard']) {
-                    undrawn = (await view(browser, kind, theme, size, page, ALONE ? aloneSteps : fv3Steps)) ? 0 : undrawn + 1;
-                    if (undrawn === 3) throw new Error(`3 views in a row ended before ${ALONE ? 'Unraid' : 'FV3'} drew, so the rest were not run`);
-                }
+            fs.mkdirSync(`${shots}/${kind}`, { recursive: true });
+            for (const size of SIZES) for (const page of ['Docker', 'VMs', 'Dashboard']) {
+                undrawn = (await view(browser, kind, theme, size, page, ALONE ? aloneSteps : fv3Steps)) ? 0 : undrawn + 1;
+                if (undrawn === 3) throw new Error(`3 views in a row ended before ${ALONE ? 'Unraid' : 'FV3'} drew, so the rest were not run`);
             }
         }
     } finally {
@@ -1938,16 +2000,16 @@ function hookFiles(webgui) {
         for (const [h, where] of lacking) check(false, `Unraid ${version} lacks ${describe(h)} on ${h.page} (${where.length} views, first ${where[0]}), which ${h.file} needs: ${h.loses}`);
     }
     await setup.close();
-    for (const browser of Object.values(browsers)) await browser.close();
+    await browser.close();
     if (ALONE) fs.writeFileSync(MEASURED, JSON.stringify(measured));
-    const what = ALONE ? `Unraid alone has the ${HOOKS.filter((h) => applies(h, version)).length} hooks FV3 relies on, ${THEMES.length} themes at ${SIZES.length} widths in Chromium and Firefox`
-        : `FV3's pages in Chromium and Firefox, ${THEMES.length} themes at ${SIZES.length} widths`;
+    const what = ALONE ? `Unraid alone has the ${HOOKS.filter((h) => applies(h, version)).length} hooks FV3 relies on, ${THEMES.length} themes at ${SIZES.length} widths in ${kind}`
+        : `FV3's pages in ${kind}, ${THEMES.length} themes at ${SIZES.length} widths`;
     if (failures.length) {
-        console.log(`FAILED [Unraid ${version}]: ${failures.length} of ${checks} checks (${ALONE ? 'Unraid alone' : "FV3's pages"}), each listed above`);
+        console.log(`FAILED [Unraid ${version}, ${kind}]: ${failures.length} of ${checks} checks (${ALONE ? 'Unraid alone' : "FV3's pages"}), each listed above`);
         process.exit(1);
     }
     console.log(`Unraid ${version}: ${what}, passed (${checks} checks)`);
 })().catch((e) => {
-    console.log(`FAILED [Unraid ${version}]: ${e.message.split('\n')[0]}${failures.length ? ` (after ${failures.length} failed checks, listed above)` : ''}`);
+    console.log(`FAILED [Unraid ${version}, ${kind}]: ${e.message.split('\n')[0]}${failures.length ? ` (after ${failures.length} failed checks, listed above)` : ''}`);
     process.exit(1);
 });
