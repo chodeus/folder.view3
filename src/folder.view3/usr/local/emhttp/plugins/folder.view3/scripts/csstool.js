@@ -606,11 +606,12 @@
                         saveConfig(true);
                         renderPresets();
                     };
-                    const owner = pagePresets[p];
+                    const owner = pagePresets[p], box = this;
+                    // Unraid's swal tells only a plain function(ok) of Cancel, not an arrow one
                     if (!this.checked || !owner || owner === preset.name || owner === 'Default') { set(this.checked); return; }
-                    swal({ title: fv3I18nOr('preset-page-in-use', '$1 is using $2', pageLabel(p), presetLabel(owner)), text: fv3I18nOr('preset-switch-confirm', 'Switch to $1?', presetLabel(preset.name)), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('switch', 'Switch'), cancelButtonText: fv3I18nOr('cancel', 'Cancel') }, (ok) => {
+                    swal({ title: fv3I18nOr('preset-page-in-use', '$1 is using $2', pageLabel(p), presetLabel(owner)), text: fv3I18nOr('preset-switch-confirm', 'Switch to $1?', presetLabel(preset.name)), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('switch', 'Switch'), cancelButtonText: fv3I18nOr('cancel', 'Cancel') }, function(ok) {
                         if (ok) set(true);
-                        else this.checked = false;
+                        else box.checked = false;
                     });
                 });
                 label.appendChild(cb);
@@ -739,7 +740,7 @@
         if (customCss) customCss.value = cssConfig[customCssKey(currentScope)] || '';
         updateCssLabel();
         const userNotes = document.getElementById('fv3-user-notes');
-        if (userNotes && cssConfig.user_notes) userNotes.value = cssConfig.user_notes;
+        if (userNotes) userNotes.value = cssConfig.user_notes || '';
     }
 
     async function saveConfig(silent) {
@@ -787,7 +788,7 @@
             cancelButtonText: fv3I18nOr('cancel', 'Cancel')
         }, (confirmed) => {
             if (!confirmed) return;
-            cssConfig = {};
+            cssConfig = { user_notes: document.getElementById('fv3-user-notes')?.value };
             dirty = true;
             showConfig();
             saveConfig();

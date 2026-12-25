@@ -51,6 +51,11 @@ const fv3NameFields = (root) => {
     });
 };
 
+// Enter held down presses one button once: after a delete or behind a dialog the focus is already on the next one
+document.addEventListener('keydown', (e) => {
+    if (e.repeat && e.key === 'Enter' && e.target.closest('button, input[type="button"], input[type="submit"]')) e.preventDefault();
+}, true);
+
 let fv3RowFields = 0;
 // Names a field in a table row after the row, then its column's heading
 const fv3NameRowField = (field, rowName, headingId) => {

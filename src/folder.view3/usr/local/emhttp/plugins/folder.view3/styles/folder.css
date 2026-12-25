@@ -330,10 +330,14 @@ table.sortable tbody tr td:first-child::before {
     border: 1px solid var(--fv3-dialog-border);
 }
 
-/* Unraid 7.2+ stacks what is in a dialog's dd; the switch's OFF stays beside it, as on the page */
+/* Unraid 7.2+ stacks what is in a dialog's dd, which parts a switch from its OFF */
 .ui-dialog .ui-dialog-content dd.fv3-switch-cell {
-    flex-direction: row;
-    align-items: center;
+    display: flow-root;
+}
+
+/* Firefox puts an inline box after the drawn switch's floats, not over them */
+.ui-dialog .ui-dialog-content .fv3-switch-box {
+    display: block;
 }
 
 .ui-dialog .ui-dialog-buttonpane {

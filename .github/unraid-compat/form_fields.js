@@ -59,6 +59,12 @@ module.exports = ({ check, load, press, settled }) => {
     // A key on what a screen reader knows as a button or a field
     const key = (locator, name, what) => locator.press(name, { timeout: 5000 })
         .catch(() => { throw new Error(`${what} could not be pressed with ${name}: ${locator} is not on the page within 5 s`); });
+    // Enter held down on it for as long as Unraid's dialog takes to open and listen
+    async function held(tab, locator, what) {
+        await key(locator, 'Shift', what);
+        for (let i = 0; i < 5; i++) { await tab.keyboard.down('Enter'); await tab.waitForTimeout(200); }
+        await tab.keyboard.up('Enter');
+    }
     // Unraid's dialog answered from the keyboard
     async function answered(tab, button) {
         await key(tab.locator('.sweet-alert.visible').getByRole('button', { name: button, exact: true }), 'Enter', `the dialog's ${button}`);
@@ -123,6 +129,9 @@ module.exports = ({ check, load, press, settled }) => {
         check(sync?.unraids, `${where}'s custom action: Sync is ${sync ? "not drawn as Unraid's switch, the style of the page's others" : 'not on screen'}`);
         const below = await dialog.locator('.fv3-switch-cell').evaluate((cell) => cell.querySelector('.switch-button-label.off').getBoundingClientRect().top >= cell.querySelector('.switch-button-background').getBoundingClientRect().bottom);
         check(!below, `${where}'s custom action: Sync's OFF is under its switch, not beside it`);
+        await key(dialog.getByRole('textbox', { name: 'Icon:' }), 'Tab', "the custom action's Icon");
+        const ringed = await tab.evaluate(() => `${document.activeElement.textContent.trim()}, ${getComputedStyle(document.activeElement).outlineStyle}`);
+        check(ringed === 'Add, solid', `${where}'s custom action: the button with the focus and its ring: ${ringed}`);
 
         const action = (name) => ({ name, type: 1, script: `${name}.sh`, script_args: '', script_sync: true, script_icon: 'fa-bolt' });
         await answer(tab, 'read.php', (all) => ({ ...all, [folder]: { ...all[folder], actions: ['one', 'two', 'three'].map(action), settings: { ...all[folder].settings, use_global_defaults: true } } }));
@@ -168,7 +177,9 @@ module.exports = ({ check, load, press, settled }) => {
         const name = dialog.getByRole('textbox', { name: 'Name:' });
         const shut = async (button) => { await dialog.getByRole('button', { name: button, exact: true }).click(); await dialog.waitFor({ state: 'hidden', timeout: 5000 }); };
         const deletes = async (n, next) => {
-            await key(rows.nth(n).getByRole('button', { name: 'Delete' }), 'Enter', `custom action ${n + 1}'s Delete`);
+            const had = await rows.count();
+            await held(tab, rows.nth(n).getByRole('button', { name: 'Delete' }), `custom action ${n + 1}'s Delete`);
+            check(await rows.count() === had - 1, `${where}: Enter held down on custom action ${n + 1}'s Delete left ${await rows.count()} of ${had}`);
             const [at, ring] = await tab.evaluate(() => { const el = document.activeElement; return [`${el.parentElement.querySelector('span')?.innerText.trim()}, ${el.title || el.innerText.trim()}`, getComputedStyle(el).outlineStyle]; });
             check(at.includes(next) && ring !== 'none', `${where}: Delete on custom action ${n + 1} left the focus on ${at}, not ${next}, its ring: ${ring}`);
         };
@@ -218,6 +229,9 @@ module.exports = ({ check, load, press, settled }) => {
         await is("a click on the words of Orange Accent's Settings box", 'Orange Accent on the page, the focus on Orange Accent settings, not pressed');
         await key(grid.getByRole('button', { name: 'Blue Accent' }), 'Enter', 'the Blue Accent preset');
         await key(page, 'Space', "Blue Accent's Settings box");
+        await answered(tab, 'Cancel');
+        check(!await page.isChecked(), `${where}: Cancel left Blue Accent's Settings box ticked, with Orange Accent on that page`);
+        await key(page, 'Space', "Blue Accent's Settings box");
         await answered(tab, 'Switch');
         await is('Blue Accent put on the Settings page in place of Orange Accent', 'Blue Accent on the page, the focus on Blue Accent settings, not pressed');
 
@@ -226,7 +240,8 @@ module.exports = ({ check, load, press, settled }) => {
         await answered(tab, 'Save');
         const mine = grid.getByRole('button', { name: 'Delete preset', exact: true }), of = await mine.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby'))?.textContent);
         check(of === 'Mine', `${where}: a screen reader hears "Delete preset, ${of}" on the Mine preset's delete`);
-        await key(mine, 'Enter', "the Mine preset's delete");
+        await held(tab, mine, "the Mine preset's delete");
+        check(await mine.count() === 1, `${where}: Enter held down on the Mine preset's delete answered its question too`);
         await answered(tab, 'Delete');
         await is('the Mine preset deleted', 'Blue Accent on the page, the focus on Muted, not pressed');
 
@@ -245,6 +260,11 @@ module.exports = ({ check, load, press, settled }) => {
         const unsaved = () => tab.evaluate(() => fv3IsCssDirty()), before = await unsaved();
         await tab.fill('#fv3-user-notes', 'other notes');
         check(!before && await unsaved(), `${where}: notes typed do not count as a change to save, or something else did before: ${before}`);
+        await show(tab, 'dashboard');
+        await answered(tab, 'Discard');
+        await show(tab, 'css');
+        const discarded = await settled(tab, () => document.getElementById('fv3-user-notes').value);
+        check(discarded === '', `${where}: Discard kept the typed notes: ${discarded}`);
         const config = { toggle_style: 'pill', user_notes: 'my notes', page_presets: { settings: 'Muted' }, page_values: { settings: {} } };
         await tab.setInputFiles('#fv3-css-import', { name: 'config.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(config)) });
         await answered(tab, 'OK');
@@ -252,8 +272,8 @@ module.exports = ({ check, load, press, settled }) => {
         check(got.startsWith('Pill') && got.endsWith(', Pill switches, Muted, notes: my notes'), `${where}: an imported config with the Pill style, the Muted preset and notes shows ${got}`);
         await press(tab.locator('#fv3-css-reset'), 'Reset to Defaults');
         await answered(tab, 'Reset');
-        const reset = await shows();
-        check(reset.startsWith('Unraid Default') && reset.endsWith(', no Pill switches, no preset'), `${where}: Reset to Defaults shows ${reset}`);
+        const reset = `${await shows()}, notes: ${await tab.inputValue('#fv3-user-notes')}`;
+        check(reset.startsWith('Unraid Default') && reset.endsWith(', no Pill switches, no preset, notes: my notes'), `${where}: Reset to Defaults shows ${reset}`);
     }
     const show = (tab, name) => {
         const open = () => press(tab.locator(`.fv3-page-tab[data-tab="${name}"]`), `the ${name} tab`);
