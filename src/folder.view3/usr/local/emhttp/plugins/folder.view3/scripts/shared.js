@@ -794,13 +794,13 @@ window.fv3AttachMenu = (selector, opts) => {
         return (!action || link.length === 1) && (!subMenu || bind(item.children('ul'), subMenu));
     });
     // context.js drops no click of an earlier attach, and two of them hide the menu again for 100 ms
-    $(document).off('click', selector);
-    context.attach(selector, withoutActions(opts));
+    const attach = (items) => { $(document).off('click', selector); context.attach(selector, items); };
+    attach(withoutActions(opts));
     const drawn = () => $(document.getElementById(`dropdown-${selector.slice(1)}`));
     // An Unraid that builds its menus another way binds the clicks itself
-    if (!bind(drawn(), opts)) context.attach(selector, opts);
+    if (!bind(drawn(), opts)) attach(opts);
     drawn().find('ul').addBack().attr('role', 'menu').find('li').attr('role', 'none').find('a').attr('role', 'menuitem');
-    drawn().find('ul').siblings('a').attr({ 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+    drawn().find('ul').siblings('a').attr('aria-haspopup', 'menu');
 };
 
 // A folder's icon for the keyboard: a button whose menu opens with Enter or Space
@@ -817,24 +817,28 @@ $(document).on('keydown', fv3MenuIcons, (e) => {
     $(document.getElementById(`dropdown-${icon.id}`)).find('a').first().trigger('focus');
 });
 
+const fv3MenuOf = (item) => {
+    const menu = $(item).parents('.dropdown-context').last();
+    return { menu, icon: document.getElementById(menu.attr('id').replace('dropdown-', '')) };
+};
+let fv3PressedItem = null;
+
 $(document).on('keydown', '.dropdown-context a', function(e) {
-    const link = $(this), menu = link.parents('.dropdown-context').last(), icon = document.getElementById(menu.attr('id').replace('dropdown-', ''));
+    const { menu, icon } = fv3MenuOf(this), link = $(this);
     if (!$(icon).is(fv3MenuIcons) || e.altKey || e.ctrlKey || e.metaKey) return;
     const list = link.closest('ul'), links = list.find('> li > a'), at = links.index(link), subMenu = link.siblings('ul');
     const show = (sub, open) => {
-        sub.css('display', open ? 'block' : '').siblings('a').attr('aria-expanded', String(open));
+        sub.removeClass('drop-left').css('display', open ? 'block' : '');
         // As Unraid's context.js does for a pointer
         sub.toggleClass('drop-left', open && sub[0].getBoundingClientRect().right > window.innerWidth);
         (open ? sub.find('a').first() : sub.siblings('a')).trigger('focus');
     };
     const leave = () => { menu.stop(true, true).hide(); icon.focus(); };
     const back = () => (list.is(menu) ? null : show(list, false));
-    const run = () => {
+    const press = () => {
         if (e.originalEvent.repeat) return;
-        if (subMenu.length) { show(subMenu, true); return; }
-        // Before the action: a dialog it opens gives the focus back to the icon
-        icon.focus();
-        this.click();
+        if (subMenu.length) show(subMenu, true);
+        else fv3PressedItem = this;
     };
     const keys = {
         ArrowDown: () => links.eq((at + 1) % links.length).trigger('focus'),
@@ -844,14 +848,23 @@ $(document).on('keydown', '.dropdown-context a', function(e) {
         ArrowRight: () => subMenu.length && show(subMenu, true),
         ArrowLeft: back,
         Escape: () => (list.is(menu) ? leave() : back()),
-        Enter: run,
-        ' ': run,
+        Enter: press,
+        ' ': press,
         // The browser goes on from the icon
         Tab: leave,
     };
     if (!keys[e.key]) return;
     if (e.key !== 'Tab') e.preventDefault();
     keys[e.key]();
+}).on('keyup focusout', '.dropdown-context a', function(e) {
+    if (e.type === 'keyup' && !['Enter', ' '].includes(e.key)) return;
+    // Runs when the key is let go: one held down would answer the dialog that the action opens
+    const runs = e.type === 'keyup' && fv3PressedItem === this;
+    fv3PressedItem = null;
+    if (!runs) return;
+    // Before the action: a dialog it opens gives the focus back to the icon
+    fv3MenuOf(this).icon.focus();
+    this.click();
 });
 
 // The aria-label of a preview's link that is an icon alone

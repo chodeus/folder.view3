@@ -416,7 +416,7 @@ const fv3ApplyRegexHeld = () => {
 
 // A row that can be dragged is moved from the keyboard at its handle. A spin button says its place, and each new one
 const fv3RowHandle = '<span class="fv3-row-handle" role="spinbutton" tabindex="0"></span>';
-const fv3RowIcon = (el) => `<span style="cursor: pointer;" onclick="setIconAsContainer(this)" role="button" tabindex="0" aria-label="${escapeHtml(`${fv3I18nOr('use-icon', "Use as the folder's icon")}: ${el.Name}`)}"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>`;
+const fv3RowIcon = (el) => `<span style="cursor: pointer;" onclick="setIconAsContainer(this)" aria-label="${escapeHtml(`${fv3I18nOr('use-icon', "Use as the folder's icon")}: ${el.Name}`)}"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>`;
 const fv3MovedRows = () => $('.sortable > tbody > .item[draggable="true"]').filter((i, row) => row.style.display !== 'none');
 
 const fv3NumberRows = () => {
@@ -424,7 +424,8 @@ const fv3NumberRows = () => {
     rows.each(function(i) {
         $(this).find('.fv3-row-handle').attr({
             'aria-label': `${fv3I18nOr('order', 'Order:')} ${$(this).find('input.container-switch').val()}`,
-            'aria-valuemin': 1, 'aria-valuemax': rows.length, 'aria-valuenow': i + 1,
+            // ArrowUp is a spin button's "more", here nearer to the top: the text says the place
+            'aria-valuemin': 1, 'aria-valuemax': rows.length, 'aria-valuenow': rows.length - i, 'aria-valuetext': `${i + 1} / ${rows.length}`,
         });
     });
 };
@@ -438,10 +439,6 @@ $('.sortable').on('keydown', '.fv3-row-handle', function(e) {
     if (e.key === 'ArrowDown') row.before(rows[at + 1]);
     fv3NumberRows();
     this.scrollIntoView({ block: 'nearest' });
-}).on('keydown', 'span[role="button"]', function(e) {
-    if (!['Enter', ' '].includes(e.key)) return;
-    e.preventDefault();
-    if (!e.originalEvent.repeat) this.click();
 });
 
 // Rebuild the container select table from selected/choose/selectedRegex.
@@ -493,6 +490,8 @@ const updateList = () => {
     $('.item').css('border-color', $('body').css('color'));
 
     $('.sortable > tbody > .item[draggable="true"] > td:first-child').wrapInner('<span style="cursor: move;"></span>');
+
+    $('.item span[onclick]').each((i, icon) => fv3ActAsButton(icon));
 
     $('.item').on('dragstart', (e) => { e.target.classList.add("dragging") }).on('dragend', (e) => { e.target.classList.remove("dragging"); fv3NumberRows(); });
 

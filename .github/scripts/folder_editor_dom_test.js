@@ -135,10 +135,10 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         rows: () => [...doc.querySelectorAll('table.sortable input.container-switch')].map((el) => (el.checked ? `${el.value}${el.closest('tr').querySelector('.preview-switch').checked ? ' hidden' : ''}` : `(${el.value})`)).join(', '),
         hide: (name, on = true) => change(doc.querySelector(`table.sortable input.preview-switch[value="${name}"]`), on),
         // A drag of <name>'s row to the top of the list
-        // The control of <name>'s row a selector finds, the focus put on it, and a key pressed where the focus is
-        at: (name, selector) => doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').querySelector(selector),
-        key: (key, repeat = false) => doc.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true })),
         toTop: (name) => { const tr = doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr'); tr.parentElement.prepend(tr); },
+        // The control of <name>'s row that a selector finds; a key event where the focus is
+        at: (name, selector) => doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').querySelector(selector),
+        key: (key, type = 'keydown', repeat = false) => doc.activeElement.dispatchEvent(new w.KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true })),
         // Apply clicked twice, as fast as a double click does, and once more while the tab's page is still loading
         saveTwice: async () => { const before = posts.length; await Promise.all([run('submitForm')(form), run('submitForm')(form)]); await run('submitForm')(form); return posts.slice(before); },
         // The members the folder the last Save sent has once a VMs page has loaded: the page's own rename detection
@@ -234,16 +234,16 @@ const check = (label, ok, detail) => {
     {
         const folders = { A: { name: 'Apps', regex: '', containers: ['web', 'db'] }, B: { name: 'B', regex: '^held', containers: [] } };
         const ed = await openEditor({ id: 'A', folders, containers: ['cache', 'db', 'held', 'web'] });
-        const place = (name) => ['role', 'tabindex', 'aria-label', 'aria-valuenow', 'aria-valuemax'].map((at) => ed.at(name, '.fv3-row-handle').getAttribute(at)).join(' ');
+        const place = (name) => ['role', 'tabindex', 'aria-label', 'aria-valuetext', 'aria-valuenow', 'aria-valuemax'].map((at) => ed.at(name, '.fv3-row-handle').getAttribute(at)).join(' ');
         const opened = ['web', 'db', 'cache'].map(place).join(', ');
         check('each row on screen has a handle the keyboard reaches, which says whose place it sets and which place that is',
-            opened === 'spinbutton 0 Order: web 1 3, spinbutton 0 Order: db 2 3, spinbutton 0 Order: cache 3 3', [opened, ed.rows()]);
+            opened === 'spinbutton 0 Order: web 1 / 3 3 3, spinbutton 0 Order: db 2 / 3 2 3, spinbutton 0 Order: cache 3 / 3 1 3', [opened, ed.rows()]);
         const handle = ed.at('cache', '.fv3-row-handle');
         const steps = [];
         handle.focus();
-        for (const key of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown']) { ed.key(key); steps.push(`${ed.rows().replace(', (held)', '')} ${handle.getAttribute('aria-valuenow')} ${ed.doc.activeElement === handle}`); }
+        for (const key of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown']) { ed.key(key); steps.push(`${ed.rows().replace(', (held)', '')} ${handle.getAttribute('aria-valuetext')} ${ed.doc.activeElement === handle}`); }
         check('the arrows move the row one place, not past the ends nor to a hidden row, and it keeps the focus', steps.join('; ')
-            === 'web, db, (cache) 3 true; web, (cache), db 2 true; (cache), web, db 1 true; (cache), web, db 1 true; web, (cache), db 2 true', steps);
+            === 'web, db, (cache) 3 / 3 true; web, (cache), db 2 / 3 true; (cache), web, db 1 / 3 true; (cache), web, db 1 / 3 true; web, (cache), db 2 / 3 true', steps);
         ed.tick('cache');
         await ed.save();
         check('Save sends that order', ed.savedFolder().containers.join() === 'web,cache,db', ed.savedFolder().containers);
@@ -252,10 +252,9 @@ const check = (label, ok, detail) => {
         let set = 0;
         icon.addEventListener('click', () => { set++; });
         icon.focus();
-        const pressed = ['Enter', ' ', 'a'].map((key) => { ed.key(key); return set; });
-        ed.key('Enter', true);
+        const pressed = ['Enter', ' ', 'a'].map((key) => { ed.key(key); ed.key(key, 'keydown', true); ed.key(key, 'keyup'); return set; });
         check("a row's picture is a button that says what it does, and Enter and Space press it, once each", icon.getAttribute('aria-label') === "Use as the folder's icon: db"
-            && ed.doc.activeElement === icon && icon.getAttribute('onclick') === 'setIconAsContainer(this)' && `${pressed} ${set}` === '1,2,2 2', [icon.outerHTML.slice(0, 200), pressed, set]);
+            && ed.doc.activeElement === icon && icon.getAttribute('onclick') === 'setIconAsContainer(this)' && `${icon.tabIndex} ${pressed}` === '0 1,2,2', [icon.outerHTML.slice(0, 200), pressed]);
     }
     // A Compose stack that is down has no containers: they are still the folder's
     for (const [type, known, raw] of [['docker', 'containerImages', 'img/web'], ['vm', 'containerIds', 'u-web']]) {

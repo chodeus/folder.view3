@@ -583,14 +583,23 @@ async function menuRunsOneAction(tab, v) {
     await tab.route(RUNS_ACTION, (route) => { sent.push(route.request().url().split('/').pop()); return route.abort(); });
     try {
         const [remove, asks] = await tab.evaluate(() => [$.i18n('remove'), $.i18n('remove-folder')]);
-        await openMenu(true);
-        await press(link(remove), `${folder}'s menu's Remove`);
-        // Long enough for a second action to send its request, leave the page or put its own dialog up
-        await tab.waitForTimeout(1500);
-        const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
-        check(tab.url() === at && !sent.length && dialog === `${asks}: ${folder}`,
-            `${where}: Remove in ${folder}'s menu showed "${dialog}", ${tab.url() === at ? 'stayed on the page' : `went to ${tab.url()}`} and sent ${sent.join(', ') || 'no action'}`);
-        await tab.evaluate(() => swal.close());
+        // A key held down goes on in what the action opens
+        const hold = async (key) => {
+            await link(remove).focus({ timeout: 5000 });
+            for (let i = 0; i < 6; i++) { await tab.keyboard.down(key); await tab.waitForTimeout(200); }
+            await tab.keyboard.up(key);
+        };
+        for (const [how, act] of [['clicked', () => press(link(remove), `${folder}'s menu's Remove`)], ['with Enter held on it', () => hold('Enter')], ['with Space held on it', () => hold('Space')]]) {
+            await openMenu(true);
+            await act();
+            // Long enough for a second action to send its request, leave the page or put its own dialog up
+            await tab.waitForTimeout(1500);
+            const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
+            check(tab.url() === at && !sent.length && dialog === `${asks}: ${folder}`,
+                `${where}: Remove in ${folder}'s menu, ${how}, showed "${dialog}", ${tab.url() === at ? 'stayed on the page' : `went to ${tab.url()}`} and sent ${sent.join(', ') || 'no action'}`);
+            await tab.evaluate(() => swal.close());
+            await tab.waitForFunction(() => !document.querySelector('.sweet-alert.visible, .sweet-overlay[style*="display: block"]'), null, { timeout: 5000 });
+        }
     } finally {
         await tab.unroute(RUNS_ACTION);
     }
