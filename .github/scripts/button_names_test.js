@@ -69,14 +69,23 @@ const OPENS = ['false', 'true', 'false'].map((open) => `BUTTON ${NAME} ${open}`)
     check('and is on the page once', shown() === 1, shown());
     await docker.p.tick(9000);
     check('then it goes', shown() === 0, shown());
-    let asked = 0;
-    docker.p.w.fv3CaptureDebug = async () => { asked++; };
+    // The real export runs: only the server's answers and the browser's download are the test's
+    const files = [];
+    docker.p.w.fetch = async (url) => ({ ok: true, status: 200, text: async () => (String(url).endsWith('/version.php') ? '2026.12.25' : '{"log":""}') });
+    docker.p.w.Blob = class { constructor(parts) { files.push(JSON.parse(parts.join(''))); } };
+    docker.p.w.URL.createObjectURL = () => 'blob:debug';
+    docker.p.w.URL.revokeObjectURL = () => {};
     docker.p.w.fv3ShowBanner('Could not load the list.', 'error');
     const link = document.querySelector('.fv3-banner-debug-link');
     const alerts = [...document.querySelectorAll('[role="alert"]')].map((el) => el.textContent).join();
     check('A banner\'s message is read out when it comes up, without its button, whose words change', alerts === 'Could not load the list.', alerts);
+    const words = [link.textContent];
     link.click();
-    check('An error\'s Download Debug Info is a button that asks for the file', link.tagName === 'BUTTON' && asked === 1, [link.outerHTML, asked]);
+    words.push(link.textContent);
+    await docker.p.tick();
+    words.push(link.textContent);
+    check('An error\'s Download Debug Info is a button that downloads the debug file once, and says so while it works', link.tagName === 'BUTTON' && files.length === 1 && files[0].version === '2026.12.25'
+        && words.join() === 'Download Debug Info,...,Download Debug Info', [link.outerHTML, words, files]);
     const errors = [docker.p, vms, dash].flatMap((p) => p.errors).filter((e) => !e.startsWith('[FV3 ERROR] Banner: '));
     check('no page errors', errors.length === 0, errors);
     done();

@@ -1,7 +1,6 @@
 <?php
-// php .github/scripts/post_answers_test.php [plugin-dir] — every POST endpoint, run as its own process on four states of the config folder,
-// answers JSON when it succeeds and never after a write that failed: langs/script.php reads any other success as a POST Unraid dropped.
-// And read_css_config.php tells a damaged file from none
+// php .github/scripts/post_answers_test.php [plugin-dir] — every POST endpoint, as its own process on four states of the config folder, answers JSON when it succeeds and
+// never after a failed write (langs/script.php reads any other success as a POST Unraid dropped); and read_css_config.php tells a damaged file from none
 $fv3tPlugin = $argv[1] ?? dirname(__DIR__, 2) . '/src/folder.view3/usr/local/emhttp/plugins/folder.view3';
 $fv3tTmp = realpath(sys_get_temp_dir()) . '/fv3-post-answers-test-' . bin2hex(random_bytes(4));
 
