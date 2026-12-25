@@ -704,7 +704,7 @@
     const isLoaded = async (replacesAll) => {
         const state = await loading;
         if (state === 'read' || (replacesAll && state === 'damaged')) return true;
-        if (state === 'damaged') fv3SwalError(fv3I18nOr('css-config-damaged', 'css-config.json is damaged, so your CSS settings could not be read. Reset to Defaults or Import Config replaces the file.'), 'SETTINGS');
+        if (state === 'damaged') fv3SwalError(fv3I18nOr('css-config-damaged', 'css-config.json is damaged, so your CSS settings could not be read. To replace the file, use Reset to Defaults, or Import Config and then Save.'), 'SETTINGS');
         else fv3SettingsLoadFailed();
         return false;
     };
@@ -716,8 +716,10 @@
             return resp.json();
         };
         try {
-            [cssConfig, cssDefaults] = await Promise.all([read('/read_css_config.php'), read('/read_css_defaults.php')]);
-            return cssConfig ? 'read' : 'damaged';
+            const [config, defaults] = await Promise.all([read('/read_css_config.php'), read('/read_css_defaults.php')]);
+            cssConfig = config || {};
+            cssDefaults = defaults;
+            return config ? 'read' : 'damaged';
         } catch (e) {
             console.error('[FV3] CSS Tool: failed to load config', e);
             return 'failed';
@@ -880,15 +882,26 @@
         });
     }
 
+    // What fv3_sanitize_css_config() stores, and preset_pages of old exports. Not a full backup or a folder export
+    function isConfig(config) {
+        const maps = ['global', 'dashboard', 'docker', 'vm', 'page_presets', 'page_values', 'preset_pages'];
+        const texts = ['preset', 'custom_css', 'custom_css_dashboard', 'custom_css_docker', 'custom_css_vm', 'toggle_style', 'user_notes'];
+        const isMap = (v) => typeof v === 'object' && v !== null;
+        return isMap(config) && !Array.isArray(config) && Object.entries(config).every(([key, v]) =>
+            maps.includes(key) ? isMap(v)
+                : texts.includes(key) ? typeof v === 'string'
+                    : key === 'custom_presets' && Array.isArray(v) && v.every((p) => typeof p?.name === 'string' && isMap(p.values)));
+    }
+
     function importConfig(file) {
         const reader = new FileReader();
         reader.onload = (e) => {
             try {
                 const imported = JSON.parse(e.target.result);
-                if (typeof imported !== 'object' || imported === null) throw new Error('Invalid');
+                if (!isConfig(imported)) throw new Error('Invalid');
                 replaceConfig(imported);
-                const hasUrl = imported.custom_css && /url\s*\(/i.test(imported.custom_css);
-                swal({ title: fv3I18nOr('imported', 'Imported'), text: fv3I18nOr('css-config-loaded', 'Config loaded. Click Save to persist.') + (hasUrl ? '\n\n' + fv3I18nOr('css-import-url-note', 'Note: url() references are kept as-is — verify they point to sources you trust before saving.') : ''), type: hasUrl ? 'warning' : 'info', timer: hasUrl ? 0 : 2000 });
+                const hasUrl = ['global', 'dashboard', 'docker', 'vm'].some((scope) => /url\s*\(/i.test(imported[customCssKey(scope)] || ''));
+                swal({ title: fv3I18nOr('imported', 'Imported'), text: fv3I18nOr('css-config-loaded', 'Config loaded. Click Save to persist.') + (hasUrl ? '\n\n' + fv3I18nOr('css-import-url-note', 'Note: url() references are kept as-is — verify they point to sources you trust before saving.') : ''), type: hasUrl ? 'warning' : 'info', timer: hasUrl ? null : 2000 });
             } catch (err) {
                 swal({ title: fv3I18nOr('error', 'Error'), text: fv3I18nOr('invalid-config-file', 'Invalid config file'), type: 'error' });
             }
@@ -1055,7 +1068,7 @@
                 card.querySelector('.fv3-theme-delete')?.addEventListener('click', () => {
                     swal({ title: fv3I18nOr('delete-theme-confirm-title', 'Delete theme?'), text: fv3I18nOr('delete-theme-confirm-text', 'Remove "$1" permanently?', theme.name), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('delete', 'Delete'), cancelButtonText: fv3I18nOr('cancel', 'Cancel'), showLoaderOnConfirm: true, closeOnConfirm: false }, async (ok) => {
                         if (!ok) return;
-                        if (await removeTheme(theme.entry)) swal.close();
+                        if (await removeTheme(theme.entry)) fv3CloseSwal();
                         loadThemes();
                     });
                 });
@@ -1138,7 +1151,7 @@
                     card.querySelector('.fv3-theme-delete')?.addEventListener('click', () => {
                         swal({ title: fv3I18nOr('delete-theme-confirm-title', 'Delete theme?'), text: fv3I18nOr('delete-theme-confirm-text', 'Remove "$1" permanently?', theme.name), type: 'warning', showCancelButton: true, confirmButtonText: fv3I18nOr('delete', 'Delete'), cancelButtonText: fv3I18nOr('cancel', 'Cancel'), showLoaderOnConfirm: true, closeOnConfirm: false }, async (ok) => {
                             if (!ok) return;
-                            if (await removeTheme(theme.entry)) swal.close();
+                            if (await removeTheme(theme.entry)) fv3CloseSwal();
                             loadThemes();
                         });
                     });
@@ -1162,7 +1175,7 @@
                             removed = await removeTheme(cb.closest('.fv3-theme-card').dataset.entry);
                             if (!removed) break;
                         }
-                        if (removed) swal.close();
+                        if (removed) fv3CloseSwal();
                         loadThemes();
                     });
                 });

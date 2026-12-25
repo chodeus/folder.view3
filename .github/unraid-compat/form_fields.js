@@ -16,7 +16,7 @@ const readSwitches = () => [...document.querySelectorAll('.switch-button-backgro
     return { ...state, shown: words === (right ? 'ON' : 'OFF') ? right : `a knob ${right ? 'on' : 'off'} beside "${words}"` };
 });
 
-module.exports = ({ check, load, press, settled }) => {
+module.exports = ({ check, leaves, load, press, settled }) => {
     const state = (tab, field) => settled(tab, readSwitches).then((all) => all.find((s) => s.field === field));
     const is = (s, on) => !!s && s.saved === on && s.shown === on;
     const drawn = (field) => `input:is([name="${field}"], #${field}) ~ .switch-button-background`;
@@ -307,6 +307,18 @@ module.exports = ({ check, load, press, settled }) => {
         await tab.keyboard.press('Tab');
         check(await at() !== 'demo fv3-theme-delete', `${where}: Tab does nothing once an error that took another dialog's place is closed`);
         errors.push(...errors.splice(before).filter((e) => !e.includes('/delete_theme.php')));
+
+        await tab.unroute('**/delete_theme.php*');
+        await tab.route('**/delete_theme.php*', (route) => route.fulfill(ours({ success: true })));
+        const bin = tab.locator('.fv3-theme-card[data-entry="demo"] .fv3-theme-delete');
+        await key(bin, 'Enter', "the theme's Delete");
+        await answered(tab, 'Delete');
+        await key(bin, 'Enter', "the theme's Delete, after a theme is deleted,");
+        await dialog.waitFor({ timeout: 5000 });
+        goes('in the dialog after a theme is deleted, with Escape,', await walk(['Escape']), 'Delete, demo fv3-theme-delete');
+        await tab.locator('.sweet-alert').waitFor({ state: 'hidden', timeout: 5000 });
+        await tab.keyboard.press('Tab');
+        check(await at() !== 'demo fv3-theme-delete', `${where}: Tab does nothing once a theme is deleted`);
         for (const url of Object.keys(routes)) await tab.unroute(url);
     }
 
@@ -322,8 +334,9 @@ module.exports = ({ check, load, press, settled }) => {
         await show(tab, 'css');
         const discarded = await settled(tab, () => document.getElementById('fv3-user-notes').value);
         check(discarded === '', `${where}: Discard kept the typed notes: ${discarded}`);
-        const config = { toggle_style: 'pill', user_notes: 'my notes', page_presets: { settings: 'Muted' }, page_values: { settings: {} } };
+        const config = { toggle_style: 'pill', user_notes: 'my notes', custom_css: '.none { background: url(x.png) }', page_presets: { settings: 'Muted' }, page_values: { settings: {} } };
         await tab.setInputFiles('#fv3-css-import', { name: 'config.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(config)) });
+        check(await tab.locator('.sweet-alert.visible', { hasText: 'url() references are kept as-is' }).waitFor({ timeout: 5000 }).then(() => true, () => false), `${where}: an import of CSS with url() in it does not stay up with its note`);
         await answered(tab, 'OK');
         const got = `${await shows()}, notes: ${await tab.inputValue('#fv3-user-notes')}`;
         check(got.startsWith('Pill') && got.endsWith(', Pill switches, Muted, notes: my notes'), `${where}: an imported config with the Pill style, the Muted preset and notes shows ${got}`);
@@ -332,6 +345,20 @@ module.exports = ({ check, load, press, settled }) => {
         const reset = `${await shows()}, notes: ${await tab.inputValue('#fv3-user-notes')}`;
         check(reset.startsWith('Unraid Default') && reset.endsWith(', no Pill switches, no preset, notes: my notes'), `${where}: Reset to Defaults shows ${reset}`);
     }
+    // A restore that ends in a warning, left with Escape: the page still shows what was restored
+    async function restored(tab, where) {
+        await show(tab, 'backup');
+        await tab.route('**/import_all.php*', (route) => route.fulfill({ status: 200, json: { success: true, restored: ['css-config.json'], warning: 'Docker is not running' } }));
+        await tab.setInputFiles('#fv3-import-all', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ fv3_export_version: 1, css_config: { user_notes: 'restored' } })) });
+        await key(tab.locator('.sweet-alert.visible').getByRole('button', { name: 'Import', exact: true }), 'Enter', "the dialog's Import");
+        await tab.locator('.sweet-alert.visible', { hasText: 'Docker is not running' }).waitFor({ timeout: 5000 });
+        leaves(tab);
+        const [again] = await Promise.all([tab.waitForEvent('load', { timeout: 5000 }).then(() => true, () => false), tab.keyboard.press('Escape')]);
+        check(again, `${where}: Escape on a restore's warning leaves the page as it was before the restore`);
+        await tab.unroute('**/import_all.php*');
+        await tab.waitForSelector('.switch-button-background', { state: 'attached', timeout: 20000 });
+    }
+
     const show = (tab, name) => {
         const open = () => press(tab.locator(`.fv3-page-tab[data-tab="${name}"]`), `the ${name} tab`);
         return name === 'autostart' ? rowsRead(tab, open, 'opening it') : open();
@@ -401,6 +428,7 @@ module.exports = ({ check, load, press, settled }) => {
             await imported(tab, `${where}'s CSS tab`);
             await themeDialogs(tab, `${where}'s CSS tab`, v.errors);
         });
+        await restored(tab, `${where}'s Backup tab`);
         await tab.unroute('**/read_settings.php*');
     }
     return { editor, settings };
