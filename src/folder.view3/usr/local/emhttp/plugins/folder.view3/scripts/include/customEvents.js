@@ -11,22 +11,77 @@ window.escapeHtml = window.escapeHtml || ((str) => {
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 });
 
-// Rename detection: VMs match by UUID (persists across renames). Docker matches by image
-// (Unraid recreates containers with new IDs on rename).
-window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((folders, containersInfo, type) => {
-    const uuidIndex = {};
-    const imageIndex = {};
-    for (const [name, ct] of Object.entries(containersInfo)) {
-        if (type === 'vm') {
-            if (ct.uuid) uuidIndex[ct.uuid] = name;
-        } else {
-            const img = ct.info?.Config?.Image || '';
-            if (img) {
-                if (!imageIndex[img]) imageIndex[img] = [];
-                imageIndex[img].push(name);
-            }
-        }
+// Which containers that went came back under another name. `saved` has what each was on the loads before (server/lib.known.php). Something has to
+// have happened since the last load: the old one went, or the new one came. Gives old name => new, and what the next load needs
+window.fv3FollowContainers = window.fv3FollowContainers || ((folders, containersInfo, saved) => {
+    const now = Object.create(null), known = Object.assign(Object.create(null), saved), renamed = Object.create(null);
+    for (const [name, ct] of Object.entries(containersInfo)) now[name] = ct.origin || {};
+    const listed = new Set(Object.values(folders).flatMap(folder => Array.isArray(folder.containers) ? folder.containers : []));
+    const step = 1 + Math.max(0, ...Object.values(known).map(origin => origin.gone || 0));
+    const wentAt = (name) => known[name].gone || step;
+    const same = (a, b, ...keys) => keys.every(key => (a[key] || '') === (b[key] || ''));
+    const sameService = (a, b) => !!b.service && same(a, b, 'project', 'service', 'number');
+    const isNew = (name) => !known[name] || !!known[name].gone;
+    // The one that had this name before: by its Compose service or its data folders, and one without data folders by its image
+    const isItself = (name) => {
+        const a = known[name], b = now[name];
+        return !!a && (sameService(a, b) || (same(a, b, 'data') && (!!b.data || same(a, b, 'image'))));
+    };
+    // By its Compose service or data folders `to` is another one that is known, not `from`. An image alone does not prove that
+    const isAnother = (from, to) => !sameService(known[from], now[to]) && Object.entries(known).some(([name, origin]) => sameService(origin, now[to])
+        || (now[to].data && same(origin, now[to], 'data') && (name === to || !same(known[from], now[to], 'data'))));
+    const namesOf = (name) => (isNew(name) && !isItself(name) ? [] : known[name].was || []);
+    const left = new Set(Object.keys(known).filter(name => !now[name])), free = new Set(Object.keys(now).filter(name => !listed.has(name)));
+    const follow = (from, to) => { renamed[from] = to; left.delete(from); free.delete(to); };
+
+    // A folder restored from a backup lists the name from before a rename
+    for (const name of listed) {
+        const to = now[name] || known[name] ? [] : [...free].filter(n => namesOf(n).includes(name));
+        if (to.length === 1) follow(name, to[0]);
     }
+    // One that `docker compose run` made has the data folders of its service
+    const hasData = (a, b) => a.data && same(a, b, 'data') && !(a.service && !b.service && same(a, b, 'project'));
+    const rules = [
+        // Its Compose service
+        (a, b) => sameService(a, b),
+        // Its Compose files, the project renamed
+        (a, b, came) => came && a.service && a.dir && same(a, b, 'dir', 'files', 'service', 'number'),
+        // Its image and data folders, first with its command too: another version can have its own
+        (a, b) => hasData(a, b) && same(a, b, 'command'),
+        (a, b) => hasData(a, b),
+        // Its image, in the same project or both in none, from one load to the next: later on it can be a new one
+        (a, b, came) => came && !a.gone && same(a, b, 'project', 'number', 'image'),
+    ];
+    for (const rule of rules) {
+        const fits = (from, to) => (!known[from].gone || (isNew(to) && !isItself(to))) && !isAnother(from, to) && rule(known[from], now[to], isNew(to));
+        const pairs = [];
+        for (const from of left) {
+            const to = [...free].filter(name => fits(from, name));
+            // Of several that it can be, it is the one that went last
+            if (to.length === 1 && ![...left].some(name => name !== from && wentAt(name) >= wentAt(from) && fits(name, to[0]))) pairs.push([from, to[0]]);
+        }
+        pairs.forEach(pair => follow(...pair));
+    }
+
+    const next = Object.create(null);
+    for (const name of Object.keys(now).sort()) {
+        const from = Object.keys(renamed).filter(old => renamed[old] === name);
+        const was = [...namesOf(name), ...from.flatMap(old => [...(known[old]?.was || []), old])];
+        next[name] = { ...now[name], ...(was.length ? { was: [...new Set(was)].slice(-10) } : {}) };
+    }
+    // One that comes back is not new, so those that went stay in it: a folder's members, and the last 100 others
+    const others = [...left].filter(name => !listed.has(name)).sort((a, b) => wentAt(b) - wentAt(a)).slice(100);
+    for (const name of [...left].sort()) if (!others.includes(name)) next[name] = { ...known[name], gone: wentAt(name) };
+    return { renamed, known: next };
+});
+
+// Finds the members that got another name: a VM by its UUID, a container by fv3FollowContainers
+window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((folders, containersInfo, type, saved) => {
+    const identity = type === 'vm' ? 'containerIds' : 'containerImages';
+    const byUuid = Object.create(null);
+    if (type === 'vm') for (const [name, vm] of Object.entries(containersInfo)) if (vm.uuid) byUuid[vm.uuid] = name;
+    // No containers at all is Docker without an answer, not all of them gone
+    const { renamed, known } = type === 'docker' && saved && Object.keys(containersInfo).length ? fv3FollowContainers(folders, containersInfo, saved) : { renamed: {} };
     const claimedNames = new Set();
     for (const folder of Object.values(folders)) {
         if (!Array.isArray(folder.containers)) continue;
@@ -42,28 +97,13 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
         for (let i = 0; i < folder.containers.length; i++) {
             const oldName = folder.containers[i];
             if (containersInfo[oldName]) continue;
-            let newName = null;
-            if (type === 'vm') {
-                const storedId = folder.containerIds?.[oldName];
-                const candidate = storedId ? uuidIndex[storedId] : null;
-                if (candidate && !claimedNames.has(candidate)) newName = candidate;
-            } else {
-                const storedImage = folder.containerImages?.[oldName];
-                if (storedImage) {
-                    const candidates = (imageIndex[storedImage] || []).filter(n => !claimedNames.has(n));
-                    if (candidates.length === 1) newName = candidates[0];
-                }
-            }
-            if (!newName) continue;
+            const newName = type === 'vm' ? byUuid[folder[identity]?.[oldName]] : renamed[oldName];
+            if (!newName || claimedNames.has(newName)) continue;
             folder.containers[i] = newName;
             claimedNames.add(newName);
-            if (type === 'vm' && folder.containerIds) {
-                folder.containerIds[newName] = folder.containerIds[oldName];
-                delete folder.containerIds[oldName];
-            }
-            if (type === 'docker' && folder.containerImages) {
-                folder.containerImages[newName] = folder.containerImages[oldName];
-                delete folder.containerImages[oldName];
+            if (folder[identity]) {
+                folder[identity][newName] = folder[identity][oldName];
+                delete folder[identity][oldName];
             }
             if (folder.hidden_preview && Array.isArray(folder.hidden_preview)) {
                 const hIdx = folder.hidden_preview.indexOf(oldName);
@@ -72,27 +112,20 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
             note(folderId).renames[oldName] = newName;
         }
     }
-    // Backfill identity maps for legacy/migrated folders (e.g. imported from folder.view2,
-    // which has no containerImages/containerIds) so rename-tracking works without a manual edit+save.
+    // Backfill identity maps for legacy/migrated folders (e.g. imported from folder.view2, which has no containerImages/containerIds)
     for (const [folderId, folder] of Object.entries(folders)) {
         if (!Array.isArray(folder.containers)) continue;
         for (const name of folder.containers) {
             const ct = containersInfo[name];
-            if (!ct) continue;
-            if (type === 'vm') {
-                if (!ct.uuid) continue;
-                if (!folder.containerIds) folder.containerIds = {};
-                if (!(name in folder.containerIds)) { folder.containerIds[name] = ct.uuid; note(folderId).identity[name] = ct.uuid; }
-            } else {
-                const img = ct.info?.Config?.Image || '';
-                if (!img) continue;
-                if (!folder.containerImages) folder.containerImages = {};
-                if (!(name in folder.containerImages)) { folder.containerImages[name] = img; note(folderId).identity[name] = img; }
-            }
+            const id = type === 'vm' ? ct?.uuid : ct?.info?.Config?.Image;
+            if (!id || (folder[identity] && name in folder[identity])) continue;
+            folder[identity] = { ...folder[identity], [name]: id };
+            note(folderId).identity[name] = id;
         }
     }
-    if (Object.keys(found).length && typeof $ !== 'undefined') {
-        $.post('/plugins/folder.view3/server/update_ids.php', { type: type, data: JSON.stringify(found) });
+    const changed = known && JSON.stringify(known) !== JSON.stringify(saved);
+    if ((Object.keys(found).length || changed) && typeof $ !== 'undefined') {
+        $.post('/plugins/folder.view3/server/update_ids.php', { type: type, data: JSON.stringify(found), ...(changed ? { known: JSON.stringify(known) } : {}) });
     }
 });
 

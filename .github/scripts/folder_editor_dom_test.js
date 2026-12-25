@@ -138,7 +138,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         toTop: (name) => { const tr = doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr'); tr.parentElement.prepend(tr); },
         // Apply clicked twice, as fast as a double click does, and once more while the tab's page is still loading
         saveTwice: async () => { const before = posts.length; await Promise.all([run('submitForm')(form), run('submitForm')(form)]); await run('submitForm')(form); return posts.slice(before); },
-        // The members the folder the last Save sent has once a Docker or VMs page has loaded: the page's own rename detection
+        // The members the folder the last Save sent has once a VMs page has loaded: the page's own rename detection
         afterPageLoad() {
             if (!w.fv3ResolveRenamedContainers) run(read('scripts/include/customEvents.js'));
             const all = { ...JSON.parse(JSON.stringify(folders)), [id]: this.savedFolder() };
@@ -244,26 +244,19 @@ const check = (label, ok, detail) => {
         ed.typeRegex('gone');
         check(`${type}: and a regex does not pick it up again`, ed.rows() === 'web, db, (plex)', ed.rows());
     }
-    // Two stacks on one image, one of them down: the pages tell a renamed container by its image
+    // What is saved of each member: its image, or a VM's UUID, by which the VMs page finds a renamed one
     {
         const redis = { info: { Config: { Image: 'redis' } } };
-        const edit = (containers, more) => openEditor({ id: 'A', containers: ['app', 'cache', 'spare'], raw: { cache: redis, spare: redis },
-            folders: { A: { name: 'Apps', regex: '', containers, containerImages: { gone: 'redis' } }, ...more } });
-        const held = { B: { name: 'B', regex: '', containers: ['spare'] } };
-        const out = await edit(['gone', 'cache'], held);
-        out.tick('cache', false);
-        await out.save();
-        check('a member switched off does not come back in the place of a missing one with its image', out.afterPageLoad() === 'gone', out.afterPageLoad());
-        const other = await edit(['gone'], {});
-        other.tick('cache');
-        await other.save();
-        check('nor does a container the user never chose, the last one free with that image', other.afterPageLoad() === 'cache,gone' || other.afterPageLoad() === 'gone,cache', other.afterPageLoad());
-        const alone = await edit(['gone', 'cache'], held);
-        await alone.save();
+        const ed = await openEditor({ id: 'A', containers: ['app', 'cache', 'spare'], raw: { cache: redis, spare: redis },
+            folders: { A: { name: 'Apps', regex: '', containers: ['gone', 'cache'], containerImages: { gone: 'redis', cache: 'redis:6' } } } });
+        ed.tick('cache', false);
+        ed.tick('app');
+        await ed.save();
+        check('Save keeps the image of a member that is missing, adds the one of a new member and drops the one of a member switched off',
+            JSON.stringify(ed.savedFolder().containerImages) === '{"app":"img/app","gone":"redis"}' || JSON.stringify(ed.savedFolder().containerImages) === '{"gone":"redis","app":"img/app"}', ed.savedFolder());
         const vm = await openEditor({ id: 'A', type: 'vm', containers: ['new'], folders: { A: { name: 'Apps', regex: '', containers: ['old'], containerIds: { old: 'u-new' } } } });
         await vm.save();
-        check('a VM keeps its UUID, which no other has: its rename is found', vm.afterPageLoad() === 'new', vm.savedFolder());
-        check('with no such container free, the image is kept, so that a rename is still found', alone.savedFolder().containerImages.gone === 'redis' && alone.afterPageLoad() === 'gone,cache', alone.savedFolder());
+        check('a missing VM keeps its UUID: its rename is found', vm.afterPageLoad() === 'new', vm.savedFolder());
     }
     // Members a regex or a label takes in have no row while they do not exist
     {

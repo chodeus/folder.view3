@@ -62,7 +62,7 @@ const createFolders = async (types = ['docker', 'vm']) => {
         fv3ApplyUpdateStatuses(containersInfo, prom[4]);
         fv3NoteUnraidActions(containersInfo);
 
-        fv3ResolveRenamedContainers(folders, containersInfo, 'docker');
+        fv3ResolveRenamedContainers(folders, containersInfo, 'docker', prom[5]);
         Object.values(folders).forEach(f => fv3ApplyDefaults(f));
 
         let newOnes = fv3PlaceSavedFolders(order, unraidOrder, folders, folderRegex);
@@ -1825,7 +1825,8 @@ window.loadlist = (x) => {
             $.get('/plugins/folder.view3/server/read_order.php?type=docker').promise(),
             $.get('/plugins/folder.view3/server/read_info.php?type=docker').fail(ifLast((jq) => { jq.fv3Bannered = true; fv3ShowBanner(fv3I18nOr('container-details-load-failed', 'Could not load container details. Try refreshing the page.'), 'error'); })).promise(),
             $.get('/plugins/folder.view3/server/read_unraid_order.php?type=docker').promise(),
-            fv3CheckUpdates()
+            fv3CheckUpdates(),
+            fv3ReadKnown()
         ]);
     }
 

@@ -104,6 +104,11 @@ if (is_array($info) && $sorted(array_keys($info)) === $containers) {
         'app-d' => [true, true, '', null, $shortId('app-d')],
         'tool-c' => [false, false, '', null, $shortId('tool-c')],
     ], 'read_info docker: autostart, running, WebUI, template or short id wrong: ' . json_encode($seen));
+    $origins = array_map(fn($c) => $c['origin'] ?? null, $info);
+    ksort($origins);
+    // As Unraid writes an image out in full: `app` and `app:latest` are one
+    check($origins === ['app-a' => ['image' => 'library/alpine:3.20'], 'app-b' => ['image' => 'library/alpine:3.20-release-candidate'], 'app-d' => ['image' => 'library/alpine:3.20'],
+        'tool-c' => ['image' => 'library/alpine:3.20']], 'read_info docker: what each container is known by after a rename: ' . json_encode($origins));
     // The actions FV3 leaves to Unraid's handler. tool-c is on br0 with its own --stop-timeout; the others are plain
     $dockerCfg = (string)file_get_contents('/boot/config/docker.cfg');
     $unraidOnly = function (string $step, array $plain, array $toolC): void {

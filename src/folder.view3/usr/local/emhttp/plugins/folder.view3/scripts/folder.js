@@ -534,13 +534,8 @@ const fv3Listed = () => [...selected, ...selectedRegex, ...choose];
 // Those of the names that a regex or a label takes in and that do not exist now: no row stands for them
 const fv3Missing = (names) => (names || []).filter((name) => !knownNames.has(name));
 
-// Name => the UUID or image that tells a rename. A member that does not exist now goes without an image that a container in no
-// folder's list has too: fv3ResolveRenamedContainers would take that one for the renamed member
-const fv3MemberIdentity = (members, key) => {
-    const taken = new Set([...members, ...otherExplicitMembers]);
-    const free = new Set(fv3Listed().filter((el) => !el.Absent && !taken.has(el.Name)).map((el) => el.Image));
-    return Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key] && !(el.Absent && free.has(el[key]))).map((el) => [el.Name, el[key]]));
-};
+// Name => the image, or the UUID that tells a VM after a rename
+const fv3MemberIdentity = (members, key) => Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key]).map((el) => [el.Name, el[key]]));
 
 // Serializes the form to a folder object, posts it, then returns to the tab. Returns whether it was saved
 const fv3SaveFolder = async (e) => {

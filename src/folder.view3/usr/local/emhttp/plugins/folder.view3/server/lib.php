@@ -645,6 +645,8 @@
     require_once(__DIR__ . '/lib.order.php');
     // A folder's regex with its Match and Ignore case, for membership and the foreign import
     require_once(__DIR__ . '/lib.match.php');
+    // The containers the pages have seen, to follow a renamed one
+    require_once(__DIR__ . '/lib.known.php');
 
     function exportAll() : array {
         global $configDir;
@@ -1202,6 +1204,8 @@
 
                 $ct['info']['State']['Autostart'] = in_array($containerName, $autoStart);
                 $ct['info']['Config']['Image'] = DockerUtil::ensureImageTag($ct['info']['Config']['Image']);
+                // After ensureImageTag: `app` and `app:latest` are one image
+                $ct['origin'] = (object)fv3_container_origin($ct['info']);
                 $ct['info']['State']['Updated'] = fv3_container_update_status($ct, $containerName, $dockerInfoCache, $DockerUpdate);
                 $ct['info']['State']['manager'] = $ct['Labels']['net.unraid.docker.managed'] ?? false;
                 $ct['info']['State']['UnraidActions'] = fv3_unraid_only_actions($ct, $stopTimeout, $wireguardRoute);
