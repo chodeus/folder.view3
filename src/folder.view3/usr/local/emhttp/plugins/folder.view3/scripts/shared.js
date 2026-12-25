@@ -739,8 +739,8 @@ window.fv3ShowBanner = (message, level) => {
         banner.appendChild(dl);
     }
     // The lists are table BODIES: a banner put there lays out in an anonymous cell and shrinks
-    // to fit, so sit above the table itself — same id pair injectToggle() uses
-    var list = document.querySelector('table#docker_containers, table#kvm_table');
+    // to fit, so sit above the table itself, or the Dashboard's tiles: Unraid 7.0 and 7.1 have no div.content there
+    var list = document.querySelector('table#docker_containers, table#kvm_table, div.frame');
     var host = list ? list.parentNode : (document.querySelector('div.content') || document.body);
     host.insertBefore(banner, list || host.firstChild);
     fv3Error('Banner', message);
