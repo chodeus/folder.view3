@@ -1,6 +1,6 @@
-// node .github/scripts/incognito_test.js — incognito mode on the Docker page, through the real page scripts in jsdom (npm ci in this folder first)
+// node .github/scripts/incognito_test.js — incognito mode on the Docker and VMs pages, through the real page scripts in jsdom (npm ci in this folder first)
 'use strict';
-const { makePage, check, done, read } = require('./preview_pages_harness.js');
+const { makePage, drawDocker, drawVms, vmFolder, check, done, read } = require('./preview_pages_harness.js');
 
 // Unraid's Tailscale badge in the network cell (DockerContainers.php): 7.3 puts HTML in data-tstitle, 7.4 plain text
 const V73 = "<div class='ui-tailscale-row'><span class='ui-tailscale-label'>Hostname:</span><span class='ui-tailscale-value'>demo-app</span></div>" +
@@ -80,6 +80,28 @@ const badgeIntact = (b) => !!b.querySelector('img') && b.textContent.trim() === 
         check('failed render: the row name is hidden', p.$(b).closest('tr').find('.appname a').text() !== 'demo-app', p.$(b).closest('tr').find('.appname a').text());
         await new Promise((r) => setTimeout(r, 0));
         check('failed render: no unhandled promise rejection', unhandled.length === 0, unhandled);
+    }
+    // What a screen reader says of a folder's arrow and of a preview's icons
+    {
+        const docker = await drawDocker({
+            folders: { m: { name: 'My media', regex: '', containers: ['web'], settings: { preview: 1, preview_webui: true, preview_console: true, preview_logs: true } } },
+            containers: ['web'], prefs: ['folder-m', 'web'], raw: { web: { info: { State: { WebUi: 'http://tower.local:80' } } } },
+        });
+        await docker.draw();
+        const vms = await drawVms({ folders: { v: { ...vmFolder('My VMs: old', ['win: 11']), settings: { ...vmFolder('', []).settings, preview: 1 } } }, names: ['win: 11'], prefs: ['folder-v', 'win: 11'], states: { 'win: 11': 'running' }, raw: { 'win: 11': { logs: 'win.log', vnc_port: '5700' } } });
+        for (const [page, p, real, hidden] of [
+            ['Docker', docker.p, 'My media|WebUI: web|Console: web|Logs: web', 'Folder 1|WebUI: Container 1|Console: Container 1|Logs: Container 1'],
+            ['VMs', vms, 'My VMs: old|Console: win: 11|Logs: win: 11', 'Folder 1|Console: VM 1|Logs: VM 1'],
+        ]) {
+            const labels = () => [...p.w.document.querySelectorAll('.folder [aria-label]')].map((el) => el.getAttribute('aria-label')).join('|');
+            const seen = [labels()];
+            p.g('fv3IncognitoToggle()');
+            p.g('fv3IncognitoApply()');
+            seen.push(labels());
+            p.g('fv3IncognitoToggle()');
+            seen.push(labels());
+            check(`${page}: no real name is left in the names a screen reader says, and off brings them back`, seen.join('\n') === [real, hidden, real].join('\n'), seen);
+        }
     }
     // 7.0 and 7.1 without tabs: another plugin's table is on the same page as the list, after the button's row
     {

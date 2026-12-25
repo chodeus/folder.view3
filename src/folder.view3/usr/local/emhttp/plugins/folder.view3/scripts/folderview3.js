@@ -335,7 +335,7 @@ const clearFolders = (type, id) => {
         populateTable();
         if (!showBatchErrors(failed,
             { key: 'clear-folders-failed', text: 'These folders could not be deleted: $1' },
-            { key: 'delete-folder-failed', text: 'Could not delete folder "$1": $2' })) { swal.close(); }
+            { key: 'delete-folder-failed', text: 'Could not delete folder "$1": $2' })) { fv3CloseSwal(); }
     });
 };
 
@@ -793,8 +793,8 @@ $('#fv3-import-all').on('change', function() {
                     fv3SwalError(result.error, 'SETTINGS');
                 } else {
                     const dialog = fv3ImportedDialog(fv3I18nOr('restored', 'Restored'), fv3I18nOr('items-restored', '$1 items restored.', (result.restored || []).length), result);
-                    // a warning waits to be read before the reload; a plain success reloads by itself
-                    if (dialog.type === 'warning') { swal(dialog, () => location.reload()); } else { swal({ ...dialog, timer: 2000 }); setTimeout(function() { location.reload(); }, 2000); }
+                    // A warning waits to be read before the reload; its answer goes to a plain function, as Unraid's swal tells no arrow one of Escape
+                    if (dialog.type === 'warning') { fv3NextSwal(dialog, function(ok) { location.reload(); }); } else { fv3NextSwal({ ...dialog, timer: 2000 }); setTimeout(function() { location.reload(); }, 2000); }
                 }
             });
         } catch (err) {
@@ -1133,7 +1133,7 @@ const fv3SubmitAutostart = async () => {
         if (!saved || typeof saved !== 'object') throw new Error('update_autostart.php returned no JSON answer');
         await fv3LoadAutostart();
         // `warning`: the mode and sequence were saved, but a wait edit or the start order could not be applied
-        swal(saved.warning
+        fv3NextSwal(saved.warning
             ? { title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('autostart-partly-applied', 'Saved, but not everything could be applied: $1', saved.warning), type: 'warning' }
             : { title: fv3I18nOr('saved', 'Saved'), text: fv3I18nOr('autostart-saved', 'Start order saved and applied.'), type: 'success', timer: 1800 });
     } catch (e) {

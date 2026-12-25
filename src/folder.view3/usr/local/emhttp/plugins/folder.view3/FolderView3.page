@@ -133,7 +133,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                     <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-docker-expand-toggle" type="checkbox" /></dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-docker-expand-toggle-tooltip">Adds a small collapse/expand toggle button to each folder on the Dashboard for quick one-click toggling.</p>
+                    <p data-i18n="dashboard-docker-expand-toggle-tooltip">Adds a small button to each open folder on the Dashboard that closes it with one click.</p>
                 </blockquote>
             </div>
 
@@ -293,7 +293,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                     <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-vm-expand-toggle" type="checkbox" /></dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-vm-expand-toggle-tooltip">Adds a quick collapse/expand toggle button to each VM folder on the Dashboard.</p>
+                    <p data-i18n="dashboard-vm-expand-toggle-tooltip">Adds a small button to each open VM folder on the Dashboard that closes it with one click.</p>
                 </blockquote>
             </div>
 

@@ -511,6 +511,9 @@ window.fv3NextSwal = (options, answered, opened) => {
     opened?.();
 };
 
+// Closes a dialog whose loader ran: Unraid's swal leaves its buttons disabled, and the next dialog could not focus one
+window.fv3CloseSwal = () => { swal.enableButtons(); swal.close(); };
+
 // Error swal with a debug-download action. The dialog renders as HTML, so the dynamic text and title are escaped
 let _fv3SwalErrorSeq = 0;
 window.fv3SwalError = (text, source, title) => {

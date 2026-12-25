@@ -422,6 +422,15 @@ window.fv3Incognito = false;
             }
         });
 
+        // What a screen reader says: a folder's arrow, and a preview's icon (fv3IconName)
+        document.querySelectorAll('.folder-dropdown[aria-label], .folder-element-custom-btn a[aria-label]').forEach(function(el) {
+            if (el.hasAttribute('data-fv3-real-label')) return;
+            var label = el.getAttribute('aria-label'), isFolder = el.matches('.folder-dropdown');
+            var nameAt = isFolder ? 0 : label.indexOf(': ') + 2;
+            el.setAttribute('data-fv3-real-label', label);
+            el.setAttribute('aria-label', label.slice(0, nameAt) + getAnon(label.slice(nameAt).trim(), isFolder ? 'folder' : document.querySelector('#kvm_table') ? 'vm' : 'container'));
+        });
+
         document.querySelectorAll('img.img, .folder-img-docker img, .folder-img-vm img, td.ct-name img, td.vm-name img').forEach(function(el) {
             el.setAttribute('data-fv3-real-src', el.src);
             el.style.filter = 'blur(8px) brightness(0.7)';
@@ -592,6 +601,10 @@ window.fv3Incognito = false;
             if (el.matches('.folder-appname, .fv3-folder-appname') && el.title) el.title = el.textContent;
             el.removeAttribute('data-fv3-real');
         });
+        document.querySelectorAll('[data-fv3-real-label]').forEach(function(el) {
+            el.setAttribute('aria-label', el.getAttribute('data-fv3-real-label'));
+            el.removeAttribute('data-fv3-real-label');
+        });
         document.querySelectorAll('[data-fv3-real-src]').forEach(function(el) {
             el.src = el.getAttribute('data-fv3-real-src');
             el.style.filter = '';
@@ -695,9 +708,9 @@ window.fv3ShowBanner = (message, level) => {
     if (_fv3BannerShown[message]) return;
     var banner = _fv3BannerShown[message] = document.createElement('div');
     banner.className = 'fv3-banner fv3-banner-' + (level || 'warn');
-    // Read out when it comes up
-    banner.setAttribute('role', 'alert');
     var text = document.createElement('span');
+    // Read out when it comes up; not on the banner, whose button changes its words
+    text.setAttribute('role', 'alert');
     text.textContent = message;
     banner.appendChild(text);
     if (level !== 'error') {
@@ -706,9 +719,10 @@ window.fv3ShowBanner = (message, level) => {
         close.className = 'fv3-banner-close';
         close.setAttribute('aria-label', fv3I18nOr('close', 'Close'));
         close.textContent = '\u00d7';
-        close.onclick = function() { banner.remove(); delete _fv3BannerShown[message]; };
+        close.onclick = function() { fv3HideBanner(message); };
         banner.appendChild(close);
-        setTimeout(function() { if (banner.parentNode) banner.remove(); delete _fv3BannerShown[message]; }, 15000);
+        // By then the message may have been hidden and shown again
+        setTimeout(function() { if (_fv3BannerShown[message] === banner) fv3HideBanner(message); }, 15000);
     } else if (window.fv3CaptureDebug) {
         // Plain DOM here (not a swal modal), so a normal click handler is fine.
         var dl = document.createElement('button');
@@ -752,8 +766,7 @@ window.fv3RmFolder = (type, globalFolders, loadlist, id) => {
         html: true,
         showCancelButton: true,
         confirmButtonText: $.i18n('yes-delete'),
-        cancelButtonText: $.i18n('cancel'),
-        showLoaderOnConfirm: true
+        cancelButtonText: $.i18n('cancel')
     },
     async (c) => {
         if (!c) { setTimeout(loadlist, 0); return; }
