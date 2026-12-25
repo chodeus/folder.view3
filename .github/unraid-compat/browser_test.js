@@ -170,7 +170,20 @@ function testHelpers() {
     const over = (a, b) => !!a && !!b && a.top < b.bottom - 1 && a.bottom > b.top + 1 && a.left < b.right && a.right > b.left;
     // The first match's box on the page, null when it is missing or cannot be seen
     const box = (sel) => { const el = document.querySelector(sel); return el && seen(el) ? el.getBoundingClientRect() : null; };
-    window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller };
+    // The text in `roots` that hardly shows: a contrast (WCAG 2's) below 3 with the background colours under it. Of buttons, only FV3's tabs and the one under the mouse: Unraid colours the rest, and the switches
+    const faint = (roots) => {
+        const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const rgba = (colour) => { pixel.clearRect(0, 0, 1, 1); pixel.fillStyle = colour; pixel.fillRect(0, 0, 1, 1); return [...pixel.getImageData(0, 0, 1, 1).data]; };
+        const onto = (under, [r, g, b, a]) => [r, g, b].map((c, i) => (c * a + under[i] * (255 - a)) / 255);
+        const back = (el) => onto(el.parentElement ? back(el.parentElement) : [255, 255, 255], rgba(getComputedStyle(el).backgroundColor));
+        const light = (c) => c.map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0.05);
+        const text = (el) => (el.matches('input') ? el.value : el.matches('select') ? el.selectedOptions[0]?.text || '' : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join('')).trim();
+        return [...document.querySelectorAll(roots)].flatMap((root) => [...root.querySelectorAll('*')]).filter((el) => !el.closest('button:not(.fv3-page-tab, .fv3-subtab, :hover), option, [type="button"], [type="submit"], [type="checkbox"], [type="color"], [type="range"], .switch-button-label') && text(el) && seen(el)).map((el) => {
+            const under = back(el), [a, b] = [under, onto(under, rgba(getComputedStyle(el).color))].map(light);
+            return [Math.max(a, b) / Math.min(a, b), text(el)];
+        }).filter(([contrast]) => contrast < 3).map(([contrast, what]) => `"${what.slice(0, 30)}" ${contrast.toFixed(1)}`);
+    };
+    window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller, faint };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw
@@ -259,6 +272,8 @@ const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width ==
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // The advanced preview closed by a click below the page's end: the second theme's narrowest view, which has time left. The window is the first width's
 const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
+// Text FV3 colours itself, on a light theme: the folder editor with its custom action dialog, and the settings page
+const lightView = (v) => v.page === 'Docker' && v.theme === THEMES[1] && v.width === SIZES[0][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // The switches and fields of the folder editor and, in Docker's view, of the settings page: the third theme's narrowest view. The window is the first width's
 const fieldsView = (v) => LIST[v.page] && v.theme === THEMES[2] && v.width === SIZES[2][0];
@@ -594,6 +609,49 @@ async function menuRunsOneAction(tab, v) {
     }
 }
 
+async function reads(tab, roots, what) {
+    const faint = await settled(tab, (roots) => window.fv3Test.faint(roots), roots);
+    check(!faint.length, `${what}: text with a contrast below 3: ${faint.slice(0, 6).join(', ')}${faint.length > 6 ? ` and ${faint.length - 6} more` : ''}`);
+}
+
+async function lightReads(tab, v) {
+    await load(tab, { ...v, page: `${EDITOR.Docker}&id=${MEDIA}` });
+    const add = tab.locator('a.custom-action');
+    await add.waitFor({ state: 'attached', timeout: 20000 });
+    await tab.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+    await reads(tab, 'div.canvas', `${v.where}: the folder editor`);
+    await press(add, 'Add a custom action');
+    const name = tab.locator('.ui-dialog [name="action_name"]');
+    await name.fill('Restart');
+    await tab.locator('.ui-dialog-buttonpane button').first().hover();
+    await reads(tab, '.ui-dialog', `${v.where}: the custom action dialog, the mouse on Add`);
+    await press(tab.locator('.ui-dialog button.ui-multiselect').first(), "the custom action's Containers");
+    // Off the list: Unraid colours the row under the mouse
+    await tab.mouse.move(5, 5);
+    if (!await tab.locator('.ui-multiselect-menu label').count()) throw new Error("the custom action's Containers list is empty");
+    await reads(tab, '.ui-dialog, .ui-multiselect-menu', `${v.where}: the custom action dialog`);
+    await load(tab, { ...v, page: 'Settings/FolderView3' });
+    await tab.locator('.fv3-page-tab').first().waitFor({ timeout: 20000 });
+    for (const at of await tab.locator('.fv3-page-tab').all()) {
+        await press(at, 'a settings tab');
+        await tab.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        await tab.locator('.fv3-page-tab:not(.fv3-page-tab-active)').first().hover();
+        await reads(tab, '.fv3-page-tabs, .fv3-page-panel', `${v.where}: the settings page's ${(await at.innerText()).trim()}, the mouse on another tab`);
+    }
+    // The CSS tool is the last tab
+    await press(tab.locator('.fv3-tier-btn[data-tier="customize"]'), "the CSS tool's Customize");
+    await tab.locator('.fv3-subtab').last().hover();
+    await reads(tab, '.fv3-page-panel', `${v.where}: the CSS tool's Customize, the mouse on a scope's tab`);
+    // A theme import up to its question, no request leaving the page: a downloaded file, and a warning
+    await tab.route('https://api.github.com/**', (route) => route.fulfill({ json: [{ type: 'file', name: 'a.css' }] }));
+    await tab.route('**/import_theme.php*', (route) => route.fulfill({ headers: { 'X-FV3-Answer': '1' }, json: { name: 'demo', entry: 'demo', files: ['a.css'], warnings: [{ type: 'url(', url: 'https://example.invalid/a.png', file: 'a.css' }] } }));
+    await press(tab.locator('.fv3-tier-btn[data-tier="themes"]'), "the CSS tool's Themes");
+    await tab.fill('#fv3-theme-repo', 'some/demo');
+    await press(tab.locator('#fv3-theme-import-btn'), 'Import from GitHub');
+    await tab.locator('.sweet-alert.visible .fv3-log-warning').waitFor({ timeout: 5000 });
+    await reads(tab, '.sweet-alert', `${v.where}: a theme import's log`);
+}
+
 // The folder editor's regex error, on its own line under the Regex field and lined up with it: beside it, it squeezes the field
 async function regexErrorUnderField(tab, v) {
     const { where, page } = v;
@@ -657,6 +715,11 @@ async function previewShutsBelowPage(drawn, v) {
     // Room for the popup, which can reach below the page's end too
     await tab.setViewportSize({ width: SIZES[0][0], height: end + 700 });
     await openPreview(tab, v.page);
+    if (v.page === 'Docker') {
+        await press(tab.locator('.tooltipster-base .tabs-env'), "the popup's Variables tab");
+        await tab.locator('.tooltipster-base .info-env a').first().waitFor({ timeout: 5000 });
+    }
+    await reads(tab, '.tooltipster-base .preview-outbox', `${v.where}: the advanced preview`);
     const popups = () => tab.locator('.tooltipster-base .preview-outbox').count();
     await tab.locator('.tooltipster-base .preview-name').first().click({ timeout: 5000 });
     // Tooltipster fades a closed popup out for 350 ms
@@ -917,6 +980,7 @@ async function fv3Steps(tab, v) {
     if (longNamesView(v)) await longNames(tab, v);
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (belowView(v)) await previewShutsBelowPage(tab, v);
+    if (lightView(v)) await lightReads(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
     if (toggleView(v)) await arrowColours(tab, v);

@@ -1368,13 +1368,13 @@
                     span.style.cssText = 'opacity:0.7;padding-left:4px';
                     span.innerHTML = '<i class="fa fa-file-text-o" style="margin-right:6px;opacity:0.5"></i>' + escapeAttr(msg);
                 } else if (type === 'success') {
-                    span.style.color = 'hsl(var(--success, 120 40% 55%))';
+                    span.className = 'fv3-log-success';
                     span.textContent = msg;
                 } else if (type === 'error') {
-                    span.style.cssText = 'color:hsl(var(--error, 0 65% 55%));font-weight:bold';
+                    span.className = 'fv3-log-error';
                     span.textContent = msg;
                 } else if (type === 'warning') {
-                    span.style.color = 'var(--color-orange, #f0a30a)';
+                    span.className = 'fv3-log-warning';
                     span.textContent = msg;
                 } else {
                     span.textContent = msg;

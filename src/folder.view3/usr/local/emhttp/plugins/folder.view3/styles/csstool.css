@@ -119,8 +119,10 @@
     opacity: 0.6;
 }
 
+/* color: Unraid's hover text is white */
 .fv3-subtab:hover {
     opacity: 0.85;
+    color: inherit;
 }
 
 .fv3-subtab.fv3-subtab-active {
@@ -290,6 +292,28 @@
     font-size: 1.2rem;
     margin: 0;
     padding: 0;
+}
+
+.fv3-log-success {
+    --_tone: hsl(var(--success, 120 40% 55%));
+}
+
+.fv3-log-error {
+    --_tone: hsl(var(--error, 0 65% 55%));
+    font-weight: bold;
+}
+
+.fv3-log-warning {
+    --_tone: var(--color-orange, #f0a30a);
+}
+
+:is(.fv3-log-success, .fv3-log-error, .fv3-log-warning) {
+    color: var(--_tone);
+}
+
+/* Too pale for text on a light theme */
+.fv3-light :is(.fv3-log-success, .fv3-log-error, .fv3-log-warning) {
+    color: color-mix(in srgb, var(--_tone) 60%, black);
 }
 
 .sweet-alert.fv3-progress .fv3-swal-spinner {
