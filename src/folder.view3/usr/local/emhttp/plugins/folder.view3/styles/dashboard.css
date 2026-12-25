@@ -386,7 +386,7 @@ button.fv3-collapse-toggle {
 }
 
 /* A closed folder's is for the keyboard, over the tile's corner; a mouse opens the folder at its icon */
-.folder-showcase-outer:not([expanded="true"]) > span.outer {
+.folder-showcase-outer > span.outer:has(> .fv3-collapse-toggle[aria-expanded="false"]) {
     position: relative;
 }
 
