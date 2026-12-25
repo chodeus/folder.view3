@@ -134,11 +134,8 @@
 }
 
 .fv3-backup-danger .fv3-backup-group-label {
-    color: rgba(255, 80, 80, 0.9);
-}
-
-.fv3-light .fv3-backup-danger .fv3-backup-group-label {
-    color: rgb(170, 30, 30);
+    --_accent: rgba(255, 80, 80, 0.9);
+    color: var(--_accent);
 }
 
 .fv3-backup-actions {
@@ -164,11 +161,6 @@
     border: 1px solid color-mix(in srgb, var(--_accent) 30%, transparent);
     background: color-mix(in srgb, var(--_accent) 8%, transparent);
     vertical-align: middle;
-}
-
-/* Amber and orange are too pale for text on a light theme */
-.fv3-light :is(.fv3-page-tab-active, .fv3-scope-badge) {
-    color: color-mix(in srgb, var(--_accent) 60%, black);
 }
 
 .fv3-color-reset {

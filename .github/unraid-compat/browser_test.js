@@ -175,12 +175,20 @@ function testHelpers() {
         const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
         const rgba = (colour) => { pixel.clearRect(0, 0, 1, 1); pixel.fillStyle = colour; pixel.fillRect(0, 0, 1, 1); return [...pixel.getImageData(0, 0, 1, 1).data]; };
         const onto = (under, [r, g, b, a]) => [r, g, b].map((c, i) => (c * a + under[i] * (255 - a)) / 255);
-        const back = (el) => onto(el.parentElement ? back(el.parentElement) : [255, 255, 255], rgba(getComputedStyle(el).backgroundColor));
+        // What can lie under an element's text: more than one colour on a button drawn with a gradient, as Unraid's under the mouse
+        const backs = (el) => {
+            const { backgroundColor, backgroundImage } = getComputedStyle(el);
+            const under = (el.parentElement ? backs(el.parentElement) : [[255, 255, 255]]).map((c) => onto(c, rgba(backgroundColor)));
+            const stops = el.matches('button') && backgroundImage.match(/rgba?\([^)]*\)/g);
+            return stops ? stops.flatMap((stop) => under.map((c) => onto(c, rgba(stop)))) : under;
+        };
+        const opacity = (el) => (el ? getComputedStyle(el).opacity * opacity(el.parentElement) : 1);
         const light = (c) => c.map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0.05);
         const text = (el) => (el.matches('input') ? el.value : el.matches('select') ? el.selectedOptions[0]?.text || '' : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join('')).trim();
-        return [...document.querySelectorAll(roots)].flatMap((root) => [...root.querySelectorAll('*')]).filter((el) => !el.closest('button:not(.fv3-page-tab, .fv3-subtab, :hover), option, [type="button"], [type="submit"], [type="checkbox"], [type="color"], [type="range"], .switch-button-label') && text(el) && seen(el)).map((el) => {
-            const under = back(el), [a, b] = [under, onto(under, rgba(getComputedStyle(el).color))].map(light);
-            return [Math.max(a, b) / Math.min(a, b), text(el)];
+        return [...document.querySelectorAll(roots)].flatMap((root) => [...root.querySelectorAll('*')]).filter((el) => !el.closest('button:not(.fv3-page-tab, .fv3-subtab, :hover), option, :disabled, [type="button"], [type="submit"], [type="checkbox"], [type="color"], [type="range"], .switch-button-label') && text(el) && seen(el)).map((el) => {
+            const [red, green, blue, alpha] = rgba(getComputedStyle(el).color), ink = [red, green, blue, alpha * opacity(el)];
+            const contrasts = backs(el).map((under) => { const [a, b] = [under, onto(under, ink)].map(light); return Math.max(a, b) / Math.min(a, b); });
+            return [Math.min(...contrasts), text(el)];
         }).filter(([contrast]) => contrast < 3).map(([contrast, what]) => `"${what.slice(0, 30)}" ${contrast.toFixed(1)}`);
     };
     window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller, faint };
@@ -272,8 +280,8 @@ const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width ==
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // The advanced preview closed by a click below the page's end: the second theme's narrowest view, which has time left. The window is the first width's
 const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
-// Text FV3 colours itself, on a light theme: the folder editor with its custom action dialog, and the settings page
-const lightView = (v) => v.page === 'Docker' && v.theme === THEMES[1] && v.width === SIZES[0][0];
+// Text FV3 colours itself, on a light theme: the folder editor with its custom action dialog, and the settings page. The VMs page's second width has time left for them
+const lightView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[1][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
 // The switches and fields of the folder editor and, in Docker's view, of the settings page: the third theme's narrowest view. The window is the first width's
 const fieldsView = (v) => LIST[v.page] && v.theme === THEMES[2] && v.width === SIZES[2][0];
@@ -630,6 +638,10 @@ async function lightReads(tab, v) {
     await tab.mouse.move(5, 5);
     if (!await tab.locator('.ui-multiselect-menu label').count()) throw new Error("the custom action's Containers list is empty");
     await reads(tab, '.ui-dialog, .ui-multiselect-menu', `${v.where}: the custom action dialog`);
+    // Two installed themes, one in use and one with an update
+    const theme = (name, enabled) => ({ name, entry: name, isDir: true, enabled, files: ['a.css'], source: { repo: `some/${name}` } });
+    await tab.route('**/list_themes.php*', (route) => route.fulfill({ headers: { 'X-FV3-Answer': '1' }, json: [theme('demo', true), theme('other', false)] }));
+    await tab.evaluate(() => localStorage.setItem('fv3_theme_update_cache', JSON.stringify({ demo: 'current', other: 'update' })));
     await load(tab, { ...v, page: 'Settings/FolderView3' });
     await tab.locator('.fv3-page-tab').first().waitFor({ timeout: 20000 });
     for (const at of await tab.locator('.fv3-page-tab').all()) {
@@ -642,10 +654,12 @@ async function lightReads(tab, v) {
     await press(tab.locator('.fv3-tier-btn[data-tier="customize"]'), "the CSS tool's Customize");
     await tab.locator('.fv3-subtab').last().hover();
     await reads(tab, '.fv3-page-panel', `${v.where}: the CSS tool's Customize, the mouse on a scope's tab`);
-    // A theme import up to its question, no request leaving the page: a downloaded file, and a warning
+    // A theme import up to its question. No request leaves the page
     await tab.route('https://api.github.com/**', (route) => route.fulfill({ json: [{ type: 'file', name: 'a.css' }] }));
     await tab.route('**/import_theme.php*', (route) => route.fulfill({ headers: { 'X-FV3-Answer': '1' }, json: { name: 'demo', entry: 'demo', files: ['a.css'], warnings: [{ type: 'url(', url: 'https://example.invalid/a.png', file: 'a.css' }] } }));
     await press(tab.locator('.fv3-tier-btn[data-tier="themes"]'), "the CSS tool's Themes");
+    await tab.locator('.fv3-update-available').waitFor({ timeout: 5000 });
+    await reads(tab, '.fv3-page-panel', `${v.where}: the CSS tool's Themes`);
     await tab.fill('#fv3-theme-repo', 'some/demo');
     await press(tab.locator('#fv3-theme-import-btn'), 'Import from GitHub');
     await tab.locator('.sweet-alert.visible .fv3-log-warning').waitFor({ timeout: 5000 });
