@@ -1,0 +1,54 @@
+// node .github/scripts/button_names_test.js — what a screen reader calls the arrows, the previews' icons and the banner's buttons on the Docker,
+// VMs and Dashboard pages, drawn by the real page scripts in jsdom (npm ci in this folder first)
+'use strict';
+const { drawDocker, drawVms, drawDashboard, vmFolder, check, done } = require('./preview_pages_harness.js');
+
+const NAME = 'Media "4K" <1>';
+const spoken = (el) => el && `${el.tagName} ${el.getAttribute('aria-label')} ${el.getAttribute('aria-expanded')}`;
+const icons = (p) => [...p.w.document.querySelectorAll('.folder-element-custom-btn a')].map((a) => a.getAttribute('aria-label')).join();
+// The arrow as drawn, after a click and after another. jsdom runs no onclick attribute here, so its text is run
+const arrow = (p) => {
+    const button = p.w.document.querySelector('.folder-dropdown');
+    return [spoken(button), ...[1, 2].map(() => { p.g(button.getAttribute('onclick')); return spoken(button); })].join(', ');
+};
+const OPENS = ['false', 'true', 'false'].map((open) => `BUTTON ${NAME} ${open}`).join(', ');
+
+(async () => {
+    const docker = await drawDocker({
+        folders: { m: { name: NAME, regex: '', containers: ['web'], settings: { preview: 1 } } },
+        containers: ['web'], prefs: ['folder-m', 'web'], raw: { web: { info: { State: { WebUi: 'http://tower.local:80' } } } },
+    });
+    await docker.draw();
+    check('Docker: a preview\'s icons say what they open, and of which container', icons(docker.p) === 'WebUI: web,Console: web,Logs: web', icons(docker.p));
+    const dockerArrow = arrow(docker.p);
+    check('Docker: a folder\'s arrow has the folder\'s name and says whether it is open', dockerArrow === OPENS, dockerArrow);
+
+    const vms = await drawVms({ folders: { v: { ...vmFolder(NAME, ['win']), settings: { ...vmFolder('', []).settings, preview: 1 } } }, names: ['win'], prefs: ['folder-v', 'win'], states: { win: 'running' }, raw: { win: { logs: 'win.log', vnc_port: '5700' } } });
+    check('VMs: the same for the preview\'s icons', icons(vms) === 'Console: win,Logs: win', icons(vms));
+    const vmArrow = arrow(vms);
+    check('VMs: and for the arrow', vmArrow === OPENS, vmArrow);
+
+    const dash = await drawDashboard({ settings: { dashboard_docker_layout: 'inset', dashboard_vm_layout: 'inset', dashboard_docker_expand_toggle: 'yes', dashboard_vm_expand_toggle: 'yes' } });
+    dash.g("expandFolderDocker('d')");
+    dash.g("expandFolderVM('v')");
+    await dash.tick(1000);
+    const toggles = [...dash.w.document.querySelectorAll('.fv3-collapse-toggle')].map(spoken).join(', ');
+    check('Dashboard: an open folder\'s arrow too', toggles === 'BUTTON d true, BUTTON v true', toggles);
+
+    const { document } = docker.p.w;
+    docker.p.w.fv3ShowBanner('Could not load the order.');
+    const warning = document.querySelector('.fv3-banner');
+    const close = warning.querySelector('.fv3-banner-close');
+    check('A banner is read out when it comes up, and its × is a button called Close', warning.getAttribute('role') === 'alert' && spoken(close) === 'BUTTON Close null', warning.outerHTML);
+    close.click();
+    check('that closes it', !document.querySelector('.fv3-banner'));
+    let asked = 0;
+    docker.p.w.fv3CaptureDebug = async () => { asked++; };
+    docker.p.w.fv3ShowBanner('Could not load the list.', 'error');
+    const link = document.querySelector('.fv3-banner-debug-link');
+    link.click();
+    check('An error\'s Download Debug Info is a button that asks for the file', link.tagName === 'BUTTON' && asked === 1, [link.outerHTML, asked]);
+    const errors = [docker.p, vms, dash].flatMap((p) => p.errors).filter((e) => !e.startsWith('[FV3 ERROR] Banner: '));
+    check('no page errors', errors.length === 0, errors);
+    done();
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -173,6 +173,7 @@
     "regex-tooltip": "Automatycznie dołączaj kontenery, których nazwy pasują do wzorca tekstowego.<br><b>plex</b> — pasuje do każdego kontenera z „plex” w nazwie<br><b>^media-</b> — pasuje do kontenerów zaczynających się od „media-”<br><b>arr$</b> — pasuje do kontenerów kończących się na „arr” (sonarr, radarr itp.)<br><b>^</b> — uniwersalny: pasuje do każdej nazwy, więc ten folder zbiera kontenery nieprzypisane do innego folderu ani przez niego dopasowane (umieść go na końcu)<br><a href=\"https://regex101.com/\" target=\"_blank\">Przetestuj wzorzec tutaj</a>.",
     "submit": "Zatwierdź",
     "cancel": "Anuluj",
+    "close": "Zamknij",
     "delete": "Usuń",
     "delete-folder": "Usuń folder",
     "delete-folder-confirm-title": "Usunąć folder?",

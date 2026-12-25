@@ -1479,6 +1479,8 @@ const fv3InjectCollapseToggles = () => {
         const id = idEl.id.replace('folder-id-', '');
         const btn = document.createElement('button');
         btn.className = 'fv3-collapse-toggle';
+        btn.setAttribute('aria-label', outer.querySelector('.folder-showcase')?.dataset.folderName || id);
+        btn.setAttribute('aria-expanded', 'true');
         btn.innerHTML = '<i class="fa fa-chevron-up" aria-hidden="true"></i>';
         btn.addEventListener('click', (e) => {
             e.preventDefault();

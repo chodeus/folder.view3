@@ -173,6 +173,7 @@
     "regex-tooltip": "Incluir automáticamente contenedores cuyos nombres coincidan con un patrón de texto.<br><b>plex</b> — coincide con cualquier contenedor con \"plex\" en el nombre<br><b>^media-</b> — coincide con contenedores que empiezan con \"media-\"<br><b>arr$</b> — coincide con contenedores que terminan en \"arr\" (sonarr, radarr, etc.)<br><b>^</b> — comodín: coincide con cualquier nombre, por lo que esta carpeta recoge los contenedores no asignados a otra carpeta ni coincidentes con ella (colócala al final)<br><a href=\"https://regex101.com/\" target=\"_blank\">Prueba tu patrón aquí</a>.",
     "submit": "Enviar",
     "cancel": "Cancelar",
+    "close": "Cerrar",
     "delete": "Eliminar",
     "delete-folder": "Eliminar carpeta",
     "delete-folder-confirm-title": "¿Eliminar la carpeta?",

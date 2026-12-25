@@ -173,6 +173,7 @@
     "regex-tooltip": "Container automatisch einschließen, deren Namen einem Textmuster entsprechen.<br><b>plex</b> — passt auf jeden Container mit „plex“ im Namen<br><b>^media-</b> — passt auf Container, die mit „media-“ beginnen<br><b>arr$</b> — passt auf Container, die mit „arr“ enden (sonarr, radarr usw.)<br><b>^</b> — Sammelordner: passt auf jeden Namen, sodass dieser Ordner alle Container aufnimmt, die keinem anderen Ordner zugewiesen oder von ihm erfasst sind (zuletzt platzieren)<br><a href=\"https://regex101.com/\" target=\"_blank\">Muster hier testen</a>.",
     "submit": "Übermitteln",
     "cancel": "Abbrechen",
+    "close": "Schließen",
     "delete": "Löschen",
     "delete-folder": "Ordner löschen",
     "delete-folder-confirm-title": "Ordner löschen?",

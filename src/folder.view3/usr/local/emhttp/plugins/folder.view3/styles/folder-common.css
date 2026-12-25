@@ -115,23 +115,38 @@ body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
     color: inherit;
 }
 
-.fv3-banner-close {
-    cursor: pointer;
-    margin-left: 12px;
-    font-size: 16px;
-    opacity: 0.6;
+/* Shown as text, not as Unraid's buttons */
+.fv3-banner button {
     flex-shrink: 0;
+    min-width: 0;
+    margin: 0 0 0 12px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    cursor: pointer;
 }
 
-.fv3-banner-close:hover {
+.fv3-banner button:hover {
+    background: none;
+    color: inherit;
+}
+
+.fv3-banner .fv3-banner-close {
+    font-size: 16px;
+    opacity: 0.6;
+}
+
+.fv3-banner .fv3-banner-close:hover {
     opacity: 1;
 }
 
-.fv3-banner-debug-link {
+.fv3-banner .fv3-banner-debug-link {
     text-decoration: underline;
-    cursor: pointer;
     white-space: nowrap;
-    flex-shrink: 0;
 }
 
 /* The link will not shrink, so a too-narrow banner gives the message its own row.
@@ -760,8 +775,8 @@ input.fv3-switch-box:disabled ~ .switch-button-background,
 input.fv3-switch-box:disabled ~ .switch-button-label { pointer-events: none; }
 /* On its own: a browser that does not know :focus-visible drops the whole rule */
 input.fv3-switch-box:focus-visible ~ .switch-button-background { outline: 2px solid currentColor; outline-offset: 2px; }
-/* The same pages: Unraid takes the ring off every button */
-:is(.fv3-page-tabs, .fv3-page-panel, div.canvas > form, .dialogCustomAction ~ .ui-dialog-buttonpane) :is(button, input[type="button"], input[type="submit"]):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* Unraid takes the ring off every button */
+:is(.fv3-page-tabs, .fv3-page-panel, div.canvas > form, .dialogCustomAction ~ .ui-dialog-buttonpane, .folder-name-sub, .folder-showcase-outer, .fv3-banner) :is(button, input[type="button"], input[type="submit"]):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* === Container/VM status indicator (Only icon preview, preview_status setting) === */
 

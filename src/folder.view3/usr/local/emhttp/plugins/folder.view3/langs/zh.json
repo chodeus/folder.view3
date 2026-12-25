@@ -173,6 +173,7 @@
     "regex-tooltip": "自动包含名称匹配文本模式的容器。<br><b>plex</b> — 匹配名称中包含 \"plex\" 的任何容器<br><b>^media-</b> — 匹配以 \"media-\" 开头的容器<br><b>arr$</b> — 匹配以 \"arr\" 结尾的容器（sonarr、radarr 等）<br><b>^</b> — 通配：匹配所有名称，因此此文件夹会收集未分配到其他文件夹、也未被其匹配的容器（请放在最后）<br><a href=\"https://regex101.com/\" target=\"_blank\">在此测试你的模式</a>。",
     "submit": "提交",
     "cancel": "取消",
+    "close": "关闭",
     "delete": "删除",
     "delete-folder": "删除文件夹",
     "delete-folder-confirm-title": "删除文件夹？",

@@ -173,6 +173,7 @@
     "regex-tooltip": "Inclure automatiquement les conteneurs dont les noms correspondent à un motif texte.<br><b>plex</b> — correspond à tout conteneur avec « plex » dans le nom<br><b>^media-</b> — correspond aux conteneurs commençant par « media- »<br><b>arr$</b> — correspond aux conteneurs finissant par « arr » (sonarr, radarr, etc.)<br><b>^</b> — fourre-tout : correspond à tout nom ; ce dossier récupère alors les conteneurs non assignés à un autre dossier ni correspondants (placez-le en dernier)<br><a href=\"https://regex101.com/\" target=\"_blank\">Testez votre motif ici</a>.",
     "submit": "Soumettre",
     "cancel": "Annuler",
+    "close": "Fermer",
     "delete": "Supprimer",
     "delete-folder": "Supprimer le dossier",
     "delete-folder-confirm-title": "Supprimer le dossier ?",

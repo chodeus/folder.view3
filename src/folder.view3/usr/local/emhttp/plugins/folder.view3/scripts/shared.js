@@ -695,19 +695,24 @@ window.fv3ShowBanner = (message, level) => {
     if (_fv3BannerShown[message]) return;
     var banner = _fv3BannerShown[message] = document.createElement('div');
     banner.className = 'fv3-banner fv3-banner-' + (level || 'warn');
+    // Read out when it comes up
+    banner.setAttribute('role', 'alert');
     var text = document.createElement('span');
     text.textContent = message;
     banner.appendChild(text);
     if (level !== 'error') {
-        var close = document.createElement('span');
+        var close = document.createElement('button');
+        close.type = 'button';
         close.className = 'fv3-banner-close';
+        close.setAttribute('aria-label', fv3I18nOr('close', 'Close'));
         close.textContent = '\u00d7';
         close.onclick = function() { banner.remove(); delete _fv3BannerShown[message]; };
         banner.appendChild(close);
         setTimeout(function() { if (banner.parentNode) banner.remove(); delete _fv3BannerShown[message]; }, 15000);
     } else if (window.fv3CaptureDebug) {
         // Plain DOM here (not a swal modal), so a normal click handler is fine.
-        var dl = document.createElement('span');
+        var dl = document.createElement('button');
+        dl.type = 'button';
         dl.className = 'fv3-banner-debug-link';
         dl.textContent = (window.fv3I18nOr && fv3I18nOr('download-debug-info', 'Download Debug Info')) || 'Download Debug Info';
         var label = dl.textContent, busy = false;
@@ -777,6 +782,9 @@ window.fv3AttachMenu = (selector, opts) => {
     if (!bind($(document.getElementById(`dropdown-${selector.slice(1)}`)), opts)) context.attach(selector, opts);
 };
 
+// The aria-label of a preview's link that is an icon alone
+window.fv3IconName = (key, fallback, name) => `aria-label="${escapeHtml(`${fv3I18nOr(key, fallback)}: ${name}`)}"`;
+
 window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
     folderEvents.dispatchEvent(new CustomEvent(eventPrefix + '-pre-folder-expansion', {detail: { id }}));
     const element = $(`.dropDown-${id}`);
@@ -785,13 +793,13 @@ window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
         element.children().removeClass('fa-chevron-up').addClass('fa-chevron-down');
         $(`tr.folder-id-${id}`).addClass('sortable');
         $(`tr.folder-id-${id} .folder-storage`).append($(`.folder-${id}-element`));
-        element.attr('active', 'false');
+        element.attr({ active: 'false', 'aria-expanded': 'false' });
     } else {
         element.children().removeClass('fa-chevron-down').addClass('fa-chevron-up');
         $(`tr.folder-id-${id}`).removeClass('sortable').removeClass('ui-sortable-handle').off().css('cursor', '');
         $(`tr.folder-id-${id}`).after($(`.folder-${id}-element`));
         $(`.folder-${id}-element > td > i.fa-arrows-v`).remove();
-        element.attr('active', 'true');
+        element.attr({ active: 'true', 'aria-expanded': 'true' });
         // listview() on view toggle skips readmore for cells hidden inside .folder-storage; rewrap on expand
         if (eventPrefix === 'docker') {
             const $readmoreEls = $(`.folder-${id}-element .docker_readmore`);
