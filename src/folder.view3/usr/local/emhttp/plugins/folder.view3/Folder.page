@@ -710,8 +710,8 @@ Markdown="false"
                         <thead>
                             <tr>
                                 <th data-i18n="table-name">Name</th>
-                                <th data-i18n="table-included">Included</th>
-                                <th data-i18n="table-hide-preview">Hide Preview</th>
+                                <th id="fv3-th-included" data-i18n="table-included">Included</th>
+                                <th id="fv3-th-hide-preview" data-i18n="table-hide-preview">Hide Preview</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -741,6 +741,7 @@ Markdown="false"
 </div>
 
 <script src="<?php autov('/plugins/folder.view3/scripts/debug.js')?>"></script>
+<script src="<?php autov('/plugins/folder.view3/scripts/form-fields.js')?>"></script>
 <script src="<?php autov('/plugins/folder.view3/scripts/folder.js')?>" defer></script>
 
 <div class="dialogCustomAction" style="display:none"></div>

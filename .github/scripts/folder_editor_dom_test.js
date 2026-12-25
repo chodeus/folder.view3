@@ -67,8 +67,9 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
     // Unraid's dialog: what it was given, and the callback its OK button runs
     w.swal = (o, closed) => { w.swal.closed = closed || null; errors.push(`swal: ${JSON.stringify(o)}`); };
     $.fn.switchButton = function () { return this; };
-    // page order: debug.js (fv3SwalError), then folder.js
+    // page order: debug.js (fv3SwalError), form-fields.js, then folder.js
     run(read('scripts/debug.js'));
+    run(read('scripts/form-fields.js'));
     run(read('scripts/folder.js'));
     for (let i = 0; i < 200 && !run('fv3FolderLoaded') && !errors.length; i++) await new Promise((r) => setTimeout(r, 5));
 

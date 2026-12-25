@@ -268,50 +268,13 @@
             card.addEventListener('click', function() {
                 cssConfig.toggle_style = style.id;
                 dirty = true;
-                applyToggleStyle(style.id);
+                fv3DrawSwitches(style.id);
                 renderTogglePicker();
                 saveConfig(true);
             });
 
             container.appendChild(card);
         });
-    }
-
-    function applyToggleStyle(style) {
-        if (style === 'default') {
-            document.querySelectorAll('.fv3-toggle').forEach(function(el) {
-                el.classList.remove('fv3-toggle', 'fv3-toggle-rounded', 'fv3-toggle-material', 'fv3-toggle-pill');
-                el.classList.add('basic-switch');
-                el.style.display = 'none';
-            });
-            if (typeof $ !== 'undefined' && $.fn.switchButton) {
-                $('input.basic-switch').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-                $('input.basic-switch').each(function() {
-                    var bg = $(this).next('.switch-button-background');
-                    if (bg.length) bg.toggleClass('checked', this.checked);
-                });
-            }
-        } else {
-            document.querySelectorAll('.switch-button-background').forEach(function(el) {
-                var input = el.parentNode.querySelector('input[type="checkbox"]');
-                if (input) {
-                    input.style.display = '';
-                    input.classList.remove('basic-switch');
-                    input.classList.add('fv3-toggle');
-                }
-                el.remove();
-            });
-            document.querySelectorAll('.switch-button-label').forEach(function(el) { el.remove(); });
-            document.querySelectorAll('div[style*="clear: left"]').forEach(function(el) {
-                if (el.previousElementSibling && el.previousElementSibling.classList.contains('switch-button-label')) el.remove();
-            });
-            document.querySelectorAll('.fv3-toggle').forEach(function(el) {
-                el.classList.remove('fv3-toggle-rounded', 'fv3-toggle-material', 'fv3-toggle-pill');
-                if (style && style !== 'flat') {
-                    el.classList.add('fv3-toggle-' + style);
-                }
-            });
-        }
     }
 
     function renderVariables() {
@@ -745,7 +708,7 @@
         renderVariables();
         renderPresets();
         renderTogglePicker();
-        applyToggleStyle(cssConfig.toggle_style || 'default');
+        fv3DrawSwitches(cssConfig.toggle_style || 'default');
         const customCss = document.getElementById('fv3-custom-css');
         if (customCss) customCss.value = cssConfig[customCssKey(currentScope)] || '';
         updateCssLabel();
