@@ -411,7 +411,38 @@ const fv3ApplyRegexHeld = () => {
         const cb = $(this).find('input.container-switch')[0];
         $(this).toggle(fv3RegexRowVisible(toggle, cb.checked, regexTicked.has(cb.value)));
     });
+    fv3NumberRows();
 };
+
+// A row that can be dragged is moved from the keyboard at its handle. A spin button says its place, and each new one
+const fv3RowHandle = '<span class="fv3-row-handle" role="spinbutton" tabindex="0"></span>';
+const fv3RowIcon = (el) => `<span style="cursor: pointer;" onclick="setIconAsContainer(this)" role="button" tabindex="0" aria-label="${escapeHtml(`${fv3I18nOr('use-icon', "Use as the folder's icon")}: ${el.Name}`)}"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>`;
+const fv3MovedRows = () => $('.sortable > tbody > .item[draggable="true"]').filter((i, row) => row.style.display !== 'none');
+
+const fv3NumberRows = () => {
+    const rows = fv3MovedRows();
+    rows.each(function(i) {
+        $(this).find('.fv3-row-handle').attr({
+            'aria-label': `${fv3I18nOr('order', 'Order:')} ${$(this).find('input.container-switch').val()}`,
+            'aria-valuemin': 1, 'aria-valuemax': rows.length, 'aria-valuenow': i + 1,
+        });
+    });
+};
+
+$('.sortable').on('keydown', '.fv3-row-handle', function(e) {
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const rows = fv3MovedRows(), row = $(this).closest('tr'), at = rows.index(row);
+    // The other row is the one that moves: this one would lose the focus
+    if (e.key === 'ArrowUp') row.after(rows[at - 1]);
+    if (e.key === 'ArrowDown') row.before(rows[at + 1]);
+    fv3NumberRows();
+    this.scrollIntoView({ block: 'nearest' });
+}).on('keydown', 'span[role="button"]', function(e) {
+    if (!['Enter', ' '].includes(e.key)) return;
+    e.preventDefault();
+    if (!e.originalEvent.repeat) this.click();
+});
 
 // Rebuild the container select table from selected/choose/selectedRegex.
 const updateList = () => {
@@ -423,7 +454,7 @@ const updateList = () => {
     for (const el of selected) {
         const isHidden = hiddenPreview.includes(el.Name);
         const absentTag = el.Absent ? `<span class="fv3-absent-tag" title="${escapeHtml(fv3I18nOr('member-absent-tooltip', 'This container or VM does not exist now. It stays in the folder and shows again when it is back. Turn off Included to take it out.'))}" data-i18n="[title]member-absent-tooltip"><i class="fa fa-chain-broken" aria-hidden="true"></i> ${escapeHtml(fv3I18nOr('member-absent', 'Does not exist now'))}</span>` : '';
-        table.append($(`<tr class="item" draggable="true"><td><span style="cursor: pointer;" onclick="setIconAsContainer(this)"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>${escapeHtml(el.Name)}${absentTag}</td><td><input class="container-switch fv3-checkbox" checked type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
+        table.append($(`<tr class="item" draggable="true"><td>${fv3RowHandle}${fv3RowIcon(el)}${escapeHtml(el.Name)}${absentTag}</td><td><input class="container-switch fv3-checkbox" checked type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
     }
 
     for (const el of choose) {
@@ -433,7 +464,7 @@ const updateList = () => {
         const holders = fv3RegexRowHolders(el, fldName, regexHeld, labelFolderNames);
         if (holders) heldCount++;
         const heldTag = holders ? fv3RegexHeldTag(holders, 'fv3-regex-held-tag', 'fa-filter', '', fv3I18nOr('regex-held-tooltip', "Held by another folder's regex. Including it here moves it into this folder.")) : '';
-        table.append($(`<tr class="item${holders ? ' fv3-regex-held' : ''}" draggable="true"><td><span style="cursor: pointer;" onclick="setIconAsContainer(this)"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>${escapeHtml(el.Name)}${labelClaim}${heldTag}</td><td><input class="container-switch fv3-checkbox" type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td></td></tr>`));
+        table.append($(`<tr class="item${holders ? ' fv3-regex-held' : ''}" draggable="true"><td>${fv3RowHandle}${fv3RowIcon(el)}${escapeHtml(el.Name)}${labelClaim}${heldTag}</td><td><input class="container-switch fv3-checkbox" type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td></td></tr>`));
     }
 
     for (const el of selectedRegex) {
@@ -441,7 +472,7 @@ const updateList = () => {
         // A regex capture goes to whichever matching folder the Docker/VM page builds first, which the editor can't know
         const overlap = fv3RegexRowHolders(el, fldName, regexHeld, labelFolderNames);
         const overlapTag = overlap ? fv3RegexHeldTag(overlap, 'fv3-regex-overlap-tag', 'fa-exclamation-triangle', fv3I18nOr('regex-overlap', 'Also matched by') + ' ', fv3I18nOr('regex-overlap-tooltip', "This folder's regex and another folder's both match it. Only one of these folders gets it.")) : '';
-        table.prepend($(`<tr class="item"><td><span style="cursor: pointer;" onclick="setIconAsContainer(this)"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>${escapeHtml(el.Name)}${overlapTag}</td><td><input class="container-switch fv3-checkbox" checked disabled type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
+        table.prepend($(`<tr class="item"><td>${fv3RowIcon(el)}${escapeHtml(el.Name)}${overlapTag}</td><td><input class="container-switch fv3-checkbox" checked disabled type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
     }
 
     const heldToggle = document.querySelector('.fv3-regex-held-toggle');
@@ -463,7 +494,7 @@ const updateList = () => {
 
     $('.sortable > tbody > .item[draggable="true"] > td:first-child').wrapInner('<span style="cursor: move;"></span>');
 
-    $('.item').on('dragstart', (e) => { e.target.classList.add("dragging") }).on('dragend', (e) => { e.target.classList.remove("dragging") });
+    $('.item').on('dragstart', (e) => { e.target.classList.add("dragging") }).on('dragend', (e) => { e.target.classList.remove("dragging"); fv3NumberRows(); });
 
     $('.item[draggable="true"]').on('touchstart', function() {
         this.classList.add('dragging');
@@ -474,6 +505,7 @@ const updateList = () => {
         sortTable({ clientY: touch.clientY, preventDefault: () => {}, delegateTarget: this.closest('table') });
     }).on('touchend', function() {
         this.classList.remove('dragging');
+        fv3NumberRows();
     });
 
     fv3FinishRowSwitches();

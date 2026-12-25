@@ -1,4 +1,4 @@
-// node .github/scripts/button_names_test.js — what a screen reader calls the arrows, the previews' icons and the banner's buttons on the Docker,
+// node .github/scripts/button_names_test.js — what a screen reader calls the folders' icons and arrows, the previews' icons and the banner's buttons on the Docker,
 // VMs and Dashboard pages, drawn by the real page scripts in jsdom (npm ci in this folder first)
 'use strict';
 const { drawDocker, drawVms, drawDashboard, vmFolder, check, done } = require('./preview_pages_harness.js');
@@ -11,6 +11,8 @@ const arrow = (p) => {
     const button = p.w.document.querySelector('.folder-dropdown');
     return [spoken(button), ...[1, 2].map(() => { p.g(button.getAttribute('onclick')); return spoken(button); })].join(', ');
 };
+const icon = (p, id) => [...p.w.document.querySelectorAll('.folder-hand, .fv3-folder-hand')].filter((el) => el.id.endsWith(id)).map((el) => ['role', 'tabindex', 'aria-haspopup', 'aria-label'].map((at) => el.getAttribute(at)).join(' ')).join();
+const MENU = (name) => `button 0 menu ${name}`;
 const OPENS = ['false', 'true', 'false'].map((open) => `BUTTON ${NAME} ${open}`).join(', ');
 
 (async () => {
@@ -23,15 +25,20 @@ const OPENS = ['false', 'true', 'false'].map((open) => `BUTTON ${NAME} ${open}`)
     const dockerArrow = arrow(docker.p);
     check('Docker: a folder\'s arrow has the folder\'s name and says whether it is open', dockerArrow === OPENS, dockerArrow);
 
+    check('Docker: a folder\'s icon is a button with its name, which the keyboard reaches and which opens a menu', icon(docker.p, 'm') === MENU(NAME), icon(docker.p, 'm'));
+
     const vms = await drawVms({ folders: { v: { ...vmFolder(NAME, ['win']), settings: { ...vmFolder('', []).settings, preview: 1 } } }, names: ['win'], prefs: ['folder-v', 'win'], states: { win: 'running' }, raw: { win: { logs: 'win.log', vnc_port: '5700' } } });
     check('VMs: the same for the preview\'s icons', icons(vms) === 'Console: win,Logs: win', icons(vms));
     const vmArrow = arrow(vms);
     check('VMs: and for the arrow', vmArrow === OPENS, vmArrow);
 
+    check('VMs: and for the folder\'s icon', icon(vms, 'v') === MENU(NAME), icon(vms, 'v'));
+
     const dash = await drawDashboard({ settings: { dashboard_docker_layout: 'inset', dashboard_vm_layout: 'inset', dashboard_docker_expand_toggle: 'yes', dashboard_vm_expand_toggle: 'yes' } });
     dash.g("expandFolderDocker('d')");
     dash.g("expandFolderVM('v')");
     await dash.tick(1000);
+    check('Dashboard: a folder\'s icon too, of either kind', ['d', 'v'].every((id) => icon(dash, id) === MENU(id)), ['d', 'v'].map((id) => icon(dash, id)));
     const toggles = () => ['d', 'v'].map((id) => spoken(dash.w.document.querySelector(`.folder-showcase-outer-${id} .fv3-collapse-toggle`))).join(', ');
     check('Dashboard: an open folder\'s arrow too', toggles() === 'BUTTON d true, BUTTON v true', toggles());
     for (const id of ['d', 'v']) {

@@ -617,6 +617,47 @@ async function menuRunsOneAction(tab, v) {
     }
 }
 
+// The same menu, with the extension's items (one, a divider, two, more > three and four) in it, without a pointer
+async function menuFromKeyboard(tab, v) {
+    const { where, page } = v;
+    const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
+    const icon = tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`);
+    // The item with the focus, or the folder's name for its icon; then the lists on screen
+    const now = () => tab.evaluate(() => {
+        const el = document.activeElement, open = [...document.querySelectorAll('ul.dropdown-context, ul.dropdown-context ul')].filter((ul) => ul.getClientRects().length).length;
+        return `${el.closest('.dropdown-context') ? el.innerText.trim() : el.getAttribute('aria-label') || el.tagName} ${open}`;
+    });
+    await tab.evaluate(() => { window.fv3Test.menuPart = ''; window.fv3Test.ran = []; });
+    // The menus of the clicks before fade out
+    await tab.waitForFunction(() => ![...document.querySelectorAll('ul.dropdown-context')].some((ul) => ul.getClientRects().length), null, { timeout: 5000 });
+    await icon.focus({ timeout: 5000 });
+    for (const [what, keys, ran] of [
+        ['the arrows, Home and End', [['Enter', 'one 1'], ['ArrowDown', 'two 1'], ['ArrowDown', 'more 1'], ['ArrowDown', 'one 1'], ['ArrowUp', 'more 1'], ['Home', 'one 1'], ['End', 'more 1']], ''],
+        ['the submenu', [['ArrowRight', 'three 2'], ['ArrowDown', 'four 2'], ['ArrowLeft', 'more 1'], ['Enter', 'three 2'], ['Escape', 'more 1'], ['Escape', `${folder} 0`]], ''],
+        ['Enter on an item', [['Space', 'one 1'], ['Enter', `${folder} 0`]], 'one'],
+        ['Space on an item of the submenu', [['Enter', 'one 1'], ['End', 'more 1'], ['Space', 'three 2'], ['End', 'four 2'], ['Space', `${folder} 0`]], 'four'],
+    ]) {
+        const wrong = [];
+        for (const [key, want] of keys) {
+            await tab.keyboard.press(key);
+            // An action closes the menu in 100 ms
+            if (want.endsWith(' 0')) await tab.waitForTimeout(300);
+            const got = await now();
+            if (got !== want) wrong.push(`${key} went to ${got}, not ${want}`);
+        }
+        const did = await tab.evaluate(() => window.fv3Test.ran.splice(0).join(' and '));
+        check(!wrong.length && did === ran, `${where}: ${folder}'s menu from the keyboard, ${what} (the focus, then the lists on screen): ${wrong.join('; ')}; it ran ${did || 'nothing'}, not ${ran || 'nothing'}`);
+    }
+    // Down twice with no up between is a key held down
+    for (let i = 0; i < 3; i++) await tab.keyboard.down('Enter');
+    await tab.keyboard.up('Enter');
+    const held = [await now(), await tab.evaluate(() => window.fv3Test.ran.join())];
+    check(same(held, ['one 1', '']), `${where}: Enter held on ${folder}'s icon left the focus at ${held[0]} and ran ${held[1] || 'nothing'}`);
+    await tab.keyboard.press('Tab');
+    const [after, inMenu] = [await now(), await icon.evaluate((el) => el === document.activeElement || !!document.activeElement.closest('.dropdown-context'))];
+    check(after.endsWith(' 0') && !inMenu, `${where}: Tab in ${folder}'s menu went to ${after}`);
+}
+
 async function reads(tab, roots, what) {
     const faint = await settled(tab, (roots) => window.fv3Test.faint(roots), roots);
     check(!faint.length, `${what}: text with a contrast below 3: ${faint.slice(0, 6).join(', ')}${faint.length > 6 ? ` and ${faint.length - 6} more` : ''}`);
@@ -980,7 +1021,10 @@ async function fv3Steps(tab, v) {
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
     // On the page as drawn: leaving 7.4.1's Dashboard runs Unraid's beforeunload, which throws without the API (DashStats.page)
     if (flashView(v)) await reloadsPaintFolders(tab, v);
-    if (menuView(v)) await menuRunsOneAction(tab, v);
+    if (menuView(v)) {
+        await menuRunsOneAction(tab, v);
+        await menuFromKeyboard(tab, v);
+    }
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);

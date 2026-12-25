@@ -779,6 +779,10 @@ input.fv3-switch-box:disabled ~ .switch-button-label { pointer-events: none; }
 input.fv3-switch-box:focus-visible ~ .switch-button-background { outline: 2px solid currentColor; outline-offset: 2px; }
 /* Unraid takes the ring off every button */
 :is(.fv3-page-tabs, .fv3-page-panel, div.canvas > form, .dialogCustomAction ~ .ui-dialog-buttonpane, .folder-name-sub, .folder-showcase-outer, .fv3-banner) :is(button, input[type="button"], input[type="submit"]):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* Round the picture: the button is as wide as its margin, and in a line of text it is not a rectangle */
+:is(.folder-hand, .fv3-folder-hand, .item [role="button"]):focus-visible { outline: none; }
+:is(.folder-hand, .fv3-folder-hand, .item [role="button"]):focus-visible > img,
+.fv3-row-handle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* === Container/VM status indicator (Only icon preview, preview_status setting) === */
 
