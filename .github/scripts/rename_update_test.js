@@ -109,11 +109,12 @@ const cases = (title, list) => list.forEach(([label, want, loads, more]) => { co
 
 cases('followed', [
     ['a new name, with another container on its image', 'app-db2', [{ 'app-db': 'redis', cache: 'redis' }, { 'app-db2': 'redis', cache: 'redis' }]],
-    ['a new name after a load on which it was gone', 'app-db2', [{ 'app-db': 'redis', cache: 'redis' }, { cache: 'redis' }, { 'app-db2': 'redis', cache: 'redis' }]],
+    ['a new name after a load on which it was gone', 'app-db2', [{ 'app-db': D('a'), cache: 'redis' }, { cache: 'redis' }, { 'app-db2': D('a'), cache: 'redis' }]],
     ['a new name after a load on which Docker gave no containers', 'app-db2', [{ 'app-db': 'redis' }, {}, { 'app-db2': 'redis' }]],
     ['a new name and new data folders at once', 'new', [{ 'app-db': D('a'), b: D('b') }, { new: D('c'), b: D('b') }]],
     ['a new name after its image got another tag', 'app-db2', [{ 'app-db': 'redis:6' }, { 'app-db': 'redis:7', old: 'redis:6' }, { 'app-db2': 'redis:7', old: 'redis:6' }]],
     ['a new name and another tag at once, by its data folders', 'app-db2', [{ 'app-db': D('a', { image: 'mariadb:10' }) }, { 'app-db2': D('a', { image: 'mariadb:11' }) }]],
+    ['a new name and a version with a command of its own, by its data folders', 'new', [{ 'app-db': D('a', { image: 'nextcloud:28' }) }, { new: D('a', { image: 'nextcloud:29', cmd: ['start'] }) }]],
     ['two on one image renamed at once, each by its data folders', 'one2', [{ 'app-db': D('a'), two: D('b') }, { two2: D('b'), one2: D('a') }]],
     ['back under a new name, a neighbour gone meanwhile', 'app-db2', [{ 'app-db': D('a'), cache: D('b') }, { cache: D('b') }, {}, { x: 'img/x' }, { x: 'img/x', 'app-db2': D('a') }]],
     ['the name of a container that was there, on its image', 'cache', [{ 'app-db': D('a'), cache: D('b') }, { cache: D('a') }]],
@@ -142,6 +143,8 @@ cases('keeps its place', [
     ['gone after one on its image, which then comes back', 'app-db', [{ 'app-db': 'redis', cache: 'redis' }, { 'app-db': 'redis' }, { x: 'img/x' }, { x: 'img/x', cache: 'redis' }]],
     ['of two new names neither is taken, not even once the other is gone', 'app-db', [{ 'app-db': 'redis' }, { one: 'redis', two: 'redis' }, { two: 'redis' }]],
     ['gone, then a new container on its image with other data folders', 'app-db', [{ 'app-db': D('a') }, { x: 'img/x' }, { x: 'img/x', new: D('c') }]],
+    ['gone, then a new container on its image, neither with data folders', 'app-db', [{ 'app-db': 'redis' }, { x: 'img/x' }, { x: 'img/x', new: 'redis' }]],
+    ['renamed to the name of a neighbour in another folder, which got a new one', 'app-db', [{ 'app-db': D('a'), cache: D('b') }, { cache: D('a'), new: D('b') }], { other: 'cache' }],
     ['one with its data folders and another command', 'app-db', [{ 'app-db': D('a'), cron: D('a', { cmd: ['cron.sh'] }) }, { cron: D('a', { cmd: ['cron.sh'] }) }]],
     ['its stack down, others up on its image, by Compose or not', 'app-db', [{ 'app-db': C('app', 'db'), cache: C('shop', 'cache') }, { cache: C('shop', 'cache') }, { 'shop-db': C('shop', 'db'), plain: 'redis' }]],
     ['uninstalled, then a stack with its image', 'app-db', [{ 'app-db': 'redis' }, { 'shop-db': C('shop', 'db') }]],
@@ -249,7 +252,7 @@ for (const [label, a, b, equal] of [
     ['another image on that registry', M('nas:5000/redis', B('/mnt/user/a')), M('nas:5000/valkey', B('/mnt/user/a')), false],
     ['the same folders in another order, one with the Docker socket', M('redis', B('/mnt/user/a'), B('/boot/b', '/b')), M('redis', B('/boot/b', '/b'), B('/var/run/docker.sock', '/s'), B('/mnt/user/a')), true],
     ['another folder in the container', M('redis', B('/mnt/user/a')), M('redis', B('/mnt/user/a', '/other')), false],
-    ['another command', M('redis', B('/mnt/user/a')), { ...M('redis', B('/mnt/user/a')), Args: ['-c', 'y'] }, false],
+    ['another command', M('redis', B('/mnt/user/a')), { ...M('redis', B('/mnt/user/a')), Args: ['-c', 'y'] }, true],
     ['the same named volume', M('redis', V('db')), M('redis', V('db')), true],
     ['another named volume', M('redis', V('db')), M('redis', V('db2')), false],
 ]) {

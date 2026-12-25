@@ -27,9 +27,9 @@ window.fv3FollowContainers = window.fv3FollowContainers || ((folders, containers
         const a = known[name], b = now[name];
         return !!a && (sameService(a, b) || (same(a, b, 'data') && (!!b.data || same(a, b, 'image'))));
     };
-    // An image alone does not prove that it is not `from` under the name of one that was deleted
-    const isAnother = (from, to) => !sameService(known[from], now[to])
-        && ((now[to].data && isItself(to)) || Object.values(known).some(origin => sameService(origin, now[to])));
+    // By its Compose service or data folders `to` is another one that is known, not `from`. An image alone does not prove that
+    const isAnother = (from, to) => !sameService(known[from], now[to]) && Object.entries(known).some(([name, origin]) => sameService(origin, now[to])
+        || (now[to].data && same(origin, now[to], 'data') && (name === to || !same(known[from], now[to], 'data'))));
     const namesOf = (name) => (isNew(name) && !isItself(name) ? [] : known[name].was || []);
     const left = new Set(Object.keys(known).filter(name => !now[name])), free = new Set(Object.keys(now).filter(name => !listed.has(name)));
     const follow = (from, to) => { renamed[from] = to; left.delete(from); free.delete(to); };
@@ -39,15 +39,18 @@ window.fv3FollowContainers = window.fv3FollowContainers || ((folders, containers
         const to = now[name] || known[name] ? [] : [...free].filter(n => namesOf(n).includes(name));
         if (to.length === 1) follow(name, to[0]);
     }
+    // One that `docker compose run` made has the data folders of its service
+    const hasData = (a, b) => a.data && same(a, b, 'data') && !(a.service && !b.service && same(a, b, 'project'));
     const rules = [
         // Its Compose service
         (a, b) => sameService(a, b),
         // Its Compose files, the project renamed
         (a, b, came) => came && a.service && a.dir && same(a, b, 'dir', 'files', 'service', 'number'),
-        // Its image, command and data folders. One that `docker compose run` made has those of its service
-        (a, b) => a.data && same(a, b, 'data') && !(a.service && !b.service && same(a, b, 'project')),
-        // Its image, in the same project or both in none; made again later on, not with other data folders
-        (a, b, came) => came && same(a, b, 'project', 'number', 'image') && (!a.gone || same(a, b, 'data')),
+        // Its image and data folders, first with its command too: another version can have its own
+        (a, b) => hasData(a, b) && same(a, b, 'command'),
+        (a, b) => hasData(a, b),
+        // Its image, in the same project or both in none, from one load to the next: later on it can be a new one
+        (a, b, came) => came && !a.gone && same(a, b, 'project', 'number', 'image'),
     ];
     for (const rule of rules) {
         const fits = (from, to) => (!known[from].gone || (isNew(to) && !isItself(to))) && !isAnother(from, to) && rule(known[from], now[to], isNew(to));
