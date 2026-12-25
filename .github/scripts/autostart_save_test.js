@@ -103,6 +103,28 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const refused = await save({ reject: { status: 400, responseJSON: { error: 'Invalid payload' } } }, 'custom');
     check('a refused save shows the server\'s reason', refused.dialogs === 1 && refused.dialog.type === 'error' && refused.dialog.text.startsWith('Failed to save start order: Invalid payload') && refused.reads === 1, refused);
 
+    // app-b switched off, and Apply clicked twice as fast as a double click does
+    await run('fv3LoadAutostart()');
+    $('.fv3-as-item[data-name="app-b"] .fv3-as-toggle').prop('checked', false);
+    reply = { success: true, mode: 'folder', sequence: [] };
+    calls.length = 0;
+    await Promise.all([run('fv3SubmitAutostart()'), run('fv3SubmitAutostart()')]);
+    const removals = calls.filter((c) => c === 'POST UpdateConfig.php').length;
+    check("a double click on Apply sends Unraid's own handler each change once", removals === 1, removals);
+
+    // Coming back to the tab reads the file again: a switch flipped meanwhile stays flipped, an untouched tab is drawn anew
+    for (const flip of [true, false]) {
+        await run('fv3LoadAutostart()');
+        file.autostart.push({ name: 'app-c', wait: 0 });
+        const read = run('fv3LoadAutostart(true)');
+        if (flip) $('.fv3-as-item[data-name="app-a"] .fv3-as-toggle').prop('checked', false);
+        await read;
+        const got = [$('.fv3-as-item[data-name="app-a"] .fv3-as-toggle').prop('checked'), names('#fv3-as-rows .fv3-as-item').join()];
+        check(flip ? 'a switch flipped while the tab is read again stays flipped' : 'with nothing changed the tab shows the file as it is now', same(got, flip ? [false, 'app-a,app-b'] : [true, 'app-a,app-b,app-c']), got);
+        file.autostart.pop();
+    }
+    await run('fv3LoadAutostart()');
+
     // The same Apply through jQuery's own ajax: script.php's rule turns the empty 200 into the failure the tab shows
     $.ajax = realAjax;
     fakeXhr(w, () => ({ status: 200, body: '' }));

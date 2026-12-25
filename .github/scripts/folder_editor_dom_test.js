@@ -50,6 +50,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         const d = $.Deferred();
         if (url.includes('/server/read.php')) d.resolve(JSON.stringify(folders));
         else if (url.includes('/server/read_info.php')) d.resolve(JSON.stringify(info));
+        else if (url.includes('/server/read_settings.php') && w.fv3tSettings) d.resolve(JSON.stringify(w.fv3tSettings));
         else d.reject({ status: 404 });
         return d;
     };
@@ -61,7 +62,9 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         bodies.push([name, body]);
         return answers[name] || { status: 200, body: '{"success":true}', type: 'application/json' };
     });
-    w.fetch = async (url) => new Response(JSON.stringify(String(url).includes('read_settings.php') ? settings : {}));
+    // null: the server cannot read them
+    w.fv3tSettings = settings;
+    w.fetch = async (url) => (String(url).includes('read_settings.php') ? new Response(w.fv3tSettings ? JSON.stringify(w.fv3tSettings) : '', { status: w.fv3tSettings ? 200 : 500 }) : new Response('{}'));
     $.i18n = (key) => key;
     run(scriptHelpers(read('langs/script.php')));
     // Unraid's dialog: what it was given, and the callback its OK button runs
@@ -121,11 +124,21 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         usesDefaults: () => form.use_global_defaults.checked,
         // The button a browser clicks when Enter is pressed in a text field: the form's first submit button, shown or not
         enter: () => [...form.elements].find((el) => el.type === 'submit').value,
+        settingsRead: (on) => { w.fv3tSettings = on ? settings : null; },
+        // The rows as drawn, with what they are switched to: "name", "name hidden", "(name)" for one not in the folder
+        rows: () => [...doc.querySelectorAll('table.sortable input.container-switch')].map((el) => (el.checked ? `${el.value}${el.closest('tr').querySelector('.preview-switch').checked ? ' hidden' : ''}` : `(${el.value})`)).join(', '),
+        hide: (name, on = true) => change(doc.querySelector(`table.sortable input.preview-switch[value="${name}"]`), on),
+        // A drag of <name>'s row to the top of the list
+        toTop: (name) => { const tr = doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr'); tr.parentElement.prepend(tr); },
+        // Apply clicked twice, as fast as a double click does, and once more while the tab's page is still loading
+        saveTwice: async () => { const before = posts.length; await Promise.all([run('submitForm')(form), run('submitForm')(form)]); await run('submitForm')(form); return posts.slice(before); },
         // The folder the last Save sent
         savedFolder: () => JSON.parse(new w.URLSearchParams(bodies.filter(([n]) => ['update.php', 'create.php'].includes(n)).pop()?.[1] || '').get('content') || 'null'),
         // Submits the form as Save does: the requests it sent, the dialogs it showed, whether it went back to the tab, and
         // whether it had once the dialog left up was closed
         save: async () => {
+            // jsdom never leaves the page: a Save after one that did starts as the browser's Back does
+            w.dispatchEvent(new w.Event('pageshow'));
             const [sent, shown, before] = [posts.length, errors.length, left];
             w.swal.closed = null;
             await run('submitForm')(form);
@@ -170,11 +183,69 @@ const check = (label, ok, detail) => {
 
     e.typeRegex('^plex');
     const ticked = e.row('immich_server');
-    check('a regex edit rebuilds the list and resets the tick', ticked.held && !ticked.checked, ticked);
-    check('the held row ticked before the regex edit stays shown', ticked.visible, ticked);
+    check('a held row ticked before a regex edit stays ticked and shown', ticked.checked && !ticked.disabled && ticked.visible, ticked);
     check('a held row never ticked stays hidden after the regex edit', !e.row('immich_postgres').visible);
     check("the edited regex captures its match", e.row('plex').checked && e.row('plex').disabled, e.row('plex'));
     check('no errors after the edits', e.errors.length === 0, e.errors);
+
+    // What the user switched and dragged, through each key typed in the regex field
+    {
+        const own = { A: { name: 'Apps', regex: '', containers: ['web', 'db', 'cache'], hidden_preview: ['db'] } };
+        const ed = await openEditor({ id: 'A', folders: own, containers: ['cache', 'db', 'plex', 'sonarr', 'web'] });
+        check('a folder opens on its members in their order, then the rest by name', ed.rows() === 'web, db hidden, cache, (plex), (sonarr)', ed.rows());
+        ed.tick('web', false); ed.tick('sonarr'); ed.hide('cache'); ed.toTop('cache');
+        for (const value of ['p', 'pl', 'plex']) ed.typeRegex(value);
+        const typed = ed.rows();
+        check('switches and order set before typing a regex are still set after it', typed === 'plex, cache hidden, db hidden, sonarr, (web)', typed);
+        ed.hide('plex');
+        ed.typeRegex('ple('); ed.typeRegex('ple');
+        check('a row the regex picks keeps its Hide preview while the regex does not compile', ed.rows() === 'plex hidden, cache hidden, db hidden, sonarr, (web)', ed.rows());
+        ed.tick('cache', false); ed.tick('cache');
+        ed.typeRegex('');
+        check('a row switched off and on again starts without Hide preview, after a regex edit too', ed.rows() === 'cache, db hidden, sonarr, (plex), (web)', ed.rows());
+        await ed.save();
+        const s = ed.savedFolder();
+        check('Save sends what the table shows', JSON.stringify([s.containers, s.hidden_preview]) === '[["cache","db","sonarr"],["db"]]', s);
+    }
+    // A Compose stack that is down has no containers: they are still the folder's
+    for (const [type, known, raw] of [['docker', 'containerImages', 'img/web'], ['vm', 'containerIds', 'u-web']]) {
+        const own = { A: { name: 'Apps', regex: '', containers: ['web', 'gone <1>', 'db'], hidden_preview: ['gone <1>'], [known]: { web: raw, 'gone <1>': 'its-own' } } };
+        const ed = await openEditor({ id: 'A', type, folders: own, containers: ['db', 'web', 'plex'] });
+        const tag = ed.doc.querySelectorAll('.fv3-absent-tag');
+        check(`${type}: a member that does not exist now is shown in its place, and only it is marked`, ed.rows() === 'web, gone <1> hidden, db, (plex)' && tag.length === 1
+            && tag[0].closest('tr').textContent.includes('gone <1>') && tag[0].textContent.trim() === 'Does not exist now', [ed.rows(), ed.errors]);
+        ed.typeRegex('x'); ed.typeRegex('');
+        await ed.save();
+        const s = ed.savedFolder();
+        check(`${type}: a Save keeps it, its place, its Hide preview and what it is known by`, JSON.stringify([s.containers, s.hidden_preview, s[known]['gone <1>'], s[known].web]) === JSON.stringify([['web', 'gone <1>', 'db'], ['gone <1>'], 'its-own', raw]), s);
+        ed.tick('gone <1>', false);
+        await ed.save();
+        check(`${type}: switched off, it leaves the folder`, ed.savedFolder().containers.join() === 'web,db' && !ed.savedFolder().hidden_preview.length && !('gone <1>' in ed.savedFolder()[known]), ed.savedFolder());
+        ed.typeRegex('gone');
+        check(`${type}: and a regex does not pick it up again`, ed.rows() === 'web, db, (plex)', ed.rows());
+    }
+    {
+        const fresh = await openEditor({ containers: ['plex'], folders: {} });
+        fresh.setName('New');
+        const twice = await fresh.saveTwice();
+        check('a double click on Apply creates the folder once', twice.join() === 'create.php,sync_order.php', twice);
+        const refusedOnce = await openEditor({ containers: ['plex'], folders: {}, answers: { 'create.php': { status: 500, body: '{"error":"no"}', type: 'application/json' } } });
+        refusedOnce.setName('New');
+        await refusedOnce.save();
+        const again = await refusedOnce.save();
+        check('after a refused Save, Apply works again', again.posts.join() === 'create.php', again);
+    }
+    // The Defaults tab's settings cannot be read
+    {
+        const blind = await openEditor({ containers: ['plex'], folders: {}, settings: null });
+        const kept = await blind.save();
+        check('without them the editor says that it could not load, and does not save', !blind.loaded && kept.posts.length === 0 && kept.dialogs.length === 1 && kept.dialogs[0].includes('could not be loaded'), [blind.loaded, blind.errors, kept]);
+        const ed = await openEditor({ id: 'A', folders, containers: ['plex'] });
+        ed.settingsRead(false);
+        await ed.useDefaults();
+        const said = ed.errors.filter((x) => x.startsWith('swal')).join();
+        check('Use Global Defaults without them says so and is off again', !ed.usesDefaults() && said.includes('Could not load the settings.'), [ed.usesDefaults(), ed.errors]);
+    }
 
     const editor = (answers) => openEditor({ id: 'A', folders, containers: ['plex', 'sonarr'], answers });
     const saved = await (await editor({})).save();
@@ -296,6 +367,13 @@ const check = (label, ok, detail) => {
         await ed.useDefaults();
         check('else it drops them, so the Defaults tab decides', pickers(ed) === `${ORANGE}|#123456` && await colours(ed) === '|', [pickers(ed), await colours(ed)]);
         ed.reset(NAME);
+        for (const name of ['preview_status', 'preview_update_color', 'context', 'preview_text_width', 'update_column']) {
+            await ed.useDefaults();
+            const el = ed.doc.querySelector(`div.canvas > form [name="${name}"]`);
+            el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', { bubbles: true }));
+            check(`a change to ${name} unticks Use Global Defaults`, !ed.usesDefaults());
+        }
+        await ed.useDefaults();
         check('the box stays ticked until a colour is picked, a reset with none picked included', ed.usesDefaults() && (ed.pick(FOLDER, '#0000ff'), !ed.usesDefaults()), ed.usesDefaults());
         const fresh = await openEditor({ settings: defaults, containers: ['plex'], folders: {} });
         check("a new folder opens with the Defaults tab's switches and colour", fresh.loaded && pickers(fresh) === `${ORANGE}|#123456`, [pickers(fresh), fresh.errors]);

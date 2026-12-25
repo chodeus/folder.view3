@@ -71,7 +71,8 @@ const fillForm = () => {
 
 // Loads the page with these folders on the server, fills the form, clicks the button, confirms. `save`: what the settings save is
 // answered; `reloads`: whether the folder reads after the POSTs go through
-const apply = async (dockers, vms, answers, { save = OK, reloads = true } = {}) => {
+// `stored`: settings.json, null when it cannot be read; `fill`: what the user sets
+const apply = async (dockers, vms, answers, { save = OK, reloads = true, stored = {}, fill = fillForm } = {}) => {
     const posted = [];
     let reads = 0;
     fakeXhr(w, (method, url, body) => {
@@ -80,18 +81,20 @@ const apply = async (dockers, vms, answers, { save = OK, reloads = true } = {}) 
             posted.push({ file, fields: Object.fromEntries(new URLSearchParams(body)) });
             return file === 'update_settings_batch.php' ? save : answers.shift();
         }
-        if (file === 'read_settings.php') return { status: 200, body: '{}', ...JSON_HEAD };
+        if (file === 'read_settings.php') return stored ? { status: 200, body: JSON.stringify(stored), ...JSON_HEAD } : { status: 500, body: '' };
         reads++;
         if (posted.length && !reloads) return { status: 500, body: '{"error":"docker.json is unreadable"}', ...JSON_HEAD };
         const data = file === 'read_order.php' ? [] : url.includes('type=docker') ? dockers : vms;
         return { status: 200, body: JSON.stringify(data), ...JSON_HEAD };
     });
+    run('fv3LoadedSettings = null');
     await w.fv3tLoad();
-    fillForm();
-    dialogs.length = 0;
+    const atLoad = dialogs.splice(0).pop();
+    const shown = run('fv3CollectSettings()');
+    fill();
     w.$('#fv3-apply-defaults').trigger('click');
     await confirm(true);
-    return { posted, defaults: posted.filter((p) => p.file === 'apply_defaults.php'), dialog: dialogs[dialogs.length - 1], reads };
+    return { posted, defaults: posted.filter((p) => p.file === 'apply_defaults.php'), dialog: dialogs[dialogs.length - 1], reads, atLoad, shown };
 };
 
 (async () => {
@@ -122,6 +125,22 @@ const apply = async (dockers, vms, answers, { save = OK, reloads = true } = {}) 
         answer === '{"success":true}' && landed.preview === 2 && landed.use_global_defaults === true && landed.preview_text_width === '30%'
         && landed.preview_border_color === '#000000' && landed.preview_update_color === '#111111' && !('preview_update_folder_color' in landed)
         && unlocked.preview_update_color === '#00aa00' && unlocked.preview_update_folder_color === '#0000ff', { answer, landed, unlocked });
+
+    // Nothing saved yet: the form shows what a new folder gets, and one change saves that one alone
+    const one = await apply(DOCKERS, VMS, [OK, OK], { fill: () => w.$('select#dashboard-docker-layout').val('inset') });
+    const gets = run('fv3DefaultFolderSettings({})');
+    check('with nothing saved the Defaults tab shows what a new folder gets', one.shown.default_preview === String(gets.preview) && one.shown.default_context === String(gets.context)
+        && one.shown.default_context_graph === String(gets.context_graph) && one.shown.default_preview_status === gets.preview_status, [one.shown, gets]);
+    check('one changed setting is saved alone', one.posted[0].fields.settings === '{"dashboard_docker_layout":"inset"}', one.posted[0]);
+    const untouched = await apply(DOCKERS, VMS, [OK, OK], { stored: { default_preview: '0' }, fill: () => {} });
+    check('with no change nothing is saved, and a saved None stays None', untouched.posted.map((p) => p.file).join() === 'apply_defaults.php,apply_defaults.php' && JSON.parse(untouched.defaults[0].fields.settings).preview === 0, untouched.posted);
+    fillForm();
+    run('fv3CancelSettings()');
+    const reset = run('fv3CollectSettings()');
+    check('Reset takes back each change, also to a setting that was never saved', JSON.stringify(reset) === JSON.stringify(untouched.shown), [reset, untouched.shown]);
+    const unread = await apply(DOCKERS, VMS, [OK, OK], { stored: null });
+    check('settings that cannot be read are said at load, and neither saved over nor put on the folders', unread.posted.length === 0
+        && [unread.atLoad, unread.dialog].every((d) => d === 'error: Could not load the settings. Try refreshing the page.'), unread);
 
     const none = await apply({}, {}, [OK, OK]);
     check('a page that shows no folders still asks for both types: another tab may have made some since it loaded',

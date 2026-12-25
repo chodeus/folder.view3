@@ -720,7 +720,7 @@ Markdown="false"
                 </dd>
                 <blockquote class="inline_help">
                     <p data-i18n="[html]order-tooltip">
-                        Drag and drop rows to reorder containers within this folder. Check "Included" to add a container, "Hide Preview" to exclude it from the preview row. Editing the regex field will reset manual selections.
+                        Drag and drop rows to reorder containers within this folder. Check "Included" to add a container, "Hide Preview" to exclude it from the preview row.
                     </p>
                 </blockquote>
             </dl>
