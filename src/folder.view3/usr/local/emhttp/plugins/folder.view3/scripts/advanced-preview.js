@@ -71,12 +71,14 @@ window.hideAllTips = window.hideAllTips || (() => {
     $.each($.tooltipster.instances(), (i, instance) => instance.close());
 });
 
+// The autostart checkbox in the container's own row: on the Docker tab, for a container that Unraid manages
+const fv3RowAutostart = (shortId) => document.getElementById(`${shortId}-auto`);
+
+// The popup's switch was moved: the row's follows it, and Unraid saves that one
 window.advancedAutostart = window.advancedAutostart || ((el) => {
-    const outbox = $(el.target).parents('.preview-outbox')[0];
-    if (!outbox) return;
-    const m = outbox.className.match(/preview-outbox-([a-zA-Z0-9]+)/);
-    if (!m) return;
-    $(`#${m[1]}`).parents('.folder-element').find('.switch-button-background').click();
+    const m = el.target.closest('.preview-outbox')?.className.match(/preview-outbox-([a-zA-Z0-9]+)/);
+    const row = m && fv3RowAutostart(m[1]);
+    if (row && row.checked !== el.target.checked) $(row).siblings('.switch-button-background').click();
 });
 
 // Preview graphs: Chart.js 4 has no realtime scale, so fv3GraphLoop slides the x range (epoch ms) about 30 times a second.
@@ -421,7 +423,7 @@ window.fv3AttachAdvancedPreview = function({ triggerEl, ct, folder, id, containe
         return;
     }
 
-    let CPU = []; let MEM = []; let charts = []; let tootltipObserver; let tooltipResizeObserver; let chartHeightGuards = []; let stopGraphs; let blankClicks;
+    let CPU = []; let MEM = []; let charts = []; let tootltipObserver; let tooltipResizeObserver; let chartHeightGuards = []; let stopGraphs; let blankClicks; let tooltipBuilt = false;
     fv3Debug('createFolder', id, container_name_in_folder, 'Initialized CPU, MEM, charts, tootltipObserver for tooltip.');
 
     const envTab = fv3EnvTab(ct);
@@ -621,9 +623,17 @@ window.fv3AttachAdvancedPreview = function({ triggerEl, ct, folder, id, containe
                 fv3DebugWarn('tooltipster', ct.shortId, 'CPU text element for tootltipObserver not found.');
             }
 
-            if($(`.preview-outbox-${ct.shortId} .status-autostart`, tooltipDomEl).children().length === 1) {
-                fv3Debug('tooltipster', ct.shortId, 'Initializing switchButton and tabs for tooltip content.');
-                $(`.preview-outbox-${ct.shortId} .status-autostart > input[type='checkbox']`, tooltipDomEl).switchButton({ labels_placement: 'right', off_label: $.i18n('off'), on_label: $.i18n('on'), checked: !(ct.info.State.Autostart === false) });
+            const $autostart = $(`.preview-outbox-${ct.shortId} .status-autostart`, tooltipDomEl), $autostartBox = $autostart.children('input[type="checkbox"]');
+            const rowAutostart = fv3RowAutostart(ct.shortId);
+            // No row to save it through: the Dashboard, and a Compose or third-party container, which Unraid does not autostart
+            if (!rowAutostart) $autostart.text(ct.info.State.manager !== 'dockerman' ? '\u2013' : $.i18n(ct.info.State.Autostart === false ? 'off' : 'on'));
+            else if (tooltipBuilt) $autostartBox.switchButton('option', 'checked', rowAutostart.checked);
+            else $autostartBox.switchButton({ labels_placement: 'right', off_label: $.i18n('off'), on_label: $.i18n('on'), checked: rowAutostart.checked }).on('change', advancedAutostart);
+
+            // Every opening shows the same elements again
+            if (!tooltipBuilt) {
+                tooltipBuilt = true;
+                fv3Debug('tooltipster', ct.shortId, 'Initializing tabs for tooltip content.');
                 envTab.bind($(`.preview-outbox-${ct.shortId} .info-env`, tooltipDomEl));
                 $(`.preview-outbox-${ct.shortId} .info-section`, tooltipDomEl).tabs({
                     heightStyle: 'auto',
@@ -633,9 +643,6 @@ window.fv3AttachAdvancedPreview = function({ triggerEl, ct, folder, id, containe
                 });
                 // Tooltipster sized the popup while the disabled graph tabs still showed
                 instance.reposition();
-                $(`.preview-outbox-${ct.shortId} table > tbody div.status-autostart > input[type="checkbox"]`, tooltipDomEl).on("change", advancedAutostart);
-            } else {
-                 fv3DebugWarn('tooltipster', ct.shortId, 'Autostart switch placeholder not found as expected in tooltip.');
             }
             envTab.refresh();
 
