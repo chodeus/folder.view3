@@ -313,7 +313,7 @@ div.folder-preview-4 span.outer {
 }
 
 .info-ports a, .info-volumes a, .info-env a {
-    color: var(--blue-400, #6a9fd4);
+    color: var(--fv3-popup-link);
 }
 
 /* Graph Canvas Responsiveness */

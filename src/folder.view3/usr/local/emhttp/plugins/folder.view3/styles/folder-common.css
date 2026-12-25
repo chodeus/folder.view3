@@ -17,9 +17,10 @@
     --fv3-tooltip-action-pane-width: 220px;
     --tooltip-spacing: 5px;
 
-    /* The page's own colours; 7.0 has no such variables */
+    /* The page's own colours, or on 7.0, which has no such variables, the black and white themes' */
     --fv3-page-bg: var(--background-color, rgb(29, 27, 27));
     --fv3-page-text: var(--text-color, rgb(242, 242, 242));
+    --fv3-popup-link: var(--blue-400, #6a9fd4);
 
     /* Theme colors (theme-safe defaults) */
     --fv3-surface-tint: rgba(128, 128, 128, 0.1);
@@ -75,11 +76,14 @@
 :root.fv3-light {
     --fv3-page-bg: var(--background-color, rgb(242, 242, 242));
     --fv3-page-text: var(--text-color, rgb(28, 27, 27));
+    --fv3-popup-link: oklch(from var(--blue-400, #6a9fd4) min(l, 0.5) c h);
 }
 
-/* The popup's links: docker.css and dashboard.css give them a blue too pale for a light theme */
-.fv3-light :is(.info-ports, .info-volumes, .info-env) a {
-    color: color-mix(in srgb, var(--blue-400, #6a9fd4) 60%, black);
+/* Text in a colour of its own, --_accent: no paler on a light theme than can be read */
+:root.fv3-light :is(.fv3-page-tab-active, .fv3-scope-badge, .fv3-backup-danger .fv3-backup-group-label,
+    .fv3-global-defaults-toggle, .fv3-regex-held-toggle, .fv3-absent-tag, .fv3-label-claim, .fv3-regex-held-tag, .fv3-regex-overlap-tag,
+    .fv3-theme-active-label, .fv3-update-available, .fv3-update-current, .fv3-log-success, .fv3-log-error, .fv3-log-warning) {
+    color: oklch(from var(--_accent) min(l, 0.5) c h);
 }
 
 /* Unraid 7.2+ only: 7.0 and 7.1 (each page in .tabs) place the title's view switch and pull the table up by its own margins */
