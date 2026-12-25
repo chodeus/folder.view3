@@ -5,7 +5,8 @@
 // Each switch on screen: its field, what a save would send, and what its knob (and Unraid's word beside it) shows
 const readSwitches = () => [...document.querySelectorAll('.switch-button-background, input.fv3-toggle')].filter((el) => el.getClientRects().length).map((el) => {
     const box = el.matches('input') ? el : el.parentElement.querySelector('input[type="checkbox"]');
-    const state = { field: box.name || box.id, saved: box.checked, unraids: el !== box };
+    // The table rows' switches share one name: their place among the page's checkboxes tells them apart
+    const state = { field: box.name || box.id, at: [...document.querySelectorAll('input[type="checkbox"]')].indexOf(box), saved: box.checked, unraids: el !== box };
     // FV3's own styles have a knob and no word
     if (el === box) return { ...state, shown: new DOMMatrix(getComputedStyle(el, '::before').transform).m41 > 0 };
     const track = el.getBoundingClientRect(), knob = el.firstElementChild.getBoundingClientRect(), real = box.getBoundingClientRect();
@@ -24,8 +25,8 @@ module.exports = ({ check, load, press, settled }) => {
     // Every switch on screen is a checkbox to a screen reader and shows what it saves, and no field is without a name
     async function reached(tab, root, where) {
         const seen = await settled(tab, readSwitches);
-        const boxes = await tab.getByRole('checkbox').evaluateAll((all) => all.filter((el) => el.matches('.fv3-checkbox')).map((el) => el.name || el.id));
-        const lost = seen.filter((s) => !boxes.includes(s.field)).map((s) => s.field);
+        const boxes = await tab.getByRole('checkbox').evaluateAll((all) => all.map((el) => [...document.querySelectorAll('input[type="checkbox"]')].indexOf(el)));
+        const lost = seen.filter((s) => !boxes.includes(s.at)).map((s) => `${s.field} (checkbox ${s.at + 1} of the page)`);
         check(seen.length && !lost.length, `${where}: of ${seen.length} switches on screen a screen reader misses ${lost.join(', ')}`);
         const wrong = seen.filter((s) => s.shown !== s.saved).map((s) => `${s.field} is ${told(s)}`);
         check(!wrong.length, `${where}: ${wrong.join('; ')}`);
