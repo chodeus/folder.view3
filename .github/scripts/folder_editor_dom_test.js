@@ -95,7 +95,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
     const inline = (el, attr) => run(`(function (event) { ${el.getAttribute(attr)} })`).call(el, { preventDefault() {} });
     const shown = (el) => { for (let x = el; x; x = x.parentElement) if (x.style.display === 'none') return false; return true; };
     return {
-        doc, errors, row, toggle, loaded: run('fv3FolderLoaded'),
+        doc, errors, row, toggle, inline, loaded: run('fv3FolderLoaded'),
         show: (on) => change(toggle.querySelector('input'), on),
         tick: (name, on = true) => change(doc.querySelector(`table.sortable input.container-switch[value="${name}"]`), on),
         // The warning under the regex field as shown; '' while it is hidden
@@ -260,12 +260,14 @@ const check = (label, ok, detail) => {
         check('Save sends the order set by keyboard', ed.savedFolder().containers.join() === 'web,cache,db', ed.savedFolder().containers);
 
         const icon = ed.at('db', 'span[role="button"]');
+        const field = ed.doc.querySelector('div.canvas > form').icon;
         let set = 0;
-        icon.addEventListener('click', () => { set++; });
+        icon.addEventListener('click', () => ed.inline(icon, 'onclick'));
+        ed.doc.defaultView.jQuery(field).on('input', () => { if (field.value === icon.querySelector('img').src) set++; field.value = ''; });
         icon.focus();
         const pressed = ['Enter', ' ', 'a'].map((key) => { ed.key(key); ed.key(key, 'keydown', { repeat: true }); ed.key(key, 'keyup'); return set; });
-        check("a row's picture is a button that says what it does, and Enter and Space press it, once each", icon.getAttribute('aria-label') === "Use as the folder's icon: db"
-            && ed.doc.activeElement === icon && icon.getAttribute('onclick') === 'setIconAsContainer(this)' && `${icon.tabIndex} ${pressed}` === '0 1,2,2', [icon.outerHTML.slice(0, 200), pressed]);
+        check("a row's picture is a button that says what it does, and Enter and Space each set it as the folder's icon, once", icon.getAttribute('aria-label') === "Use as the folder's icon: db"
+            && ed.doc.activeElement === icon && `${icon.tabIndex} ${pressed}` === '0 1,2,2', [icon.outerHTML.slice(0, 200), pressed]);
     }
     // A Compose stack that is down has no containers: they are still the folder's
     for (const [type, known, raw] of [['docker', 'containerImages', 'img/web'], ['vm', 'containerIds', 'u-web']]) {
