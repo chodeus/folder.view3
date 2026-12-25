@@ -246,7 +246,6 @@
         refocus();
     }
 
-
     const toggleStyles = [
         { id: 'default', label: 'Unraid Default', desc: 'Standard Unraid toggle switch' },
         { id: 'flat', label: 'Flat', desc: 'Flat minimal with square knob' },
