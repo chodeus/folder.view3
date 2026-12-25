@@ -1,6 +1,6 @@
 <?php
-// php .github/scripts/post_answers_test.php [plugin-dir] — every POST endpoint, run as its own process on four states of the config folder,
-// answers JSON when it succeeds and never after a write that failed: langs/script.php reads any other success as a POST Unraid dropped
+// php .github/scripts/post_answers_test.php [plugin-dir] — every POST endpoint, as its own process on four states of the config folder, answers JSON when it succeeds and
+// never after a failed write (langs/script.php reads any other success as a POST Unraid dropped); and read_css_config.php tells a damaged file from none
 $fv3tPlugin = $argv[1] ?? dirname(__DIR__, 2) . '/src/folder.view3/usr/local/emhttp/plugins/folder.view3';
 $fv3tTmp = realpath(sys_get_temp_dir()) . '/fv3-post-answers-test-' . bin2hex(random_bytes(4));
 
@@ -49,13 +49,13 @@ $prepare = function (?array $files) use ($configDir, $dockerManDir, $fv3tTmp, $w
     if ($files === []) mkdir($configDir);
 };
 // One POST to a shipped endpoint as its own process (it exits, and its require is an absolute Unraid path): [status, body]
-$post = function (string $name, array $fields) use ($fv3tPlugin, $fv3tTmp, $configDir, $dockerManDir): array {
+$post = function (string $name, array $fields, string $method = 'POST') use ($fv3tPlugin, $fv3tTmp, $configDir, $dockerManDir): array {
     $copy = "$fv3tTmp/$name";
     file_put_contents($copy, str_replace('require_once("/usr/local/emhttp/plugins/folder.view3/server/lib.php");',
         'require_once(' . var_export("$fv3tPlugin/server/lib.php", true) . '); $configDir = ' . var_export($configDir, true) . '; $fv3DockerManDir = ' . var_export($dockerManDir, true) . ';',
         file_get_contents("$fv3tPlugin/server/$name"), $swapped));
     if ($swapped !== 1) throw new RuntimeException("$name: the lib.php require was not found");
-    $boot = '$_SERVER["DOCUMENT_ROOT"] = ' . var_export("$fv3tTmp/docroot", true) . '; $_SERVER["REQUEST_METHOD"] = "POST"; $_POST = ' . var_export($fields, true) . ';'
+    $boot = '$_SERVER["DOCUMENT_ROOT"] = ' . var_export("$fv3tTmp/docroot", true) . '; $_SERVER["REQUEST_METHOD"] = ' . var_export($method, true) . '; $_POST = ' . var_export($fields, true) . ';'
         . ' register_shutdown_function(function () { fwrite(STDERR, (string)(http_response_code() ?: 200)); });'
         . ' include ' . var_export($copy, true) . ';';
     $proc = proc_open([PHP_BINARY, '-d', 'display_errors=0', '-r', $boot], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
@@ -139,6 +139,15 @@ foreach (['a saved setup' => $silent, 'a fresh install' => array_diff($silent, [
 $check('the nine endpoints that used to answer nothing answer {"success":true} when the save goes through, create.php with the new id', $wrong === [], $wrong);
 $check('a theme that is not there is still a 404, not a success', [$answers['a fresh install | toggle_theme.php | as sent'][0], $answers['a fresh install | delete_theme.php | as sent'][0]] === ['404', '404'],
     [$answers['a fresh install | toggle_theme.php | as sent'], $answers['a fresh install | delete_theme.php | as sent']]);
+
+$css = '{"page_presets":{},"user_notes":"mine"}';
+$reads = [];
+foreach (['no file' => null, 'an empty file' => '', 'a config' => $css, 'a file cut off mid-write' => '{"user_notes":"mi', 'no object in it' => '5'] as $what => $contents) {
+    $prepare($setups['a saved setup'] + ($contents === null ? [] : ['css-config.json' => $contents]));
+    $reads[$what] = implode(' ', $post('read_css_config.php', [], 'GET'));
+}
+$check('read_css_config.php gives the config as it was saved, {} when there is none yet, and null for a damaged file',
+    array_values($reads) === ['200 {}', '200 {}', "200 $css", '200 null', '200 null'], $reads);
 
 // A write that fails must not be followed by fv3_ok(): the folder config made read-only, in a read-only folder. The lock
 // file is there from an earlier save, so the lock is taken and the write is what fails (folder_lock_test.php has the other case)

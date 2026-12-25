@@ -747,8 +747,7 @@ window.fv3RmFolder = (type, globalFolders, loadlist, id) => {
         html: true,
         showCancelButton: true,
         confirmButtonText: $.i18n('yes-delete'),
-        cancelButtonText: $.i18n('cancel'),
-        showLoaderOnConfirm: true
+        cancelButtonText: $.i18n('cancel')
     },
     async (c) => {
         if (!c) { setTimeout(loadlist, 0); return; }

@@ -858,12 +858,15 @@
         return $discard(['applied' => $applied]);
     }
 
+    // 'null' for a file that cannot be read or holds no JSON config: the page must not take it for an empty one and save over it
     function readCssConfig() : string {
         global $configDir;
         $path = "$configDir/css-config.json";
-        if (!file_exists($path)) return '{}';
-        $raw = file_get_contents($path);
-        return ($raw !== false && json_decode($raw) !== null) ? $raw : '{}';
+        $raw = file_exists($path) ? @file_get_contents($path) : '';
+        if (is_string($raw) && trim($raw) === '') return '{}';
+        if (is_string($raw) && is_array(json_decode($raw, true))) return $raw;
+        fv3_error_log('read_css_config', 'css-config.json is unreadable or corrupt');
+        return 'null';
     }
 
     function readCssDefaults() : array {

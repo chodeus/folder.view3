@@ -196,7 +196,7 @@ const fv3ImportFolderMap = async (content, type) => {
     const warnings = fv3ImportWarnings(outcome);
     // listed in the file's order, not the last-first order VM folders are saved in
     if (showBatchErrors(type === 'vm' ? [...failed].reverse() : failed, { key: 'import-folders-failed', text: 'These folders could not be imported: $1' }, null, warnings)) return;
-    if (warnings) { swal({ title: fv3I18nOr('warning', 'Warning'), text: warnings, type: 'warning' }); } else { swal.close(); }
+    if (warnings) { fv3NextSwal({ title: fv3I18nOr('warning', 'Warning'), text: warnings, type: 'warning' }); } else { swal.close(); }
 };
 
 const importDocker = () => {
@@ -335,7 +335,7 @@ const clearFolders = (type, id) => {
         populateTable();
         if (!showBatchErrors(failed,
             { key: 'clear-folders-failed', text: 'These folders could not be deleted: $1' },
-            { key: 'delete-folder-failed', text: 'Could not delete folder "$1": $2' })) { swal.close(); }
+            { key: 'delete-folder-failed', text: 'Could not delete folder "$1": $2' })) { fv3CloseSwal(); }
     });
 };
 
@@ -584,7 +584,7 @@ $('#fv3-apply-defaults').on('click', function() {
         const reloaded = await populateTable();
         const stale = reloaded ? '' : fv3I18nOr('folder-data-load-failed', 'Could not load folder data. Try refreshing the page.');
         if (showBatchErrors(failed, { key: 'defaults-not-applied', text: 'Defaults were not applied to these folders: $1' }, null, stale) || !reloaded) return;
-        swal({ title: fv3I18nOr('done', 'Done'), text: fv3I18nOr('defaults-applied', 'Defaults applied to all folders.'), type: 'success', timer: 1500 });
+        fv3NextSwal({ title: fv3I18nOr('done', 'Done'), text: fv3I18nOr('defaults-applied', 'Defaults applied to all folders.'), type: 'success', timer: 1500 });
     });
 });
 
@@ -609,7 +609,7 @@ window.fv3ExportAll = fv3ExportAll;
 
 const fv3ImportFolderExport = async (content, type) => {
     // Replace the choice modal rather than close it: a swal reopened inside close()'s hide timer is blanked
-    swal({ title: fv3I18nOr('importing-folders', 'Importing folders…'), text: '', showConfirmButton: false });
+    fv3NextSwal({ title: fv3I18nOr('importing-folders', 'Importing folders…'), text: '', showConfirmButton: false });
     try {
         await fv3ImportFolderMap(content, type);
     } catch (err) {
@@ -721,7 +721,7 @@ const fv3ImportForeignBundle = async (text, type) => {
         if (result.error) { fv3SwalError(fv3ForeignError(result.error), 'SETTINGS'); return; }
         const added = Object.values(result.report.types).reduce((n, r) => n + r.folders.length, 0);
         populateTable();
-        swal(fv3ImportedDialog(fv3I18nOr('foreign-imported-title', 'Imported'), fv3I18nOr('foreign-imported', '$1 folders imported.', added), result));
+        fv3NextSwal(fv3ImportedDialog(fv3I18nOr('foreign-imported-title', 'Imported'), fv3I18nOr('foreign-imported', '$1 folders imported.', added), result));
     });
 };
 
@@ -757,6 +757,7 @@ $('#fv3-import-all').on('change', function() {
                 document.querySelectorAll('.sweet-alert button.fv3-choice').forEach(b => {
                     b.addEventListener('click', () => fv3ImportFolderExport(parsed, b.dataset.fv3Type));
                 });
+                document.querySelector('.sweet-alert button.fv3-choice').focus();
                 return;
             }
             const items = [];
@@ -792,8 +793,8 @@ $('#fv3-import-all').on('change', function() {
                     fv3SwalError(result.error, 'SETTINGS');
                 } else {
                     const dialog = fv3ImportedDialog(fv3I18nOr('restored', 'Restored'), fv3I18nOr('items-restored', '$1 items restored.', (result.restored || []).length), result);
-                    // a warning waits to be read before the reload; a plain success reloads by itself
-                    if (dialog.type === 'warning') { swal(dialog, () => location.reload()); } else { swal({ ...dialog, timer: 2000 }); setTimeout(function() { location.reload(); }, 2000); }
+                    // A warning waits to be read before the reload; its answer goes to a plain function, as Unraid's swal tells no arrow one of Escape
+                    if (dialog.type === 'warning') { fv3NextSwal(dialog, function(ok) { location.reload(); }); } else { fv3NextSwal({ ...dialog, timer: 2000 }); setTimeout(function() { location.reload(); }, 2000); }
                 }
             });
         } catch (err) {
@@ -1132,7 +1133,7 @@ const fv3SubmitAutostart = async () => {
         if (!saved || typeof saved !== 'object') throw new Error('update_autostart.php returned no JSON answer');
         await fv3LoadAutostart();
         // `warning`: the mode and sequence were saved, but a wait edit or the start order could not be applied
-        swal(saved.warning
+        fv3NextSwal(saved.warning
             ? { title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('autostart-partly-applied', 'Saved, but not everything could be applied: $1', saved.warning), type: 'warning' }
             : { title: fv3I18nOr('saved', 'Saved'), text: fv3I18nOr('autostart-saved', 'Start order saved and applied.'), type: 'success', timer: 1800 });
     } catch (e) {

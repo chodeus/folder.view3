@@ -838,11 +838,15 @@ async function view(browser, kind, theme, [width, height], page, steps) {
     return v.drew;
 }
 
-// The page as the theme's stylesheet draws it, or the view fails
-async function load(tab, { where, page, theme }) {
-    // The browsers report the left page's requests the navigation cuts off (Unraid's 6 s Report.php post) as failed; they are not
+// Before the page is left: the browsers report the requests that cuts off as failed (Unraid's 6 s Report.php post, an answer never read)
+function leaves(tab) {
     tab.left = new Set(tab.inflight);
     tab.leaving = true;
+}
+
+// The page as the theme's stylesheet draws it, or the view fails
+async function load(tab, { where, page, theme }) {
+    leaves(tab);
     const loaded = await tab.goto(`${base}/${page}`);
     if (loaded?.status() !== 200) throw new Error(`/${page} answered ${loaded?.status()}`);
     check(await tab.evaluate((t) => [...document.querySelectorAll('link[rel=stylesheet]')]
@@ -1556,7 +1560,7 @@ async function widthsHold(tab, v) {
     });
 }
 
-const formFields = require('./form_fields')({ check, load, press, settled });
+const formFields = require('./form_fields')({ check, leaves, load, press, settled });
 
 // The CSS tool's config for one check, which gets a function that saves other keys over it. Put back after it
 async function withCssTool(v, body) {

@@ -93,6 +93,7 @@ jobs:
           node list_reload_test.js
           node dashboard_reload_test.js
           node theme_import_dialog_test.js
+          node css_tool_saves_test.js
           node dropped_post_test.js
           node apply_defaults_test.js
           node settings_order_test.js
