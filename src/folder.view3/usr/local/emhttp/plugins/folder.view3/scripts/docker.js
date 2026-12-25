@@ -33,7 +33,7 @@ const createFolders = async () => {
     fv3ApplyUpdateStatuses(containersInfo, prom[4]);
     fv3NoteUnraidActions(containersInfo);
 
-    fv3ResolveRenamedContainers(folders, containersInfo, 'docker');
+    fv3ResolveRenamedContainers(folders, containersInfo, 'docker', prom[5]);
     Object.values(folders).forEach(f => fv3ApplyDefaults(f));
 
     // No userprefs.cfg: synthesize alphabetical intermix of folder names + orphan containers.
@@ -1092,10 +1092,11 @@ window.loadlist = (init) => {
             $.get('/plugins/folder.view3/server/read_order.php?type=docker').fail(failed('folder-order-load-failed', 'Could not load folder order. Try refreshing the page.')).promise(),
             $.get('/plugins/folder.view3/server/read_info.php?type=docker').fail(failed('container-details-load-failed', 'Could not load container details. Try refreshing the page.')).promise(),
             $.get('/plugins/folder.view3/server/read_unraid_order.php?type=docker').fail(failed('folder-order-load-failed', 'Could not load folder order. Try refreshing the page.')).promise(),
-            fv3CheckUpdates()
+            fv3CheckUpdates(),
+            fv3ReadKnown()
         ];
     });
-    fv3Debug('Patched loadlist', 'folderReq initialized with 5 promises.');
+    fv3Debug('Patched loadlist', 'folderReq initialized with 6 promises.');
 
     if (typeof window.loadlist_original === 'function') {
         // init has Unraid's resize() (7.0 and 7.1) keep the list as tall as the window; from 7.2 it only pins every cell on each resize

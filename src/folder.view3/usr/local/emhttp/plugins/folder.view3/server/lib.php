@@ -645,6 +645,8 @@
     require_once(__DIR__ . '/lib.order.php');
     // A folder's regex with its Match and Ignore case, for membership and the foreign import
     require_once(__DIR__ . '/lib.match.php');
+    // The containers the pages have seen, to follow a renamed one
+    require_once(__DIR__ . '/lib.known.php');
 
     function exportAll() : array {
         global $configDir;
@@ -1198,6 +1200,7 @@
 
                 $containerName = substr($ct['info']['Name'], 1);
                 $ct['info']['Name'] = $containerName;
+                $ct['origin'] = (object)fv3_container_origin($ct['info']);
                 fv3_debug_log("Processing Container: $containerName (ID: " . ($ct['Id'] ?? 'N/A') . ")");
 
                 $ct['info']['State']['Autostart'] = in_array($containerName, $autoStart);

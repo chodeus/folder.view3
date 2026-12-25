@@ -31,7 +31,6 @@ let choose = [];
 let selectedRegex = [];
 let selected = [];
 let hiddenPreview = [];
-let knownSameImage = {};
 // What exists, and the folder's own members: any other name a folder holds is one its regex or label took in, gone for now
 const knownNames = new Set();
 let labelFolderNames = new Set();
@@ -111,7 +110,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
                 'Name': e.info.Name,
                 'Icon': e.info.Config?.Labels?.['net.unraid.docker.icon'],
                 'Label': e.info.Config?.Labels?.['folder.view3'],
-                'Identity': fv3ContainerIdentity(e),
+                'Image': e.info.Config?.Image || '',
                 'Facts': fv3MatchFacts(e)
             }
         };
@@ -121,7 +120,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
                 'Name': e.name,
                 'Icon': e.icon,
                 'Label': undefined,
-                'Identity': e.uuid || ''
+                'ContainerId': e.uuid || ''
             }
         };
     }
@@ -172,13 +171,12 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         form.regex_match.value = currFolder.regexMatch || 'name';
         form.regex_ignore_case.checked = currFolder.regexIgnoreCase === true;
         form.regex.value = currFolder.regex;
-        knownSameImage = currFolder.sameImage || {};
         for (const ct of currFolder.containers) {
             knownNames.add(ct);
             const index = choose.findIndex((e) => e.Name === ct);
             // A member that is not there now (its Compose stack is down, say) stays one, with what it is known by after a rename
             selected.push(index > -1 ? choose.splice(index, 1)[0]
-                : { Name: ct, Absent: true, Identity: currFolder[type === 'vm' ? 'containerIds' : 'containerImages']?.[ct] });
+                : { Name: ct, Absent: true, Image: currFolder.containerImages?.[ct], ContainerId: currFolder.containerIds?.[ct] });
         };
 
         hiddenPreview = currFolder.hidden_preview || [];
@@ -536,8 +534,8 @@ const fv3Listed = () => [...selected, ...selectedRegex, ...choose];
 // Those of the names that a regex or a label takes in and that do not exist now: no row stands for them
 const fv3Missing = (names) => (names || []).filter((name) => !knownNames.has(name));
 
-// Name => the UUID, Compose service or image that tells a rename
-const fv3MemberIdentity = (members) => Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el.Identity).map((el) => [el.Name, el.Identity]));
+// Name => the image, or the UUID that tells a VM after a rename
+const fv3MemberIdentity = (members, key) => Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key]).map((el) => [el.Name, el[key]]));
 
 // Serializes the form to a folder object, posts it, then returns to the tab. Returns whether it was saved
 const fv3SaveFolder = async (e) => {
@@ -595,9 +593,8 @@ const fv3SaveFolder = async (e) => {
         regexMatch: type === 'docker' ? e.regex_match.value : 'name',
         regexIgnoreCase: e.regex_ignore_case.checked,
         containers: members,
-        containerIds: type === 'vm' ? fv3MemberIdentity(members) : undefined,
-        containerImages: type === 'docker' ? fv3MemberIdentity(members) : undefined,
-        sameImage: type === 'docker' ? Object.fromEntries(Object.entries(knownSameImage).filter(([name]) => members.includes(name))) : undefined,
+        containerIds: type === 'vm' ? fv3MemberIdentity(members, 'ContainerId') : undefined,
+        containerImages: type === 'docker' ? fv3MemberIdentity(members, 'Image') : undefined,
         hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val()), ...fv3Missing(hiddenPreview)],
         actions
     }

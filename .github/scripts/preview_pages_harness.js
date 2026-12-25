@@ -97,6 +97,7 @@ const makePage = async (opts = {}) => {
     const gets = [];
     const answers = Object.assign({
         'read_settings.php': () => JSON.stringify({ dashboard_context: '2' }),
+        'read_known.php': () => '{}',
         'cpu.php': () => String(opts.cpuPhp ?? '20'),
     }, opts.answers || {});
     $.get = (url) => {

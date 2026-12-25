@@ -223,6 +223,9 @@ window.fv3WatchListRequests = (name) => {
 // A jQuery request as a native promise, settled from done/fail: jQuery's then waits for a timer, and the browser can paint in between
 window.fv3Native = (jq) => new Promise((resolve, reject) => { jq.done(resolve).fail(reject); });
 
+// The containers seen before, for fv3ResolveRenamedContainers; null when they cannot be read, and then it follows none
+window.fv3ReadKnown = () => fv3Native($.get('/plugins/folder.view3/server/read_known.php')).catch(() => null);
+
 // Folder data for a page's draws. ask() takes each reload's requests; answers() waits for the batch asked last when it
 // starts, or a newer one that answers first, and gives a copy of the newest that is in: a draw empties what it works from
 window.fv3FolderData = () => {

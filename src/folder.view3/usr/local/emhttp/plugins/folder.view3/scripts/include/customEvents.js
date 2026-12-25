@@ -11,17 +11,66 @@ window.escapeHtml = window.escapeHtml || ((str) => {
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 });
 
-// Finds the members that got another name: a VM by its UUID, a container by fv3ContainerIdentity. An image can have other containers:
-// those seen there with it, or since it is gone (sameImage), are never the renamed one
-window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((folders, containersInfo, type) => {
-    const identity = type === 'vm' ? 'containerIds' : 'containerImages';
-    const identityOf = (ct) => type === 'vm' ? ct.uuid : fv3ContainerIdentity(ct);
-    const namesOf = Object.create(null);
-    for (const [name, ct] of Object.entries(containersInfo)) {
-        const id = identityOf(ct);
-        if (id) (namesOf[id] = namesOf[id] || []).push(name);
+// Which containers that went came back under another name. `saved` has what each was on the loads before (server/lib.known.php). Something has to
+// have happened since the last load: the old one went, or the new one came. Gives old name => new, and what the next load needs
+window.fv3FollowContainers = window.fv3FollowContainers || ((folders, containersInfo, saved) => {
+    const now = Object.create(null), known = Object.assign(Object.create(null), saved), renamed = Object.create(null);
+    for (const [name, ct] of Object.entries(containersInfo)) now[name] = ct.origin || {};
+    const listed = new Set(Object.values(folders).flatMap(folder => Array.isArray(folder.containers) ? folder.containers : []));
+    const step = 1 + Math.max(0, ...Object.values(known).map(origin => origin.gone || 0));
+    const wentAt = (name) => known[name].gone || step;
+    const same = (a, b, ...keys) => keys.every(key => (a[key] || '') === (b[key] || ''));
+    const isNew = (name) => !known[name] || !!known[name].gone;
+    const isBack = (name) => !!known[name]?.gone && same(known[name], now[name], 'image', 'data', 'project', 'service', 'number');
+    const namesOf = (name) => (isNew(name) && !isBack(name) ? [] : known[name].was || []);
+    const left = new Set(Object.keys(known).filter(name => !now[name])), free = new Set(Object.keys(now).filter(name => !listed.has(name)));
+    const follow = (from, to) => { renamed[from] = to; left.delete(from); free.delete(to); };
+
+    // A folder restored from a backup lists the name from before a rename
+    for (const name of listed) {
+        const to = now[name] || known[name] ? [] : [...free].filter(n => namesOf(n).includes(name));
+        if (to.length === 1) follow(name, to[0]);
     }
-    const beside = (folder, name) => Array.isArray(folder.sameImage?.[name]) ? folder.sameImage[name] : [];
+    const rules = [
+        // Its Compose service
+        (a, b) => a.service && same(a, b, 'project', 'service', 'number'),
+        // Its Compose file, the project renamed
+        (a, b, came) => came && a.service && a.dir && same(a, b, 'dir', 'service', 'number'),
+        // Its image, command and data folders. Services of one project can share those
+        (a, b) => a.data && same(a, b, 'data') && !(a.project && same(a, b, 'project')),
+        // Its image, in the same project or both in none; made again later on, not with other data folders
+        (a, b, came) => came && same(a, b, 'project', 'number', 'image') && (!a.gone || same(a, b, 'data')),
+    ];
+    for (const rule of rules) {
+        const fits = (from, to) => (!known[from].gone || (isNew(to) && !isBack(to))) && rule(known[from], now[to], isNew(to));
+        const pairs = [];
+        for (const from of left) {
+            const to = [...free].filter(name => fits(from, name));
+            // Of several that it can be, it is the one that went last
+            if (to.length === 1 && ![...left].some(name => name !== from && wentAt(name) >= wentAt(from) && fits(name, to[0]))) pairs.push([from, to[0]]);
+        }
+        pairs.forEach(pair => follow(...pair));
+    }
+
+    const next = Object.create(null);
+    for (const name of Object.keys(now).sort()) {
+        const from = Object.keys(renamed).filter(old => renamed[old] === name);
+        const was = [...namesOf(name), ...from.flatMap(old => [...(known[old]?.was || []), old])];
+        next[name] = { ...now[name], ...(was.length ? { was: [...new Set(was)].slice(-10) } : {}) };
+    }
+    // One that comes back is not new, so those that went stay in it: a folder's members, and the last 100 others
+    const others = [...left].filter(name => !listed.has(name)).sort((a, b) => wentAt(b) - wentAt(a)).slice(100);
+    for (const name of [...left].sort()) if (!others.includes(name)) next[name] = { ...known[name], gone: wentAt(name) };
+    return { renamed, known: next };
+});
+
+// Finds the members that got another name: a VM by its UUID, a container by fv3FollowContainers
+window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((folders, containersInfo, type, saved) => {
+    const identity = type === 'vm' ? 'containerIds' : 'containerImages';
+    const byUuid = Object.create(null);
+    if (type === 'vm') for (const [name, vm] of Object.entries(containersInfo)) if (vm.uuid) byUuid[vm.uuid] = name;
+    // No containers at all is Docker without an answer, not all of them gone
+    const { renamed, known } = type === 'docker' && saved && Object.keys(containersInfo).length ? fv3FollowContainers(folders, containersInfo, saved) : { renamed: {} };
     const claimedNames = new Set();
     for (const folder of Object.values(folders)) {
         if (!Array.isArray(folder.containers)) continue;
@@ -31,24 +80,19 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
     }
     // What this pass found, per folder: the server applies it to the folder as it is on disk, never this page's copy
     const found = Object.create(null);
-    const note = (folderId) => (found[folderId] = found[folderId] || { renames: Object.create(null), identity: Object.create(null), sameImage: Object.create(null) });
+    const note = (folderId) => (found[folderId] = found[folderId] || { renames: Object.create(null), identity: Object.create(null) });
     for (const [folderId, folder] of Object.entries(folders)) {
         if (!Array.isArray(folder.containers)) continue;
         for (let i = 0; i < folder.containers.length; i++) {
             const oldName = folder.containers[i];
             if (containersInfo[oldName]) continue;
-            const onImage = namesOf[folder[identity]?.[oldName]] || [], neighbours = beside(folder, oldName);
-            // With a neighbour gone too, the new name can be that one's
-            if (!neighbours.every(n => onImage.includes(n))) continue;
-            const candidates = onImage.filter(n => !claimedNames.has(n) && !neighbours.includes(n));
-            if (candidates.length !== 1) continue;
-            const newName = candidates[0];
+            const newName = type === 'vm' ? byUuid[folder[identity]?.[oldName]] : renamed[oldName];
+            if (!newName || claimedNames.has(newName)) continue;
             folder.containers[i] = newName;
             claimedNames.add(newName);
-            for (const known of [folder[identity], folder.sameImage]) {
-                if (!known?.[oldName]) continue;
-                known[newName] = known[oldName];
-                delete known[oldName];
+            if (folder[identity]) {
+                folder[identity][newName] = folder[identity][oldName];
+                delete folder[identity][oldName];
             }
             if (folder.hidden_preview && Array.isArray(folder.hidden_preview)) {
                 const hIdx = folder.hidden_preview.indexOf(oldName);
@@ -57,27 +101,20 @@ window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((fol
             note(folderId).renames[oldName] = newName;
         }
     }
-    // What the next load needs. A migrated folder (folder.view2) has none of it, and a container can get another tag
+    // Backfill identity maps for legacy/migrated folders (e.g. imported from folder.view2, which has no containerImages/containerIds)
     for (const [folderId, folder] of Object.entries(folders)) {
         if (!Array.isArray(folder.containers)) continue;
         for (const name of folder.containers) {
             const ct = containersInfo[name];
-            const id = ct ? identityOf(ct) : folder[identity]?.[name];
-            if (!id) continue;
-            if (folder[identity]?.[name] !== id) {
-                folder[identity] = { ...folder[identity], [name]: id };
-                note(folderId).identity[name] = id;
-            }
-            if (type === 'vm') continue;
-            // While the member is gone its list only grows: a neighbour that is away for a load is still not the renamed one
-            const others = [...new Set([...(namesOf[id] || []), ...(ct ? [] : beside(folder, name))])].filter(n => n !== name).sort();
-            if (JSON.stringify(others) === JSON.stringify(beside(folder, name))) continue;
-            folder.sameImage = { ...folder.sameImage, [name]: others };
-            note(folderId).sameImage[name] = others;
+            const id = type === 'vm' ? ct?.uuid : ct?.info?.Config?.Image;
+            if (!id || (folder[identity] && name in folder[identity])) continue;
+            folder[identity] = { ...folder[identity], [name]: id };
+            note(folderId).identity[name] = id;
         }
     }
-    if (Object.keys(found).length && typeof $ !== 'undefined') {
-        $.post('/plugins/folder.view3/server/update_ids.php', { type: type, data: JSON.stringify(found) });
+    const changed = known && JSON.stringify(known) !== JSON.stringify(saved);
+    if ((Object.keys(found).length || changed) && typeof $ !== 'undefined') {
+        $.post('/plugins/folder.view3/server/update_ids.php', { type: type, data: JSON.stringify(found), ...(changed ? { known: JSON.stringify(known) } : {}) });
     }
 });
 
