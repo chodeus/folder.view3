@@ -9,7 +9,7 @@
         $label = fn(string $key): string => (string)($labels["com.docker.compose.$key"] ?? '');
         $data = [];
         foreach ($details['Mounts'] ?? [] as $mount) {
-            // Its own data only: not Docker's socket or /etc/localtime, nor a volume Docker made up the name of
+            // Folders under /mnt and /boot and named volumes: not Docker's socket or /etc/localtime, nor a volume Docker made up the name of
             $volume = ($mount['Type'] ?? '') === 'volume';
             $from = (string)($volume ? $mount['Name'] ?? '' : $mount['Source'] ?? '');
             if (preg_match($volume ? '#^(?![0-9a-f]{64}$).#' : '#^/(mnt|boot)/#', $from)) $data[] = [$from, $mount['Destination'] ?? ''];
@@ -25,6 +25,7 @@
             'service' => $service ? $label('service') : '',
             'number' => $service ? $label('container-number') : '',
             'dir' => $label('project.working_dir'),
+            'files' => $label('project.config_files'),
         ], fn(string $value): bool => $value !== '');
     }
 
@@ -54,7 +55,7 @@
             fv3_error_log('saveKnownContainers', 'could not write known-docker.json');
             http_response_code(500);
             header('Content-Type: application/json');
-            echo json_encode(['error' => 'Could not write known-docker.json — nothing was saved']);
+            echo json_encode(['error' => 'Could not write known-docker.json, the list of containers seen before']);
             exit;
         }
     }
@@ -66,7 +67,7 @@
         foreach (is_array($decoded) && !array_is_list($decoded) ? $decoded : [] as $name => $origin) {
             if (!is_array($origin)) continue;
             $clean = [];
-            foreach (['image', 'data', 'project', 'service', 'number', 'dir'] as $key) {
+            foreach (['image', 'data', 'project', 'service', 'number', 'dir', 'files'] as $key) {
                 if (is_string($origin[$key] ?? null) && $origin[$key] !== '') $clean[$key] = $origin[$key];
             }
             $was = is_array($origin['was'] ?? null) ? array_values(array_filter($origin['was'], 'is_string')) : [];

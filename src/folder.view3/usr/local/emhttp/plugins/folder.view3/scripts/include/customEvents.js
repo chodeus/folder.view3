@@ -20,9 +20,17 @@ window.fv3FollowContainers = window.fv3FollowContainers || ((folders, containers
     const step = 1 + Math.max(0, ...Object.values(known).map(origin => origin.gone || 0));
     const wentAt = (name) => known[name].gone || step;
     const same = (a, b, ...keys) => keys.every(key => (a[key] || '') === (b[key] || ''));
+    const sameService = (a, b) => !!b.service && same(a, b, 'project', 'service', 'number');
     const isNew = (name) => !known[name] || !!known[name].gone;
-    const isBack = (name) => !!known[name]?.gone && same(known[name], now[name], 'image', 'data', 'project', 'service', 'number');
-    const namesOf = (name) => (isNew(name) && !isBack(name) ? [] : known[name].was || []);
+    // The one that had this name before: by its Compose service or its data folders, and one without data folders by its image
+    const isItself = (name) => {
+        const a = known[name], b = now[name];
+        return !!a && (sameService(a, b) || (same(a, b, 'data') && (!!b.data || same(a, b, 'image'))));
+    };
+    // An image alone does not prove that it is not `from` under the name of one that was deleted
+    const isAnother = (from, to) => !sameService(known[from], now[to])
+        && ((now[to].data && isItself(to)) || Object.values(known).some(origin => sameService(origin, now[to])));
+    const namesOf = (name) => (isNew(name) && !isItself(name) ? [] : known[name].was || []);
     const left = new Set(Object.keys(known).filter(name => !now[name])), free = new Set(Object.keys(now).filter(name => !listed.has(name)));
     const follow = (from, to) => { renamed[from] = to; left.delete(from); free.delete(to); };
 
@@ -33,16 +41,16 @@ window.fv3FollowContainers = window.fv3FollowContainers || ((folders, containers
     }
     const rules = [
         // Its Compose service
-        (a, b) => a.service && same(a, b, 'project', 'service', 'number'),
-        // Its Compose file, the project renamed
-        (a, b, came) => came && a.service && a.dir && same(a, b, 'dir', 'service', 'number'),
-        // Its image, command and data folders. Services of one project can share those
-        (a, b) => a.data && same(a, b, 'data') && !(a.project && same(a, b, 'project')),
+        (a, b) => sameService(a, b),
+        // Its Compose files, the project renamed
+        (a, b, came) => came && a.service && a.dir && same(a, b, 'dir', 'files', 'service', 'number'),
+        // Its image, command and data folders. One that `docker compose run` made has those of its service
+        (a, b) => a.data && same(a, b, 'data') && !(a.service && !b.service && same(a, b, 'project')),
         // Its image, in the same project or both in none; made again later on, not with other data folders
         (a, b, came) => came && same(a, b, 'project', 'number', 'image') && (!a.gone || same(a, b, 'data')),
     ];
     for (const rule of rules) {
-        const fits = (from, to) => (!known[from].gone || (isNew(to) && !isBack(to))) && rule(known[from], now[to], isNew(to));
+        const fits = (from, to) => (!known[from].gone || (isNew(to) && !isItself(to))) && !isAnother(from, to) && rule(known[from], now[to], isNew(to));
         const pairs = [];
         for (const from of left) {
             const to = [...free].filter(name => fits(from, name));

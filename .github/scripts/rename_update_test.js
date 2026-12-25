@@ -7,7 +7,7 @@ const vm = require('vm');
 const { execFileSync } = require('child_process');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
-const { fakeXhr, check, done, read, scriptHelpers, phpServer, plugin } = require('./preview_pages_harness.js');
+const { fakeXhr, check, done, read, scriptHelpers, phpServer, plugin, drawDocker, drawDashboard } = require('./preview_pages_harness.js');
 
 const { config, server, cleanup } = phpServer('rename-update-test');
 const saved = (file) => JSON.parse(fs.readFileSync(path.join(config, file), 'utf8'));
@@ -24,8 +24,8 @@ fakeXhr(w, (method, url, body) => { posted.push({ file: url.split('/').pop(), fi
 const sent = () => posted.map((p) => [p.file, p.fields.type, JSON.parse(p.fields.data)]);
 
 // What Docker runs now, as read_info.php gives it to the page: name => an image, or { image, data: its host folders, cmd, and for Compose
-// project, service, number, dir, oneoff }. Its origin comes from the server's own function, on what docker inspect says of such a container
-const LABELS = { project: 'project', service: 'service', number: 'container-number', dir: 'project.working_dir', oneoff: 'oneoff' };
+// project, service, number, dir, files, oneoff }. Its origin comes from the server's own function, on what docker inspect says of such a container
+const LABELS = { project: 'project', service: 'service', number: 'container-number', dir: 'project.working_dir', files: 'project.config_files', oneoff: 'oneoff' };
 const inspect = (is) => {
     const { image, data = [], cmd = [], ...compose } = typeof is === 'string' ? { image: is } : is;
     const labels = Object.entries({ ...(compose.project ? { number: '1' } : {}), ...compose }).map(([key, value]) => [`com.docker.compose.${LABELS[key]}`, value]);
@@ -99,6 +99,8 @@ check('and the load after that posts nothing: the page and the files agree', pos
 // `other` is a second folder's one member. Every load sends the server what it found
 const D = (data, more) => ({ image: 'mariadb', data: [`/mnt/user/appdata/${data}`], ...more });
 const C = (project, service, more) => ({ image: 'redis', project, service, dir: `/boot/config/plugins/compose.manager/projects/${project}`, ...more });
+// Service db of project, from the Compose file <file>.yml in one folder for all
+const F = (project, file) => C(project, 'db', { dir: '/mnt/user/compose', files: `/mnt/user/compose/${file}.yml` });
 const restartFolders = (members, other) => fs.writeFileSync(path.join(config, 'docker.json'), JSON.stringify({ s: folder('Stack', members), ...(other ? { o: folder('Other', [other]) } : {}) }));
 const restart = (...stack) => { fs.rmSync(path.join(config, 'known-docker.json'), { force: true }); restartFolders(...stack); };
 const visit = (running) => { pageLoad(running); send(); return onDisk().s.containers.join(); };
@@ -114,16 +116,27 @@ cases('followed', [
     ['a new name and another tag at once, by its data folders', 'app-db2', [{ 'app-db': D('a', { image: 'mariadb:10' }) }, { 'app-db2': D('a', { image: 'mariadb:11' }) }]],
     ['two on one image renamed at once, each by its data folders', 'one2', [{ 'app-db': D('a'), two: D('b') }, { two2: D('b'), one2: D('a') }]],
     ['back under a new name, a neighbour gone meanwhile', 'app-db2', [{ 'app-db': D('a'), cache: D('b') }, { cache: D('b') }, {}, { x: 'img/x' }, { x: 'img/x', 'app-db2': D('a') }]],
-    ['a copy that was there beside it, once it is gone', 'copy', [{ 'app-db': D('a') }, { 'app-db': D('a'), copy: D('a') }, { copy: D('a') }]],
     ['the name of a container that was there, on its image', 'cache', [{ 'app-db': D('a'), cache: D('b') }, { cache: D('a') }]],
     ['the name of a container that was deleted', 'cache', [{ 'app-db': 'redis', cache: 'redis' }, { 'app-db': 'redis' }, { cache: 'redis' }]],
     ['made again by Compose', 'app-db-1', [{ 'app-db': D('a') }, { x: 'img/x' }, { x: 'img/x', 'app-db-1': D('a', { project: 'app', service: 'db' }) }]],
     ['made again without Compose', 'plain', [{ 'app-db': D('a', { project: 'app', service: 'db' }) }, { plain: D('a') }]],
     ['a Compose service with another container_name and image', 'my-db', [{ 'app-db': C('app', 'db'), cache: 'redis' }, { 'my-db': C('app', 'db', { image: 'redis:8' }), 'app-db-2': C('app', 'db', { number: '2' }), cache: 'redis' }]],
     ['a Compose project with another name', 'new-db-1', [{ 'app-db': C('app', 'db'), 'app-q': C('app', 'q') }, { x: 'img/x' }, { x: 'img/x', 'new-q-1': C('new', 'q', { dir: C('app').dir }), 'new-db-1': C('new', 'db', { dir: C('app').dir }) }]],
+    ['its project renamed, its file in one folder with another', 'b-db-1', [{ 'app-db': F('a', 'a') }, { x: 'img/x' }, { x: 'img/x', 'b-db-1': F('b', 'a'), 'c-db-1': F('c', 'c') }]],
+    ['its service renamed, another added on its image', 'app-store-1', [{ 'app-db': C('app', 'db', D('a')) }, { 'app-store-1': C('app', 'store', D('a')), 'app-stats-1': C('app', 'stats', D('b')) }]],
+    ['its service renamed with another that has its data and image, by its command', 'app-api-1', [{ 'app-db': C('app', 'db', D('a')), worker: C('app', 'worker', D('a', { cmd: ['worker'] })) },
+        { 'app-api-1': C('app', 'api', D('a')), 'app-jobs-1': C('app', 'jobs', D('a', { cmd: ['worker'] })) }]],
     ['a Compose service with another name', 'app-store-1', [{ 'app-db': C('app', 'db'), 'app-q': C('app', 'q', { image: 'img/q' }) }, { 'app-store-1': C('app', 'store'), 'app-q': C('app', 'q', { image: 'img/q' }) }]],
 ]);
 cases('keeps its place', [
+    ['gone for one load, with one on its image and data folders that was there beside it', 'app-db', [{ 'app-db': D('a'), node: D('a') }, { node: D('a') }, { 'app-db': D('a'), node: D('a') }]],
+    ['gone as one with other data folders comes back', 'app-db', [{ 'app-db': D('a'), cache: D('b') }, { 'app-db': D('a') }, { cache: D('b') }]],
+    ['gone as another service of its project comes back', 'app-db', [{ 'app-db': C('app', 'db'), cache: C('app', 'cache') }, { 'app-db': C('app', 'db') }, { cache: C('app', 'cache') }]],
+    ['its stack down, then another of its services on the image it had', 'app-db', [{ 'app-db': C('app', 'db'), cache: C('app', 'cache', { image: 'redis:6' }) }, { x: 'img/x' }, { x: 'img/x', cache: C('app', 'cache') }]],
+    ['gone while Compose makes another of its services again, first under a name of its own', 'app-db', [{ 'app-db': C('app', 'db'), cache: C('app', 'cache') }, { cache: C('app', 'cache') },
+        { cache: C('app', 'cache'), '0123ab_cache': C('app', 'cache') }, { cache: C('app', 'cache') }]],
+    ['its stack down, then another from a second Compose file in the same folder', 'app-db', [{ 'app-db': F('a', 'a') }, { x: 'img/x' }, { x: 'img/x', 'b-db-1': F('b', 'b') }]],
+    ['one that docker compose run made for its service, on its data folders', 'app-db', [{ 'app-db': C('app', 'db', D('a')) }, { 'app-db-run-a1': C('app', 'db', D('a', { oneoff: 'True' })) }]],
     ['gone, with one on its image that was there beside it', 'app-db', [{ 'app-db': 'redis', cache: 'redis' }, { cache: 'redis' }, { cache: 'redis' }]],
     ['also after a load on which neither was there', 'app-db', [{ 'app-db': 'redis', cache: 'redis' }, { x: 'img/x' }, { cache: 'redis' }]],
     ['gone after one on its image, which then comes back', 'app-db', [{ 'app-db': 'redis', cache: 'redis' }, { 'app-db': 'redis' }, { x: 'img/x' }, { x: 'img/x', cache: 'redis' }]],
@@ -163,9 +176,17 @@ check('but not once another container has had that name', visit({ 'app-db3': 're
 run([{ 'app-db': 'redis' }, { 'app-db2': 'redis' }, { x: 'img/x' }]);
 restartFolders(['app-db']);
 check('also one that was gone for a while', visit({ 'app-db2': 'redis', x: 'img/x' }) === 'app-db2', saved('known-docker.json'));
+run([{ 'app-db': C('app', 'db') }, { 'app-db2': C('app', 'db') }, { x: 'img/x' }]);
+restartFolders(['app-db']);
+check('also a Compose service that was down and came back with another image', visit({ 'app-db2': C('app', 'db', { image: 'redis:8' }), x: 'img/x' }) === 'app-db2', saved('known-docker.json'));
 run([{ 'app-db': 'redis' }, { 'app-db2': 'redis' }, { x: 'img/x' }]);
 restartFolders(['app-db']);
 check('nor one that took the new name later on', visit({ 'app-db2': 'nginx', x: 'img/x' }) === 'app-db', saved('known-docker.json'));
+
+run([{ 'app-db': 'redis' }, { 'app-db2': 'redis' }, { 'app-db': 'redis', 'app-db2': 'redis' }, { 'app-db2': 'redis', 'app-db3': 'redis' }]);
+restartFolders(['app-db']);
+check('nor either of two that have had that name', visit({ 'app-db2': 'redis', 'app-db3': 'redis' }) === 'app-db'
+    && ['app-db2', 'app-db3'].every((name) => saved('known-docker.json')[name].was.includes('app-db')), saved('known-docker.json'));
 
 // The list of what was seen does not grow without end, and never loses a folder's member
 restart(['app-db']);
@@ -204,6 +225,10 @@ const unsaved = fs.readFileSync(path.join(config, 'known-docker.json'), 'utf8');
 restartFolders(['app-db']);
 check('a rename that could not be saved is found again on the next load', unsaved === seenBefore && visit({ 'app-db2': 'redis' }) === 'app-db2', unsaved);
 const kept = fs.readFileSync(path.join(config, 'known-docker.json'), 'utf8');
+const file = () => fs.statSync(path.join(config, 'known-docker.json')).ino;
+const inode = file();
+server('update_ids.php', 'POST', { type: 'docker', data: '{}', known: kept });
+check('what the file has already is not written to the flash again', file() === inode);
 for (const known of ['[]', '{}', '[{"image":"x"}]', 'not json', '{"app-db2":5}']) server('update_ids.php', 'POST', { type: 'docker', data: '{}', known });
 server('update_ids.php', 'POST', { type: 'vm', data: '{}', known: '{"vm":{}}' });
 check('a list of containers in a shape it does not take, or from a VMs page, is not saved', fs.readFileSync(path.join(config, 'known-docker.json'), 'utf8') === kept, kept);
@@ -250,5 +275,15 @@ check('a VM renamed to a name another folder lists is not taken from that folder
     JSON.stringify(reported) === JSON.stringify([{ b: { renames: {}, identity: { win11: 'uuid-1' } } }]) && listedElsewhere.a.containers.join() === 'win10'
     && vmPass(listedElsewhere, { win11: 'uuid-1' }).length === 0, { reported, a: listedElsewhere.a });
 
-cleanup();
-done();
+// The pages hand it what the server gave them: a member of the folder that is there under another name
+(async () => {
+    const known = { old: { image: 'img/db', project: 'app', service: 'db', number: '1' } }, origin = { ...known.old, image: 'img/db:2' };
+    const docker = await drawDocker({ folders: { d: { name: 'D', regex: '', containers: ['web', 'old'] } }, containers: ['web', 'db'], prefs: ['folder-d', 'web', 'db'], raw: { db: { origin } }, known });
+    await docker.draw();
+    check('the Docker page follows a renamed member', docker.members('d').join() === 'web,db', docker.members('d'));
+    const dash = await drawDashboard({ members: ['web', 'old'], origins: { db: origin }, known });
+    const onDash = dash.g('Object.keys(globalFolders.docker.d.containers).join()');
+    check('and so does the Dashboard', onDash === 'web,db', onDash);
+    cleanup();
+    done();
+})();
