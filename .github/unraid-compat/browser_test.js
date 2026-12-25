@@ -1,5 +1,5 @@
-// FV3's pages in Chromium and Firefox on the fake Unraid browser_test.sh started, 4 themes at 3 widths, screenshots kept.
-// Usage: node browser_test.js <unraid-version> <screenshot-dir> <the fake's csrf token> <webgui-tree> [unraid-alone]
+// FV3's pages in Chromium or Firefox on the fake Unraid browser_test.sh started, 4 themes at 3 widths, screenshots kept.
+// Usage: node browser_test.js <unraid-version> <screenshot-dir> <the fake's csrf token> <webgui-tree> <chromium|firefox> [unraid-alone]
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -7,10 +7,10 @@ const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
 const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
-const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
+const [version, shots, fakeToken, tree, kind, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
 const ALONE = mode === 'unraid-alone';
-const MEASURED = `${shots}/unraid-alone.json`;
+const MEASURED = `${shots}/unraid-alone-${kind}.json`;
 const base = 'http://127.0.0.1';
 const failures = [];
 let checks = 0;
@@ -1903,8 +1903,8 @@ function hookFiles(webgui) {
     if (!fs.existsSync('/.dockerenv') || !fakeToken || !fs.existsSync(`${webgui}/emhttp`)) { console.error('Run browser_test.sh: this needs the fake Unraid it starts and its webGUI tree'); process.exit(2); }
     if (!ALONE) check(!fv3Unload.length, `FV3 adds an unload handler, which Chromium never runs: ${fv3Unload.join(', ')}`);
     // Chromium with its scrollbars, which Playwright hides: a list's own takes room from its rows
-    const browsers = { chromium: await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] }), firefox: await firefox.launch() };
-    const setup = await browsers.chromium.newContext();
+    const browser = await (kind === 'firefox' ? firefox.launch() : chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] }));
+    const setup = await browser.newContext();
     const tab = await setup.newPage();
     admin = setup.request;
     const loaded = await tab.goto(`${base}/Docker`);
@@ -1925,12 +1925,10 @@ function hookFiles(webgui) {
             if (!ALONE) for (const [card, layout] of [['docker', LAYOUTS[i][0]], ['vm', LAYOUTS[i][1]]]) {
                 await post(setup.request, '/plugins/folder.view3/server/update_settings.php', { key: `dashboard_${card}_layout`, value: layout, csrf_token: token }, `the Dashboard's ${layout} ${card} card`);
             }
-            for (const [kind, browser] of Object.entries(browsers)) {
-                fs.mkdirSync(`${shots}/${kind}`, { recursive: true });
-                for (const size of SIZES) for (const page of ['Docker', 'VMs', 'Dashboard']) {
-                    undrawn = (await view(browser, kind, theme, size, page, ALONE ? aloneSteps : fv3Steps)) ? 0 : undrawn + 1;
-                    if (undrawn === 3) throw new Error(`3 views in a row ended before ${ALONE ? 'Unraid' : 'FV3'} drew, so the rest were not run`);
-                }
+            fs.mkdirSync(`${shots}/${kind}`, { recursive: true });
+            for (const size of SIZES) for (const page of ['Docker', 'VMs', 'Dashboard']) {
+                undrawn = (await view(browser, kind, theme, size, page, ALONE ? aloneSteps : fv3Steps)) ? 0 : undrawn + 1;
+                if (undrawn === 3) throw new Error(`3 views in a row ended before ${ALONE ? 'Unraid' : 'FV3'} drew, so the rest were not run`);
             }
         }
     } finally {
@@ -1938,16 +1936,16 @@ function hookFiles(webgui) {
         for (const [h, where] of lacking) check(false, `Unraid ${version} lacks ${describe(h)} on ${h.page} (${where.length} views, first ${where[0]}), which ${h.file} needs: ${h.loses}`);
     }
     await setup.close();
-    for (const browser of Object.values(browsers)) await browser.close();
+    await browser.close();
     if (ALONE) fs.writeFileSync(MEASURED, JSON.stringify(measured));
-    const what = ALONE ? `Unraid alone has the ${HOOKS.filter((h) => applies(h, version)).length} hooks FV3 relies on, ${THEMES.length} themes at ${SIZES.length} widths in Chromium and Firefox`
-        : `FV3's pages in Chromium and Firefox, ${THEMES.length} themes at ${SIZES.length} widths`;
+    const what = ALONE ? `Unraid alone has the ${HOOKS.filter((h) => applies(h, version)).length} hooks FV3 relies on, ${THEMES.length} themes at ${SIZES.length} widths in ${kind}`
+        : `FV3's pages in ${kind}, ${THEMES.length} themes at ${SIZES.length} widths`;
     if (failures.length) {
-        console.log(`FAILED [Unraid ${version}]: ${failures.length} of ${checks} checks (${ALONE ? 'Unraid alone' : "FV3's pages"}), each listed above`);
+        console.log(`FAILED [Unraid ${version}, ${kind}]: ${failures.length} of ${checks} checks (${ALONE ? 'Unraid alone' : "FV3's pages"}), each listed above`);
         process.exit(1);
     }
     console.log(`Unraid ${version}: ${what}, passed (${checks} checks)`);
 })().catch((e) => {
-    console.log(`FAILED [Unraid ${version}]: ${e.message.split('\n')[0]}${failures.length ? ` (after ${failures.length} failed checks, listed above)` : ''}`);
+    console.log(`FAILED [Unraid ${version}, ${kind}]: ${e.message.split('\n')[0]}${failures.length ? ` (after ${failures.length} failed checks, listed above)` : ''}`);
     process.exit(1);
 });
