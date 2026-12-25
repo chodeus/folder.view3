@@ -396,6 +396,11 @@ button.fv3-collapse-toggle {
     right: 2px;
 }
 
+/* Over the next folder's tile, which would cut the focus ring off */
+.folder-showcase-outer > span.outer:has(> .fv3-collapse-toggle:focus-visible) {
+    z-index: 1;
+}
+
 button.fv3-collapse-toggle[aria-expanded="false"]:not(:focus-visible) {
     opacity: 0;
     pointer-events: none;

@@ -57,8 +57,9 @@ const OPENS = ['false', 'true', 'false'].map((open) => `BUTTON ${NAME} ${open}`)
     await docker.p.tick(10000);
     docker.p.w.fv3ShowBanner('Could not load the order.');
     await docker.p.tick(6000);
+    check('closed and shown again, it has 15 seconds of its own', shown() === 1, shown());
     docker.p.w.fv3ShowBanner('Could not load the order.');
-    check('closed and shown again, it has 15 seconds of its own, and is on the page once', shown() === 1, shown());
+    check('and is on the page once', shown() === 1, shown());
     await docker.p.tick(9000);
     check('then it goes', shown() === 0, shown());
     let asked = 0;

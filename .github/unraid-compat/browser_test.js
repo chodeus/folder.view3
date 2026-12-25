@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
+const { widths, layoutState, headerRows, bannerOverlaps, bannerCovered, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
 const [version, shots, fakeToken, tree, kind, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
@@ -941,6 +941,8 @@ async function fv3Steps(tab, v) {
         check(!fit, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${fit}`);
         const outline = await tab.evaluate(insetOutlinesFit, LONG_NAME);
         check(!outline, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${outline}`);
+        const covered = await tab.evaluate(bannerCovered);
+        check(!covered, `${where}: a banner: ${covered}`);
     }
     if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
     // Where Unraid alone scrolls too: no further than it, but for the columns FV3 sizes for its own text, each column rounded up to a whole
