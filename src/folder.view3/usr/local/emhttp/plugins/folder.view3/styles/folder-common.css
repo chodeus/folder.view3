@@ -741,6 +741,8 @@ input.fv3-switch-box:disabled ~ .switch-button-background,
 input.fv3-switch-box:disabled ~ .switch-button-label { pointer-events: none; }
 /* On its own: a browser that does not know :focus-visible drops the whole rule */
 input.fv3-switch-box:focus-visible ~ .switch-button-background { outline: 2px solid currentColor; outline-offset: 2px; }
+/* The same pages: Unraid takes the ring off every button */
+:is(.fv3-page-tabs, .fv3-page-panel, div.canvas > form, .dialogCustomAction ~ .ui-dialog-buttonpane) :is(button, input[type="button"], input[type="submit"]):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* === Container/VM status indicator (Only icon preview, preview_status setting) === */
 

@@ -391,6 +391,12 @@
     pointer-events: none;
 }
 
+/* On its own: a browser that does not know :focus-visible drops the whole rule */
+.fv3-var-picker-hidden:focus-visible + .fv3-var-swatch {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 .fv3-var-inputs input[type="text"] {
     flex: 1;
     min-width: 0;

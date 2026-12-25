@@ -93,6 +93,16 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         regexWarning: () => { const el = doc.getElementById('fv3-regex-warning'); return el.style.display === 'none' ? '' : el.textContent; },
         // Typing in the regex field calls updateRegex, which rebuilds the list
         typeRegex: (value) => { const input = doc.querySelector('input[name="regex"]'); input.value = value; run('updateRegex')(input); },
+        // One dragover with <name>'s row held: how often the row was put in a place
+        dragStep: (name) => {
+            const row = [...doc.querySelectorAll('.item[draggable="true"]')].find((r) => r.querySelector('.container-switch').value === name);
+            const seen = new w.MutationObserver(() => {});
+            seen.observe(row.parentElement, { childList: true });
+            row.classList.add('dragging');
+            row.dispatchEvent(new w.MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 0 }));
+            row.classList.remove('dragging');
+            return seen.takeRecords().filter((r) => [...r.addedNodes].includes(row)).length;
+        },
         // The Match select and Ignore case box, and a change to either as their onchange runs it (jsdom runs no inline handler)
         match: doc.querySelector('select[name="regex_match"]'),
         ignoreCase: doc.querySelector('input[name="regex_ignore_case"]'),
@@ -147,6 +157,9 @@ const check = (label, ok, detail) => {
     check('rows held by a specific regex are hidden', e.row('immich_server').held && !e.row('immich_server').visible && !e.row('immich_postgres').visible);
     check('rows only a catch-all matches stay shown', !e.row('plex').held && e.row('plex').visible && e.row('sonarr').visible);
     check('a held row\'s tag names the folder and its regex, with nothing more for a Name match', e.row('immich_server').tag.endsWith('\nPhotos: ^immich'), e.row('immich_server').tag);
+    // Each key typed in the regex field builds the rows again
+    for (const value of ['s', 'so', 'son', '']) e.typeRegex(value);
+    check('one step of a drag moves the row once, after more typing in the regex field too', e.dragStep('sonarr') === 1, e.dragStep('sonarr'));
     check('the tick box shows, with the held count', !e.toggle.hidden && e.toggle.querySelector('.fv3-regex-held-count').textContent === '(2)', e.toggle.textContent);
     e.show(true);
     check('the tick box shows the held rows', e.row('immich_server').visible && e.row('immich_postgres').visible);
