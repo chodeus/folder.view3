@@ -192,6 +192,7 @@
     "folder-order-load-failed": "无法加载文件夹顺序。请刷新页面。",
     "list-load-failed": "无法加载列表。请刷新页面。",
     "settings-load-failed": "无法加载设置。请刷新页面。",
+    "css-config-damaged": "css-config.json 已损坏，因此无法读取您的 CSS 设置。“恢复默认值”或“导入配置”会替换该文件。",
     "member-absent": "目前不存在",
     "member-absent-tooltip": "此容器或虚拟机目前不存在。它会保留在文件夹中，重新出现后会再次显示。关闭\"添加到文件夹\"即可将其移出。",
     "reset-order-failed": "无法重置文件夹顺序。请重试。",

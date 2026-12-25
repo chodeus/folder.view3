@@ -488,7 +488,7 @@ window.fv3BindDebugSwalButton = (id, source) => {
 window.addEventListener('keydown', (e) => {
     const dialog = e.key === 'Tab' && document.querySelector('.sweet-alert.showSweetAlert');
     const stops = dialog ? [...dialog.querySelectorAll('button, input, [tabindex="0"]')].filter((el) => !el.disabled && el.getClientRects().length) : [];
-    if (!stops.some((el) => el.matches('button:not([tabindex]), [tabindex="0"]'))) return;
+    if (!stops.some((el) => el.matches('input, button:not([tabindex]), [tabindex="0"]'))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     const at = stops.indexOf(document.activeElement);
@@ -496,14 +496,18 @@ window.addEventListener('keydown', (e) => {
 }, true);
 
 // A dialog that may follow another. One fading out (100 ms) would hide this one too, so it waits for that. One still up
-// gives over its place: its timer must not close this one, and the focus goes back to where it was opened
+// gives over its place: its timer must not close this one, its key handler must not end up as the page's (it stops every Tab),
+// and the focus goes back to where it was opened
 window.fv3NextSwal = (options, answered, opened) => {
     const last = document.querySelector('.sweet-alert');
     if (last?.matches('.hideSweetAlert') && last.style.display !== 'none') { setTimeout(fv3NextSwal, 20, options, answered, opened); return; }
-    const opener = last?.matches('.showSweetAlert') && window.previousActiveElement;
+    const up = last?.matches('.showSweetAlert'), opener = up && window.previousActiveElement;
     clearTimeout(last?.timeout);
+    if (up) window.onkeydown = null;
     swal(options, answered);
     if (opener) window.previousActiveElement = opener;
+    // Unraid's swal cannot focus a button that the last dialog's loader still holds disabled
+    if (up && !last.contains(document.activeElement)) last.querySelector('button.confirm').focus();
     opened?.();
 };
 
