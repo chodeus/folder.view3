@@ -495,9 +495,8 @@ window.addEventListener('keydown', (e) => {
     stops[at < 0 ? 0 : (at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
 }, true);
 
-// A dialog that may follow another. One fading out (100 ms) would hide this one too, so it waits for that. One still up
-// gives over its place: its timer must not close this one, its key handler must not end up as the page's (it stops every Tab),
-// and the focus goes back to where it was opened
+// A dialog that may follow another: one fading out (100 ms) would hide this one too, so it waits. One still up gives over its place: its timer must
+// not close this one, its key handler must not end up as the page's (it stops every Tab), and the focus goes back to where that one was opened
 window.fv3NextSwal = (options, answered, opened) => {
     const last = document.querySelector('.sweet-alert');
     if (last?.matches('.hideSweetAlert') && last.style.display !== 'none') { setTimeout(fv3NextSwal, 20, options, answered, opened); return; }

@@ -193,7 +193,7 @@ const plugin = process.env.FV3_PLUGIN || path.join(__dirname, '..', '..', 'src/f
     const bulkDropped = await confirmDelete(tickAll(), [droppedAnswer, json({ success: true })]);
     check('Delete Selected stops at the first one Unraid dropped and says why once, in an error dialog that stays up', bulkDropped.sent === 1 && bulkDropped.errors.join('|') === why && bulkDropped.left === 'error', bulkDropped);
     // Unraid's swal disables the buttons after it has closed such a dialog, and the next one opens without the focus
-    const closing = fs.readdirSync(path.join(plugin, 'scripts')).filter((f) => f.endsWith('.js') && /showLoaderOnConfirm: true(?!,\s*closeOnConfirm: false)/.test(read(`scripts/${f}`)));
+    const closing = fs.readdirSync(path.join(plugin, 'scripts')).filter((f) => f.endsWith('.js') && /(?<!closeOnConfirm\s*:\s*false\s*,\s*)showLoaderOnConfirm\s*:\s*true(?!\s*,\s*closeOnConfirm\s*:\s*false)/.test(read(`scripts/${f}`)));
     check('no dialog that closes at its answer has a loader', !closing.length, closing);
     check('no page errors', errors.length === 0, errors);
     done();
