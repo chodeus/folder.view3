@@ -27,6 +27,18 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 - Fixed: On Unraid 7.0 and 7.1, Dashboard warnings no longer sit behind the header
 - Fixed: Enter in the folder editor saves the folder instead of resetting a color
 
+## 2026.12.26
+
+- New: Pick the color of folder and container names highlighted for an update, per folder, as a default and for the Dashboard
+- New: Folder menus, the folder editor and the settings page work with the keyboard, with better screen reader support
+- Improved: Removing a container or a VM in Unraid also takes it out of its folder
+- Fixed: Renamed containers stay in their folder in more cases, including Compose containers
+- Fixed: Containers that are missing for a while keep their place in their folder
+- Fixed: Text and dialogs are easier to read on the White and Azure themes
+- Fixed: Several ways that saving could overwrite your settings or the wrong custom action
+- Fixed: A container whose icon address no longer works shows the icon Unraid saved instead of a question mark
+- Fixed: Small fixes to the preview popup's Autostart switch, Dashboard warnings on Unraid 7.0 and 7.1, and Enter in the folder editor
+
 ## 2026.12.24.2 (beta)
 
 - fix: a click in a folder's menu runs only that item's action
