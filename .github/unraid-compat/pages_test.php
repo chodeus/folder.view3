@@ -262,6 +262,29 @@ $leaves('update vm', ['vm' => [$lab => $folder('Lab 2', ['Debian 12'])]]);
 [$status] = req('POST', '/plugins/folder.view3/server/delete.php', ['type' => 'docker', 'id' => $new]);
 check($status === 200, "delete: status $status");
 $leaves('delete', ['docker' => [$media => $folder('Media 2', ['app-a']), $tools => $toolsFolder]]);
+// After Unraid's Remove, FV3 asks this Unraid's Docker and libvirt clients. The first of each is still there, the second is gone:
+// a container with a name that starts app-a's id, and a VM by its UUID
+$held = fn(string $name, string $identity, array $ids): array => $folder($name, array_keys($ids)) + ['hidden_preview' => array_keys($ids), $identity => $ids];
+$debian = '803bd917-84b0-490f-ba3c-5e21b4cd6f07';
+$wasVm = '11111111-2222-4333-8444-555555555555';
+foreach ([['docker', $media, 'containerImages', [$shortId('app-a') => 'img/gone', 'app-a' => 'img/a'], 'app-a', $shortId('app-a'), [$tools => $toolsFolder]],
+          ['vm', $lab, 'containerIds', ['Gone VM' => $wasVm, 'Debian 12' => $debian], $debian, $wasVm, []]] as [$type, $id, $identity, $ids, $there, $gone, $rest]) {
+    [$status] = req('POST', '/plugins/folder.view3/server/update.php', ['type' => $type, 'id' => $id, 'content' => json_encode($held('Held', $identity, $ids))]);
+    check($status === 200, "update $type with a member that is gone: status $status");
+    $leaves("update $type with a member that is gone", [$type => [$id => $held('Held', $identity, $ids)] + $rest]);
+    $asks = function (string $removed, array $left, string $what) use ($type, $id, $held, $identity, $rest, $leaves) {
+        [$status, $body, $headers] = req('POST', '/plugins/folder.view3/server/remove_member.php', ['type' => $type, 'removed' => $removed]);
+        check($status === 200 && isset($headers['x-fv3-answer']), "remove_member for $what: status $status, $body");
+        $leaves("remove_member for $what", [$type => [$id => $held('Held', $identity, $left)] + $rest]);
+    };
+    $asks($there, $ids, "a $type member that is still there");
+    if ($type === 'vm') {
+        touch('/var/run/fv3-libvirt-lost');
+        $asks($gone, $ids, 'a VM while libvirt cannot be asked');
+        unlink('/var/run/fv3-libvirt-lost');
+    }
+    $asks($gone, array_slice($ids, 1, null, true), "a $type member that is gone");
+}
 [$status] = req('POST', '/plugins/folder.view3/server/update_settings.php', ['key' => 'dashboard_docker_layout', 'value' => 'classic']);
 check($status === 200, "update_settings: status $status");
 $leaves('update_settings', ['settings' => ['dashboard_docker_layout' => 'classic']]);

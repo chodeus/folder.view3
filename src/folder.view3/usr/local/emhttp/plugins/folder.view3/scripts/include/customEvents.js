@@ -75,6 +75,19 @@ window.fv3FollowContainers = window.fv3FollowContainers || ((folders, containers
     return { renamed, known: next };
 });
 
+// Unraid's Remove on a container or a VM has ended: FV3's server takes it out of its folder if it is gone
+if (typeof $ !== 'undefined') {
+    const removes = { remove_container: ['docker', 'name'], remove_all: ['docker', 'name'], 'domain-undefine': ['vm', 'uuid'], 'domain-delete': ['vm', 'uuid'] };
+    $(document).off('ajaxComplete.fv3Removed').on('ajaxComplete.fv3Removed', (event, jqXHR, settings) => {
+        if (!/\/dynamix\.(docker|vm)\.manager\/include\/(Events|VMajax)\.php/.test(settings.url)) return;
+        const sent = new URLSearchParams(typeof settings.data === 'string' ? settings.data : '');
+        const [type, field] = removes[sent.get('action')] || [];
+        if (!type) return;
+        $.post('/plugins/folder.view3/server/remove_member.php', { type, removed: sent.get(field) })
+            .fail((err) => fv3ShowBanner(fv3I18nOr('save-folder-failed', 'Could not save the folder: $1', fv3FailReason(err))));
+    });
+}
+
 // Finds the members that got another name: a VM by its UUID, a container by fv3FollowContainers
 window.fv3ResolveRenamedContainers = window.fv3ResolveRenamedContainers || ((folders, containersInfo, type, saved) => {
     const identity = type === 'vm' ? 'containerIds' : 'containerImages';

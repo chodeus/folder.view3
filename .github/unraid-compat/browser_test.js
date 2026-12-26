@@ -824,6 +824,31 @@ async function previewShutsBelowPage(drawn, v) {
     check(await popups() === 0, `${v.where}: the advanced preview stays open on a click in the blank space below the page`);
 }
 
+// Unraid's own Remove on a container and on a stopped VM, each put in its folder by hand: once it is gone, its folder no longer has it
+const REMOVE = {
+    Docker: { ids: { 'app-a': 'alpine:3.20' }, name: 'app-a', row: '#docker_list tr', named: '.appname', item: 'Remove', left: [] },
+    VMs: { ids: { 'Debian 12': '803bd917-84b0-490f-ba3c-5e21b4cd6f07', 'Windows 11': '9fd1c657-7f2b-41b4-9ff3-5b42706315d5' }, name: 'Windows 11', row: '#kvm_list tr', named: '.inner', item: 'Remove VM', left: ['Debian 12'] },
+};
+async function removeSteps(tab, v) {
+    const { ids, name, row, named, item, left } = REMOVE[v.page];
+    const before = await savedFolder(v, v.page);
+    if (!before) return;
+    await before.save({ ...before.kept, containers: Object.keys(ids), [v.page === 'VMs' ? 'containerIds' : 'containerImages']: ids }, `${name} in its folder`);
+    await openFresh(tab, v);
+    const own = tab.locator(row, { has: tab.locator(named, { hasText: new RegExp(`^${name}`) }) });
+    await press(own.locator('span.outer > span.hand').last(), `${name}'s icon`);
+    await press(tab.locator('ul.dropdown-context:visible > li > a', { hasText: new RegExp(`^\\s*${item}\\s*$`) }), `${name}'s menu's ${item}`);
+    // The container alone: the stand-in for Docker deletes no images
+    if (v.page === 'Docker') await tab.locator('#removeimagechk').uncheck({ timeout: 10000 });
+    const told = tab.waitForResponse('**/server/remove_member.php*', { timeout: 10000 }).catch(() => null);
+    await press(tab.locator('.sweet-alert.visible button.confirm'), "the button that confirms Unraid's Remove");
+    check(await told, `${v.where}: Unraid's ${item} on ${name} ended, and FV3's server was not told within 10 s`);
+    check(await own.first().waitFor({ state: 'detached', timeout: 20000 }).then(() => true, () => false), `${v.where}: ${name} is still in the list 20 s after Unraid's ${item}`);
+    const has = (await savedFolder(v, v.page))?.kept.containers;
+    check(same(has, left), `${v.where}: after Unraid's ${item} on ${name}, its folder has ${JSON.stringify(has)}, not ${JSON.stringify(left)}`);
+    v.drew = true;
+}
+
 // A folder's autostart switch and its members' as drawn: each knob's centre from its track's in px (Unraid's switch puts it at an end)
 function autostartState([id, members]) {
     const { seen } = window.fv3Test;
@@ -2080,6 +2105,11 @@ function hookFiles(webgui) {
                 undrawn = (await view(browser, kind, theme, size, page, ALONE ? aloneSteps : fv3Steps)) ? 0 : undrawn + 1;
                 if (undrawn === 3) throw new Error(`3 views in a row ended before ${ALONE ? 'Unraid' : 'FV3'} drew, so the rest were not run`);
             }
+        }
+        // Last: what it removes is gone from this fake for good
+        if (!ALONE) {
+            await display({ theme: THEMES[0] }, `the ${THEMES[0]} theme`);
+            for (const page of Object.keys(REMOVE)) await view(browser, kind, THEMES[0], SIZES[0], page, removeSteps);
         }
     } finally {
         // Each missing hook once, with the views it was missing from, also when the run stops early
