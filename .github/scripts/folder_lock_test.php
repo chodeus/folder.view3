@@ -9,7 +9,12 @@ $fv3tDockerClient = <<<'PHP'
 <?php
 class DockerClient {
     function getDockerContainers() { return [['Name' => 'app-a'], ['Name' => 'app-new']]; }
-    function getDockerJSON($url) { return [['Names' => ['/app-a'], 'Labels' => []], ['Names' => ['/app-new'], 'Labels' => []]]; }
+    // As Unraid's client: no list and no code when the socket is dead (docker-off)
+    function getDockerJSON($url, $method = 'GET', &$code = null) {
+        if (file_exists(__DIR__ . '/docker-off')) return [];
+        $code = true;
+        return [['Names' => ['/app-a'], 'Labels' => []], ['Names' => ['/app-new'], 'Labels' => []]];
+    }
 }
 class DockerUpdate {}
 PHP;
@@ -104,6 +109,7 @@ $writers = [
     'create.php' => [['type' => 'docker', 'content' => json_encode($folder('New', ['app-n']))], fn(array $m) => in_array('New', array_column($m, 'name'), true)],
     'update.php' => [['type' => 'docker', 'id' => 'abc', 'content' => json_encode($folder('Renamed', ['app-a']))], fn(array $m) => $m['abc']['name'] === 'Renamed'],
     'delete.php' => [['type' => 'docker', 'id' => 'abc'], fn(array $m) => !isset($m['abc'])],
+    'remove_member.php' => [['type' => 'docker', 'removed' => 'app-old'], fn(array $m) => $m['abc']['containers'] === ['app-a']],
     'update_ids.php' => [$rename, fn(array $m) => $m['abc']['containers'] === ['app-a', 'app-new']],
     'apply_defaults.php' => [$defaults, fn(array $m) => $m['abc']['settings']['preview'] === 2 && $m['zzz']['settings']['preview'] === 2],
     'import_foreign.php' => [['bundle' => $plusBundle, 'type' => 'docker', 'action' => 'apply'], fn(array $m) => count($m) > 2 && isset($m['abc'])],
@@ -116,8 +122,28 @@ foreach ($writers as $name => [$fields, $applied]) {
     $good = $waiting && $answer[0] === '200' && is_array($map) && isset($map['zzz']) && $applied($map);
     if (!$good) $waited[$name] = ['waited' => $waiting, 'answer' => $answer, 'folders' => is_array($map) ? array_keys($map) : $map];
 }
-$check('create, update, delete, the id update, Apply defaults and the FolderView Plus import each wait for the lock, then change the file as the save before them left it',
+$check('create, update, delete, a removed container, the id update, Apply defaults and the FolderView Plus import each wait for the lock, then change the file as the save before them left it',
     $waited === [], $waited);
+
+// A member leaves its folder only when Docker or libvirt says that it is gone. This host has no libvirt
+$dockerOff = "$fv3tTmp/docroot/plugins/dynamix.docker.manager/include/docker-off";
+$uuid = '11111111-2222-4333-8444-555555555555';
+$savedVms = ['v1' => $folder('Lab', ['win-old']) + ['containerIds' => ['win-old' => $uuid]]];
+// The answer, when both files stay as saved
+$removeKeeps = function (array $fields, bool $off = false) use ($prepare, $savedSetup, $post, $dockerOff, $dockerMap, $saved, $savedVms, $configDir): array {
+    $prepare(['vm.json' => json_encode($savedVms)] + $savedSetup());
+    if ($off) touch($dockerOff);
+    $answer = $post('remove_member.php', $fields);
+    if ($off) unlink($dockerOff);
+    $vms = json_decode(file_get_contents("$configDir/vm.json"), true);
+    return $dockerMap() === $saved && $vms === $savedVms ? $answer : ['changed', $dockerMap(), $vms];
+};
+$stays = ['one that Remove could not take away' => $removeKeeps(['type' => 'docker', 'removed' => 'app-a']), 'Docker without an answer' => $removeKeeps(['type' => 'docker', 'removed' => 'app-old'], true),
+    'one in no folder' => $removeKeeps(['type' => 'docker', 'removed' => 'app-x']), 'libvirt without an answer' => $removeKeeps(['type' => 'vm', 'removed' => $uuid])];
+$check('nothing leaves its folder when Remove failed, when Docker or libvirt gives no answer, or for a name that is in no folder', array_unique($stays, SORT_REGULAR) === ['one that Remove could not take away' => $ok], $stays);
+$bad = array_map(fn($fields) => $removeKeeps($fields)[0], [['type' => 'docker'], ['type' => 'docker', 'removed' => ''], ['type' => 'docker', 'removed' => '../app-old'], ['type' => 'docker', 'removed' => "app-old\n"],
+    ['type' => 'vm', 'removed' => 'win-old'], ['type' => 'vm', 'removed' => "$uuid-1"], ['type' => 'docker', 'removed' => ['app-old']]]);
+$check('a missing or malformed name or UUID is refused with 400', $bad === array_fill(0, 7, '400'), $bad);
 
 // A restore replaces the file: one that swapped before the save that held the lock would leave that save's file, not its own
 $prepare($savedSetup());
@@ -285,14 +311,14 @@ $mixed = [
     'bare' => ['name' => 'No settings', 'containers' => ['app-c']],
     'text' => 'not a folder',
 ];
-$patch = ['preview' => 2, 'preview_border_color' => '#aaaaaa', 'preview_vertical_bars_color' => '#bbbbbb', 'preview_row_separator_color' => '#cccccc', 'context_graph_time' => null];
+$patch = ['preview' => 2, 'preview_border_color' => '#aaaaaa', 'preview_vertical_bars_color' => '#bbbbbb', 'preview_row_separator_color' => '#cccccc', 'preview_update_color' => '#dddddd', 'preview_update_folder_color' => '#eeeeee', 'context_graph_time' => null];
 $prepare($savedSetup($mixed));
 $answer = $post('apply_defaults.php', ['type' => 'docker', 'settings' => json_encode($patch)]);
 $after = $dockerMap();
 $check('the defaults are merged into each folder\'s own settings; a folder that locks its colours keeps them; nothing else in the file changes',
     $answer === $ok
     && $after['plain'] === $folder('Plain', ['app-a'], ['preview' => 2, 'preview_border_color' => '#aaaaaa', 'expand_tab' => true,
-        'preview_vertical_bars_color' => '#bbbbbb', 'preview_row_separator_color' => '#cccccc', 'context_graph_time' => null])
+        'preview_vertical_bars_color' => '#bbbbbb', 'preview_row_separator_color' => '#cccccc', 'preview_update_color' => '#dddddd', 'preview_update_folder_color' => '#eeeeee', 'context_graph_time' => null])
     && $after['locked']['settings'] === ['lock_colors' => true, 'preview_border_color' => '#222222', 'preview_vertical_bars_color' => '#333333', 'preview' => 2, 'context_graph_time' => null]
     && $after['lockedText']['settings'] === ['lock_colors' => '0', 'preview_row_separator_color' => '#444444', 'preview' => 2, 'context_graph_time' => null]
     && $after['bare'] === ['name' => 'No settings', 'containers' => ['app-c'], 'settings' => $patch]
@@ -379,7 +405,7 @@ $check('createFile() leaves a folder file that is already there alone, and makes
 if (!function_exists('posix_geteuid') || posix_geteuid() !== 0) {
     $locked = [];
     $requests = ['create.php' => $writers['create.php'][0], 'update.php' => $writers['update.php'][0], 'delete.php' => $writers['delete.php'][0],
-        'update_ids.php' => $rename, 'apply_defaults.php' => $defaults, 'import_all.php' => ['bundle' => $bundle], 'import_foreign.php' => $writers['import_foreign.php'][0]];
+        'remove_member.php' => $writers['remove_member.php'][0], 'update_ids.php' => $rename, 'apply_defaults.php' => $defaults, 'import_all.php' => ['bundle' => $bundle], 'import_foreign.php' => $writers['import_foreign.php'][0]];
     foreach ($requests as $name => $fields) {
         $prepare($savedSetup());
         $before = file_get_contents("$configDir/docker.json");
@@ -390,7 +416,7 @@ if (!function_exists('posix_geteuid') || posix_geteuid() !== 0) {
     }
     $noLock = ['500', 'Could not lock docker.json — nothing was saved', true];
     $check('with a config folder that cannot be written, every folder save answers that it could not lock the file, and the imports that nothing was imported',
-        $locked === ['create.php' => $noLock, 'update.php' => $noLock, 'delete.php' => $noLock, 'update_ids.php' => $noLock, 'apply_defaults.php' => $noLock,
+        $locked === ['create.php' => $noLock, 'update.php' => $noLock, 'delete.php' => $noLock, 'remove_member.php' => $noLock, 'update_ids.php' => $noLock, 'apply_defaults.php' => $noLock,
             'import_all.php' => ['200', 'Could not lock docker.json — nothing was imported', true], 'import_foreign.php' => ['200', 'write-failed', true]], $locked);
 
     // What writes nothing needs no lock: these answered success on such a folder before, and still do

@@ -453,6 +453,23 @@
         return is_array($env) ? array_values(array_filter($env, 'is_string')) : null;
     }
 
+    // True only when Docker gives its list and $name is not in it: without an answer the container may still be there
+    function fv3_container_gone(string $name): bool {
+        $code = null;
+        // Not an inspect of $name: Docker takes a name like `db` for the start of another container's id
+        $cts = fv3_docker_quiet(function () use (&$code) {
+            return (new DockerClient())->getDockerJSON('/containers/json?all=1', 'GET', $code);
+        });
+        return $code === true && !in_array("/$name", array_merge([], ...array_filter(array_column($cts, 'Names'), 'is_array')), true);
+    }
+
+    // The same for a VM, by its UUID. The lookup is false on any error, so only libvirt's own "not found" counts
+    function fv3_vm_gone(string $uuid): bool {
+        global $lv;
+        if (!fv3_require_libvirt_helpers() || !isset($lv) || !$lv->enabled()) return false;
+        return !@$lv->domain_get_domain_by_uuid($uuid) && str_starts_with((string)$lv->get_last_error(), 'Domain not found');
+    }
+
     function readSettings() : string {
         global $configDir;
         $raw = @file_get_contents("$configDir/settings.json");
@@ -510,7 +527,8 @@
                 'default_update_column'    => ['yes', 'no']
             ],
             'seconds' => ['default_context_graph_time', 'dashboard_context_graph_time'],
-            'text'   => ['default_vertical_bars_color', 'default_border_color', 'default_separator_color', 'default_preview_text_width'],
+            'text'   => ['default_vertical_bars_color', 'default_border_color', 'default_separator_color', 'default_preview_text_width',
+                'default_update_folder_color', 'default_update_color', 'dashboard_update_folder_color', 'dashboard_update_container_color'],
         ];
     }
 
@@ -644,6 +662,8 @@
     require_once(__DIR__ . '/lib.order.php');
     // A folder's regex with its Match and Ignore case, for membership and the foreign import
     require_once(__DIR__ . '/lib.match.php');
+    // The containers the pages have seen, to follow a renamed one
+    require_once(__DIR__ . '/lib.known.php');
 
     function exportAll() : array {
         global $configDir;
@@ -857,12 +877,15 @@
         return $discard(['applied' => $applied]);
     }
 
+    // 'null' for a file that cannot be read or holds no JSON config: the page must not take it for an empty one and save over it
     function readCssConfig() : string {
         global $configDir;
         $path = "$configDir/css-config.json";
-        if (!file_exists($path)) return '{}';
-        $raw = file_get_contents($path);
-        return ($raw !== false && json_decode($raw) !== null) ? $raw : '{}';
+        $raw = file_exists($path) ? @file_get_contents($path) : '';
+        if (is_string($raw) && trim($raw) === '') return '{}';
+        if (is_string($raw) && is_array(json_decode($raw, true))) return $raw;
+        fv3_error_log('read_css_config', 'css-config.json is unreadable or corrupt');
+        return 'null';
     }
 
     function readCssDefaults() : array {
@@ -1061,6 +1084,14 @@
         return $updated === true && strpos($ct['Image'] ?? '', 'sha256:') === 0 ? false : $updated;
     }
 
+    // The copy Unraid saved of a container's icon, as the path its Docker page shows; '' when it has none. Not from docker.json: an update
+    // drops the container's row there. After a restart only the kept copy exists, until Unraid's own list puts it back at the path
+    function fv3_saved_icon(string $name): string {
+        $icon = "/state/plugins/dynamix.docker.manager/images/$name-icon.png";
+        $saved = is_file(($_SERVER['DOCUMENT_ROOT'] ?? '/usr/local/emhttp') . $icon) || is_file("/var/lib/docker/unraid/images/$name-icon.png");
+        return $saved ? $icon : '';
+    }
+
     // Whether addRoute() (Unraid's Docker Helpers.php) has a WireGuard network to route br0 containers to; an unreadable config counts as one
     function fv3_wireguard_route(string $configs = '/etc/wireguard/wg*.cfg'): bool {
         foreach (glob($configs) ?: [] as $file) {
@@ -1198,7 +1229,10 @@
 
                 $ct['info']['State']['Autostart'] = in_array($containerName, $autoStart);
                 $ct['info']['Config']['Image'] = DockerUtil::ensureImageTag($ct['info']['Config']['Image']);
+                // After ensureImageTag: `app` and `app:latest` are one image
+                $ct['origin'] = (object)fv3_container_origin($ct['info']);
                 $ct['info']['State']['Updated'] = fv3_container_update_status($ct, $containerName, $dockerInfoCache, $DockerUpdate);
+                $ct['info']['SavedIcon'] = fv3_saved_icon($containerName);
                 $ct['info']['State']['manager'] = $ct['Labels']['net.unraid.docker.managed'] ?? false;
                 $ct['info']['State']['UnraidActions'] = fv3_unraid_only_actions($ct, $stopTimeout, $wireguardRoute);
                 $ct['shortId'] = substr(str_replace('sha256:', '', $ct['Id']), 0, 12);

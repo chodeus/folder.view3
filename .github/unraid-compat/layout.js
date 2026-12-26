@@ -93,6 +93,28 @@ async function bannerOverlaps(list) {
     return problems.join('; ');
 }
 
+// What covers an FV3 banner above the Dashboard's tiles, '' when its words and its button are on top
+async function bannerCovered() {
+    const { banners } = window.fv3Test, shown = banners.length, log = console.error, text = 'A banner of the test';
+    // As in bannerOverlaps
+    console.error = (...args) => { if (!args.includes(text)) log.apply(console, args); };
+    try {
+        scrollTo(0, 0);
+        window.fv3ShowBanner(text, 'error');
+        return [...document.querySelector('.fv3-banner').children].map((part) => {
+            // Sideways only: Unraid's own Dashboard can be wider than a phone
+            part.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            const { left, right, top, bottom } = part.getBoundingClientRect(), on = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+            return part.contains(on) ? '' : `"${part.textContent.trim()}" is under ${on ? `${on.tagName.toLowerCase()}#${on.id}.${on.className}` : 'the edge of the window'}`;
+        }).filter(Boolean).join('; ');
+    } finally {
+        window.fv3HideBanner(text);
+        await new Promise((done) => setTimeout(done));
+        console.error = log;
+        banners.splice(shown);
+    }
+}
+
 // The Docker rows' colours, '' when they hold: Unraid's stripes (a probe table beside the list) until the CSS Tool's two are set.
 // stripeVariable: Unraid's even-row stripe must read its variable (7.1+); 7.0 hardcodes it, so even rows keep Unraid's colour there
 function dockerRowColours(stripeVariable) {
@@ -452,7 +474,11 @@ function namesFit(long) {
         if (name.wraps) problems.push(`${label} wraps onto more than one line`);
         if (name.cut && !ellipsis(text, name.cutter)) problems.push(`${label} is cut with no ellipsis`);
         for (const toggle of tile.querySelectorAll(':scope > .fv3-collapse-toggle')) {
+            // A closed folder's shows for the keyboard only
+            const closed = toggle.getAttribute('aria-expanded') === 'false';
+            if (closed) toggle.focus({ focusVisible: true, preventScroll: true });
             if (!window.fv3Test.seen(toggle) || box(toggle).right > card.right + 1) problems.push(`${label}'s collapse button is out of sight`);
+            if (closed) toggle.blur();
         }
         if (name.end > card.right + 1) problems.push(`${label} runs ${Math.round(name.end - card.right)} px past its card`);
         const t = box(tile);
@@ -497,4 +523,4 @@ async function insetOutlinesFit(long) {
     return problems.join('; ');
 }
 
-module.exports = { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit };
+module.exports = { widths, layoutState, headerRows, bannerOverlaps, bannerCovered, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit };

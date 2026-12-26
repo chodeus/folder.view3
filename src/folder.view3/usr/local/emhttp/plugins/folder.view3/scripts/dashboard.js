@@ -14,6 +14,8 @@ let fv3VmShowLabel = false;
 let fv3AnimationEnabled = false;
 let fv3DashboardUpdateContainer = false;
 let fv3DashboardUpdateFolder = false;
+let fv3DashboardUpdateContainerColor = '';
+let fv3DashboardUpdateFolderColor = '';
 // Per tile: false from the start of a draw to its panel pass or failure, so opened folders get full-width panels after it
 const fv3LayoutReady = { docker: false, vm: false };
 // Opened folders in this tile get full-width panels at once: the tile is full-width and not mid-draw
@@ -60,7 +62,7 @@ const createFolders = async (types = ['docker', 'vm']) => {
         fv3ApplyUpdateStatuses(containersInfo, prom[4]);
         fv3NoteUnraidActions(containersInfo);
 
-        fv3ResolveRenamedContainers(folders, containersInfo, 'docker');
+        fv3ResolveRenamedContainers(folders, containersInfo, 'docker', prom[5]);
         Object.values(folders).forEach(f => fv3ApplyDefaults(f));
 
         let newOnes = fv3PlaceSavedFolders(order, unraidOrder, folders, folderRegex);
@@ -300,7 +302,7 @@ const createFolderDocker = (folder, id, position, order, containersInfo, folders
     // Skip containers explicitly assigned to any folder — explicit beats label (issue #55)
     folder.containers = folder.containers.concat(order.filter(el => containersInfo[el]?.Labels?.['folder.view3'] === folder.name && !folder.containers.includes(el) && !(folder.fv3ExplicitMembers || []).includes(el)));
 
-    const fld = `<div class="folder-showcase-outer-${escapeHtml(id)} folder-showcase-outer"><span class="outer solid apps stopped folder-docker"><span id="folder-id-${escapeHtml(id)}" onclick='addDockerFolderContext(${fv3JsArg(id)})' class="hand docker folder-hand-docker fv3-folder-hand fv3-folder-hand-docker"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img-docker fv3-folder-icon fv3-folder-icon-docker" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span><span class="inner folder-inner-docker fv3-folder-inner fv3-folder-inner-docker"><span class="folder-appname-docker fv3-folder-appname fv3-folder-appname-docker" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span><br><i class="fa fa-square stopped red-text folder-load-status-docker fv3-folder-status-icon fv3-folder-status-icon-docker"></i><span class="state folder-state-docker fv3-folder-state fv3-folder-state-docker">${$.i18n('stopped')}</span></span><div class="folder-storage fv3-folder-storage"></div></span><div class="folder-showcase-${escapeHtml(id)} folder-showcase fv3-folder-showcase" data-folder-name="${escapeHtml(folder.name)}"></div></div>`;
+    const fld = `<div class="folder-showcase-outer-${escapeHtml(id)} folder-showcase-outer"><span class="outer solid apps stopped folder-docker"><span id="folder-id-${escapeHtml(id)}" onclick='addDockerFolderContext(${fv3JsArg(id)})' class="hand docker folder-hand-docker fv3-folder-hand fv3-folder-hand-docker" ${fv3MenuButton(folder.name)}><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img-docker fv3-folder-icon fv3-folder-icon-docker" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span><span class="inner folder-inner-docker fv3-folder-inner fv3-folder-inner-docker"><span class="folder-appname-docker fv3-folder-appname fv3-folder-appname-docker" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span><br><i class="fa fa-square stopped red-text folder-load-status-docker fv3-folder-status-icon fv3-folder-status-icon-docker"></i><span class="state folder-state-docker fv3-folder-state fv3-folder-state-docker">${$.i18n('stopped')}</span></span><div class="folder-storage fv3-folder-storage"></div></span><div class="folder-showcase-${escapeHtml(id)} folder-showcase fv3-folder-showcase" data-folder-name="${escapeHtml(folder.name)}"></div></div>`;
 
     const $tile = $('tbody#docker_view > tr.updated > td');
     fv3PlaceFolder($tile, $tile.children(), position, $(fld));
@@ -361,7 +363,7 @@ const createFolderDocker = (folder, id, position, order, containersInfo, folders
             newFolder[container].manager = ct.info.State.manager;
 
             if (fv3DashboardUpdateContainer && newFolder[container].update) {
-                $containerEl.find('.blue-text').addClass('orange-text');
+                fv3HighlightUpdate($containerEl.find('.blue-text'), fv3DashboardUpdateContainerColor);
             }
 
             if (dashboardContext === 2 && typeof fv3AttachAdvancedPreview === 'function') {
@@ -431,7 +433,9 @@ const createFolderDocker = (folder, id, position, order, containersInfo, folders
     const sel = $(`tbody#docker_view span#folder-id-${id}`)
 
     if (!upToDate && managerTypes.has('dockerman')) {
-        sel.next('span.inner').children().first().addClass(fv3DashboardUpdateFolder ? 'orange-text' : 'blue-text');
+        const $folderName = sel.next('span.inner').children().first();
+        if (fv3DashboardUpdateFolder) fv3HighlightUpdate($folderName, fv3DashboardUpdateFolderColor);
+        else $folderName.addClass('blue-text');
     }
 
     if (started) {
@@ -512,7 +516,7 @@ const createFolderVM = (folder, id, position, order, vmInfo, foldersDone) => {
         } catch (e) { console.error('[FV3] Invalid regex:', folder.regex, e); }
     }
 
-    const fld = `<div class="folder-showcase-outer-${escapeHtml(id)} folder-showcase-outer"><span class="outer solid vms stopped folder-vm"><span id="folder-id-${escapeHtml(id)}" onclick='addVMFolderContext(${fv3JsArg(id)})' class="hand vm folder-hand-vm fv3-folder-hand fv3-folder-hand-vm"><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img-vm fv3-folder-icon fv3-folder-icon-vm" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner-vm fv3-folder-inner fv3-folder-inner-vm"><span class="folder-appname-vm fv3-folder-appname fv3-folder-appname-vm" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span><br><i class="fa fa-square stopped red-text folder-load-status-vm fv3-folder-status-icon fv3-folder-status-icon-vm"></i><span class="state folder-state-vm fv3-folder-state fv3-folder-state-vm">${$.i18n('stopped')}</span></span><div class="folder-storage fv3-folder-storage" style="display:none"></div></span><div class="folder-showcase-${escapeHtml(id)} folder-showcase fv3-folder-showcase" data-folder-name="${escapeHtml(folder.name)}"></div></div>`;
+    const fld = `<div class="folder-showcase-outer-${escapeHtml(id)} folder-showcase-outer"><span class="outer solid vms stopped folder-vm"><span id="folder-id-${escapeHtml(id)}" onclick='addVMFolderContext(${fv3JsArg(id)})' class="hand vm folder-hand-vm fv3-folder-hand fv3-folder-hand-vm" ${fv3MenuButton(folder.name)}><img src="${escapeHtml(folder.icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img folder-img-vm fv3-folder-icon fv3-folder-icon-vm" onerror='this.onerror=null;this.src="/plugins/dynamix.docker.manager/images/question.png"'></span><span class="inner folder-inner-vm fv3-folder-inner fv3-folder-inner-vm"><span class="folder-appname-vm fv3-folder-appname fv3-folder-appname-vm" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span><br><i class="fa fa-square stopped red-text folder-load-status-vm fv3-folder-status-icon fv3-folder-status-icon-vm"></i><span class="state folder-state-vm fv3-folder-state fv3-folder-state-vm">${$.i18n('stopped')}</span></span><div class="folder-storage fv3-folder-storage" style="display:none"></div></span><div class="folder-showcase-${escapeHtml(id)} folder-showcase fv3-folder-showcase" data-folder-name="${escapeHtml(folder.name)}"></div></div>`;
 
     const $tile = $('tbody#vm_view > tr.updated > td');
     fv3PlaceFolder($tile, $tile.children(), position, $(fld));
@@ -1380,6 +1384,8 @@ const fv3SettingsReq = fv3Native($.get('/plugins/folder.view3/server/read_settin
         fv3AnimationEnabled = s.dashboard_animation === 'yes';
         fv3DashboardUpdateContainer = s.dashboard_update_container === 'yes';
         fv3DashboardUpdateFolder = s.dashboard_update_folder === 'yes';
+        fv3DashboardUpdateContainerColor = s.dashboard_update_container_color || '';
+        fv3DashboardUpdateFolderColor = s.dashboard_update_folder_color || '';
         dashboardContext = parseInt(s.dashboard_context || '0', 10);
         dashboardContextTrigger = parseInt(s.dashboard_context_trigger || '0', 10);
         dashboardContextGraph = parseInt(s.dashboard_context_graph || '1', 10);
@@ -1463,17 +1469,25 @@ const fv3InjectCollapseToggles = () => {
                 inner.style.whiteSpace = '';
             }
         }
-        if (!enabled || !expanded || isClassic) {
+        if (!enabled || isClassic) {
             outer.querySelectorAll('.fv3-collapse-toggle').forEach(el => el.remove());
             return;
         }
-        if (outer.querySelector('.fv3-collapse-toggle')) return;
+        // A closed folder keeps its arrow for the keyboard: dashboard.css shows it while it has the focus
+        const setState = (button) => {
+            button.setAttribute('aria-expanded', String(expanded));
+            button.firstElementChild.className = `fa fa-chevron-${expanded ? 'up' : 'down'}`;
+        };
+        const drawn = outer.querySelector('.fv3-collapse-toggle');
+        if (drawn) { setState(drawn); return; }
         const idEl = outer.querySelector('[id^="folder-id-"]');
         if (!idEl) return;
         const id = idEl.id.replace('folder-id-', '');
         const btn = document.createElement('button');
         btn.className = 'fv3-collapse-toggle';
-        btn.innerHTML = '<i class="fa fa-chevron-up" aria-hidden="true"></i>';
+        btn.setAttribute('aria-label', outer.querySelector('.folder-showcase')?.dataset.folderName || id);
+        btn.innerHTML = '<i aria-hidden="true"></i>';
+        setState(btn);
         btn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -1811,7 +1825,8 @@ window.loadlist = (x) => {
             $.get('/plugins/folder.view3/server/read_order.php?type=docker').promise(),
             $.get('/plugins/folder.view3/server/read_info.php?type=docker').fail(ifLast((jq) => { jq.fv3Bannered = true; fv3ShowBanner(fv3I18nOr('container-details-load-failed', 'Could not load container details. Try refreshing the page.'), 'error'); })).promise(),
             $.get('/plugins/folder.view3/server/read_unraid_order.php?type=docker').promise(),
-            fv3CheckUpdates()
+            fv3CheckUpdates(),
+            fv3ReadKnown()
         ]);
     }
 

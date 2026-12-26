@@ -234,8 +234,8 @@ foreach (['/plugins/dynamix.docker.manager/images/question.png', '/mnt/user/appd
 
 // An empty colour is FolderView Plus's "not set": not stored and not reported as left out
 $colours = fv3_convert_foreign_bundle(['schemaVersion' => 1, 'type' => 'docker', 'mode' => 'full', 'folders' => ['a' => ['name' => 'A', 'containers' => [],
-    'settings' => ['preview_vertical_bars_color' => '', 'preview_border_color' => '#112233', 'preview_row_separator_color' => 'red']]]], 'docker');
-check('an empty colour is left out without a count; a bad one is still counted', settingsOf($colours['folders']['docker'][0]) === ['preview_border_color' => '#112233'] && $colours['report']['types']['docker']['dropped_settings'] === 1, [settingsOf($colours['folders']['docker'][0]), $colours['report']['types']['docker']['dropped_settings']]);
+    'settings' => ['preview_vertical_bars_color' => '', 'preview_border_color' => '#112233', 'preview_row_separator_color' => 'red', 'preview_update_color' => '#445566', 'preview_update_folder_color' => '']]]], 'docker');
+check('an empty colour is left out without a count; a bad one is still counted', settingsOf($colours['folders']['docker'][0]) === ['preview_border_color' => '#112233', 'preview_update_color' => '#445566'] && $colours['report']['types']['docker']['dropped_settings'] === 1, [settingsOf($colours['folders']['docker'][0]), $colours['report']['types']['docker']['dropped_settings']]);
 
 // Fails closed on anything it does not know
 $full = corpus('export-full-docker.json');

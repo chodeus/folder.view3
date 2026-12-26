@@ -1,10 +1,17 @@
 <?php
 // Fake Docker from fixtures/docker.json (Engine API answers of throwaway containers): `serve` answers /var/run/docker.sock,
-// `cli <args>` is the docker CLI. A request it does not know is logged as UNKNOWN and refused.
+// `cli <args>` is the docker CLI. A request it does not know is logged as UNKNOWN and refused. A removed container stays away.
 $d = json_decode((string)@file_get_contents(__DIR__ . '/../fixtures/docker.json'), true);
 if (!is_array($d)) { fwrite(STDERR, "fixtures/docker.json is unreadable\n"); exit(2); }
 
 function fv3d_log(string $line): void { file_put_contents('/var/log/fv3-fakes.log', "docker $line\n", FILE_APPEND | LOCK_EX); }
+
+const FV3D_REMOVED = '/var/run/fv3-removed-containers';
+function fv3d_present(array $d): array {
+    $removed = @file(FV3D_REMOVED, FILE_IGNORE_NEW_LINES) ?: [];
+    foreach (['containers', 'inspect'] as $list) $d[$list] = array_values(array_filter($d[$list], fn($ct) => !in_array($ct['Id'], $removed, true)));
+    return $d;
+}
 
 function fv3d_container(array $d, string $ref): ?array {
     foreach ($d['inspect'] as $ct) {
@@ -18,6 +25,12 @@ function fv3d_running(array $d): array { return array_values(array_filter($d['co
 function fv3d_answer(array $d, string $method, string $target): array {
     $path = (string)parse_url($target, PHP_URL_PATH);
     parse_str((string)parse_url($target, PHP_URL_QUERY), $query);
+    if ($method === 'DELETE' && $query === ['force' => '1'] && preg_match('#^/containers/([^/]+)$#', $path, $m)) {
+        $ct = fv3d_container($d, $m[1]);
+        if (!$ct) return [404, ['message' => "No such container: {$m[1]}"]];
+        file_put_contents(FV3D_REMOVED, "{$ct['Id']}\n", FILE_APPEND);
+        return [204, null];
+    }
     // Only `all` on the two lists is answered; a filter, any other parameter or all[] (Docker's key `all[]`, not `all`) is a
     // request this fake does not know
     $lists = in_array($path, ['/containers/json', '/images/json'], true);
@@ -56,7 +69,7 @@ function fv3d_cli(array $d, array $args): ?array {
 
 if (($argv[1] ?? '') === 'cli') {
     $args = array_slice($argv, 2);
-    $out = fv3d_cli($d, $args);
+    $out = fv3d_cli(fv3d_present($d), $args);
     fv3d_log(($out === null ? 'UNKNOWN ' : '') . 'cli ' . implode(' ', $args) . ($out === null ? ' (' . count($args) . ' arguments)' : ''));
     if ($out === null) exit(1);
     echo $out ? implode("\n", $out) . "\n" : '';
@@ -78,12 +91,12 @@ if (($argv[1] ?? '') === 'serve') {
         $request = (string)fgets($conn);
         while (($line = fgets($conn)) !== false && rtrim($line) !== '');
         [$method, $target] = array_pad(explode(' ', trim($request)), 2, '');
-        [$status, $body] = fv3d_answer($d, $method, $target);
+        [$status, $body] = fv3d_answer(fv3d_present($d), $method, $target);
         fv3d_log(($status === null ? 'UNKNOWN ' : '') . "socket $method $target");
         if ($status === null) [$status, $body] = [404, ['message' => 'page not found']];
         // One line of JSON with a length: DockerClient decodes the body line by line
-        $json = json_encode($body, JSON_UNESCAPED_SLASHES) . "\n";
-        fwrite($conn, "HTTP/1.1 $status " . ($status === 200 ? 'OK' : 'Not Found') . "\r\nContent-Type: application/json\r\nContent-Length: " . strlen($json) . "\r\nConnection: close\r\n\r\n$json");
+        $json = $status === 204 ? '' : json_encode($body, JSON_UNESCAPED_SLASHES) . "\n";
+        fwrite($conn, "HTTP/1.1 $status " . [200 => 'OK', 204 => 'No Content', 404 => 'Not Found'][$status] . "\r\nContent-Type: application/json\r\nContent-Length: " . strlen($json) . "\r\nConnection: close\r\n\r\n$json");
         fclose($conn);
     }
 }

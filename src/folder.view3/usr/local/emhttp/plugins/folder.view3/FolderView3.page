@@ -120,7 +120,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <div class="basic fv3-docker-nonclassic" style="display:none">
                 <dl>
                     <dt class="fv3-setting-sub"><label for="dashboard-docker-folder-label" data-i18n="dashboard-docker-folder-label">Show folder name in panel</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-docker-folder-label" type="checkbox" /></dd>
+                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-docker-folder-label" type="checkbox" /></dd>
                 </dl>
                 <blockquote class="inline_help">
                     <p data-i18n="dashboard-docker-folder-label-tooltip">Displays the folder name as a label inside the expanded panel.</p>
@@ -130,17 +130,17 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <div class="basic fv3-docker-nonclassic" style="display:none">
                 <dl>
                     <dt class="fv3-setting-sub"><label for="dashboard-docker-expand-toggle" data-i18n="dashboard-docker-expand-toggle">Quick collapse</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-docker-expand-toggle" type="checkbox" /></dd>
+                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-docker-expand-toggle" type="checkbox" /></dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-docker-expand-toggle-tooltip">Adds a small collapse/expand toggle button to each folder on the Dashboard for quick one-click toggling.</p>
+                    <p data-i18n="dashboard-docker-expand-toggle-tooltip">Adds a small button to each open folder on the Dashboard that closes it with one click.</p>
                 </blockquote>
             </div>
 
             <div class="basic">
                 <dl>
                     <dt><label for="dashboard-docker-greyscale" data-i18n="dashboard-docker-greyscale">Greyscale collapsed folders</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-docker-greyscale" type="checkbox" /></dd>
+                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-docker-greyscale" type="checkbox" /></dd>
                 </dl>
                 <blockquote class="inline_help">
                     <p data-i18n="dashboard-docker-greyscale-tooltip">Shows collapsed folder icons in greyscale to visually distinguish them from expanded folders.</p>
@@ -149,22 +149,44 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
             <div class="basic">
                 <dl>
-                    <dt><label for="dashboard-update-folder" data-i18n="dashboard-update-folder">Orange folder text on update</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-update-folder" type="checkbox" /></dd>
+                    <dt><label for="dashboard-update-folder" data-i18n="dashboard-update-folder">Highlight folder name on update</label></dt>
+                    <dd>
+                        <img class="img" style="visibility: hidden;">
+                        <input class="fv3-checkbox fv3-toggle" id="dashboard-update-folder" type="checkbox" />
+                    </dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-update-folder-tooltip">On the Dashboard, highlights the folder name in orange when any container in the folder has an update available.</p>
+                    <p data-i18n="dashboard-update-folder-tooltip">On the Dashboard, highlights the folder name when any container in the folder has an update available.</p>
                 </blockquote>
+                <dl class="fv3-color-row" id="fv3-dashboard-update-folder-color-row" style="display: none;">
+                    <dt><label for="dashboard-update-folder-color" data-i18n="highlight-color">Highlight color:</label></dt>
+                    <dd>
+                        <input type="color" id="dashboard-update-folder-color" style="height:28px; vertical-align:middle;">
+                        <input type="text" id="dashboard-update-folder-color-text" style="width:80px;">
+                        <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    </dd>
+                </dl>
             </div>
 
             <div class="basic">
                 <dl>
-                    <dt><label for="dashboard-update-container" data-i18n="dashboard-update-container">Orange container text on update</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-update-container" type="checkbox" /></dd>
+                    <dt><label for="dashboard-update-container" data-i18n="dashboard-update-container">Highlight container names on update</label></dt>
+                    <dd>
+                        <img class="img" style="visibility: hidden;">
+                        <input class="fv3-checkbox fv3-toggle" id="dashboard-update-container" type="checkbox" />
+                    </dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-update-container-tooltip">On the Dashboard, highlights container names in the folder showcase in orange when an update is available.</p>
+                    <p data-i18n="dashboard-update-container-tooltip">On the Dashboard, highlights container names in the folder showcase when an update is available.</p>
                 </blockquote>
+                <dl class="fv3-color-row" id="fv3-dashboard-update-container-color-row" style="display: none;">
+                    <dt><label for="dashboard-update-container-color" data-i18n="highlight-color">Highlight color:</label></dt>
+                    <dd>
+                        <input type="color" id="dashboard-update-container-color" style="height:28px; vertical-align:middle;">
+                        <input type="text" id="dashboard-update-container-color-text" style="width:80px;">
+                        <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('dashboard_update_container_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+                    </dd>
+                </dl>
             </div>
 
             <div class="basic">
@@ -258,7 +280,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <div class="basic fv3-vm-nonclassic" style="display:none">
                 <dl>
                     <dt class="fv3-setting-sub"><label for="dashboard-vm-folder-label" data-i18n="dashboard-vm-folder-label">Show folder name in panel</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-vm-folder-label" type="checkbox" /></dd>
+                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-vm-folder-label" type="checkbox" /></dd>
                 </dl>
                 <blockquote class="inline_help">
                     <p data-i18n="dashboard-vm-folder-label-tooltip">Displays the folder name as a label inside the expanded VM panel.</p>
@@ -268,17 +290,17 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <div class="basic fv3-vm-nonclassic" style="display:none">
                 <dl>
                     <dt class="fv3-setting-sub"><label for="dashboard-vm-expand-toggle" data-i18n="dashboard-vm-expand-toggle">Quick collapse</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-vm-expand-toggle" type="checkbox" /></dd>
+                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-vm-expand-toggle" type="checkbox" /></dd>
                 </dl>
                 <blockquote class="inline_help">
-                    <p data-i18n="dashboard-vm-expand-toggle-tooltip">Adds a quick collapse/expand toggle button to each VM folder on the Dashboard.</p>
+                    <p data-i18n="dashboard-vm-expand-toggle-tooltip">Adds a small button to each open VM folder on the Dashboard that closes it with one click.</p>
                 </blockquote>
             </div>
 
             <div class="basic">
                 <dl>
                     <dt><label for="dashboard-vm-greyscale" data-i18n="dashboard-vm-greyscale">Greyscale collapsed folders</label></dt>
-                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-vm-greyscale" type="checkbox" /></dd>
+                    <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-vm-greyscale" type="checkbox" /></dd>
                 </dl>
                 <blockquote class="inline_help">
                     <p data-i18n="dashboard-vm-greyscale-tooltip">Shows collapsed VM folder icons in greyscale.</p>
@@ -293,7 +315,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
         <div class="basic">
             <dl>
                 <dt><label for="dashboard-animation" data-i18n="dashboard-animation">Expand/collapse animation</label></dt>
-                <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="dashboard-animation" type="checkbox" /></dd>
+                <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="dashboard-animation" type="checkbox" /></dd>
             </dl>
             <blockquote class="inline_help">
                 <p data-i18n="dashboard-animation-tooltip">Enables a smooth slide animation when expanding or collapsing folders on the Dashboard.</p>
@@ -315,12 +337,23 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
     <div class="basic">
         <dl>
-            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update-folder" data-i18n="preview-update-folder">Orange folder text on update</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-update-folder" type="checkbox" /></dd>
+            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update-folder" data-i18n="preview-update-folder">Highlight folder name on update</label></dt>
+            <dd>
+                <img class="img" style="visibility: hidden;">
+                <input class="fv3-checkbox fv3-toggle" id="default-preview-update-folder" type="checkbox" />
+            </dd>
         </dl>
         <blockquote class="inline_help">
-            <p data-i18n="preview-update-folder-tooltip">On the Docker page, highlights the folder name in orange when any container in the folder has an update available.</p>
+            <p data-i18n="preview-update-folder-tooltip">On the Docker page, highlights the folder name when any container in the folder has an update available.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-default-update-folder-color-row" style="display: none;">
+            <dt><label for="default-update-folder-color" data-i18n="highlight-color">Highlight color:</label></dt>
+            <dd>
+                <input type="color" id="default-update-folder-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-update-folder-color-text" style="width:80px;">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('default_update_folder_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <dt class="fv3-section-heading" data-i18n="preview">Preview</dt>
@@ -346,12 +379,23 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 
     <div class="basic" data-fv3-show-preview="1 3 4">
         <dl>
-            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update" data-i18n="preview-update">Orange container text on update</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-update" type="checkbox" /></dd>
+            <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-update" data-i18n="preview-update">Highlight container names on update</label></dt>
+            <dd>
+                <img class="img" style="visibility: hidden;">
+                <input class="fv3-checkbox fv3-toggle" id="default-preview-update" type="checkbox" />
+            </dd>
         </dl>
         <blockquote class="inline_help">
-            <p data-i18n="preview-update-tooltip">On the Docker page, highlights container names in the folder preview in orange when an update is available.</p>
+            <p data-i18n="preview-update-tooltip">On the Docker page, highlights container names in the folder preview when an update is available.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-default-update-color-row" style="display: none;">
+            <dt><label for="default-update-color" data-i18n="highlight-color">Highlight color:</label></dt>
+            <dd>
+                <input type="color" id="default-update-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-update-color-text" style="width:80px;">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ClearColor('default_update_color');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <div class="basic" data-fv3-show-preview="1 3 4">
@@ -384,7 +428,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
     <div class="basic" data-fv3-show-preview="1 2 3 4">
         <dl>
             <dt><label for="default-preview-hover" data-i18n="preview-hover">Show preview only on hover</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-hover" type="checkbox" /></dd>
+            <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="default-preview-hover" type="checkbox" /></dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="preview-hover-tooltip">Hides the preview until you hover over the folder row.</p>
@@ -394,7 +438,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
     <div class="basic" data-fv3-show-preview="1 2">
         <dl>
             <dt><label for="default-preview-grayscale" data-i18n="preview-grayscale">Preview icon greyscale</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-grayscale" type="checkbox" /></dd>
+            <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="default-preview-grayscale" type="checkbox" /></dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="preview-grayscale-tooltip">Displays container icons in greyscale instead of color.</p>
@@ -404,7 +448,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
     <div class="basic" data-fv3-show-preview="1 2 3 4">
         <dl>
             <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-preview-webui" data-i18n="preview-webui">Show WebUI icon in preview</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-webui" type="checkbox" /></dd>
+            <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="default-preview-webui" type="checkbox" /></dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="preview-webui-tooltip">Adds a globe icon next to containers that have a WebUI configured.</p>
@@ -414,7 +458,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
     <div class="basic" data-fv3-show-preview="1 2 3 4">
         <dl>
             <dt><label for="default-preview-logs" data-i18n="preview-logs">Show logs icon in preview</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-logs" type="checkbox" /></dd>
+            <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="default-preview-logs" type="checkbox" /></dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="preview-logs-tooltip">Adds a log icon next to each container for quick access to logs.</p>
@@ -424,7 +468,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
     <div class="basic" data-fv3-show-preview="1 2 3 4">
         <dl>
             <dt><label for="default-preview-console" data-i18n="preview-console">Show console icon in preview</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-preview-console" type="checkbox" /></dd>
+            <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="default-preview-console" type="checkbox" /></dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="preview-console-tooltip">Adds a console icon next to each container for quick terminal access.</p>
@@ -436,18 +480,20 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <dt><label for="default-preview-vertical-bars" data-i18n="preview-vertical-bars">Preview vertical bars</label></dt>
             <dd>
                 <img class="img" style="visibility: hidden;">
-                <input class="fv3-toggle" id="default-preview-vertical-bars" type="checkbox" />
-                <div class="fv3-color-row" id="fv3-bars-color-row" style="display: none;">
-                    <label for="default-vertical-bars-color" data-i18n="bars-color">Color:</label>
-                    <input type="color" id="default-vertical-bars-color" style="height:28px; vertical-align:middle;">
-                    <input type="text" id="default-vertical-bars-color-text" style="width:80px;" placeholder="#000000">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-vertical-bars-color', 'default-vertical-bars-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
-                </div>
+                <input class="fv3-checkbox fv3-toggle" id="default-preview-vertical-bars" type="checkbox" />
             </dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="preview-vertical-bars-tooltip">Shows vertical divider lines between containers in the preview row.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-bars-color-row" style="display: none;">
+            <dt><label for="default-vertical-bars-color" data-i18n="bars-color">Color:</label></dt>
+            <dd>
+                <input type="color" id="default-vertical-bars-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-vertical-bars-color-text" style="width:80px;" placeholder="#000000">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-vertical-bars-color', 'default-vertical-bars-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <div class="basic" data-fv3-show-preview="1 2 3 4">
@@ -455,18 +501,20 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <dt><label for="default-preview-border" data-i18n="border">Show preview border</label></dt>
             <dd>
                 <img class="img" style="visibility: hidden;">
-                <input class="fv3-toggle" id="default-preview-border" type="checkbox" />
-                <div class="fv3-color-row" id="fv3-border-color-row" style="display: none;">
-                    <label for="default-border-color" data-i18n="border-color">Color:</label>
-                    <input type="color" id="default-border-color" style="height:28px; vertical-align:middle;">
-                    <input type="text" id="default-border-color-text" style="width:80px;" placeholder="#000000">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-border-color', 'default-border-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
-                </div>
+                <input class="fv3-checkbox fv3-toggle" id="default-preview-border" type="checkbox" />
             </dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="border-tooltip">Draws a border around the preview area.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-border-color-row" style="display: none;">
+            <dt><label for="default-border-color" data-i18n="border-color">Color:</label></dt>
+            <dd>
+                <input type="color" id="default-border-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-border-color-text" style="width:80px;" placeholder="#000000">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-border-color', 'default-border-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <div class="basic" data-fv3-show-preview="1 2 3 4">
@@ -491,18 +539,20 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
             <dt><label for="default-row-separator" data-i18n="row-separator">Row separator (expand mode)</label></dt>
             <dd>
                 <img class="img" style="visibility: hidden;">
-                <input class="fv3-toggle" id="default-row-separator" type="checkbox" />
-                <div class="fv3-color-row" id="fv3-separator-color-row" style="display: none;">
-                    <label for="default-separator-color" data-i18n="separator-color">Color:</label>
-                    <input type="color" id="default-separator-color" style="height:28px; vertical-align:middle;">
-                    <input type="text" id="default-separator-color-text" style="width:80px;" placeholder="#808080">
-                    <button class="fv3-color-reset" onclick="event.preventDefault(); fv3ResetColor('default-separator-color', 'default-separator-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
-                </div>
+                <input class="fv3-checkbox fv3-toggle" id="default-row-separator" type="checkbox" />
             </dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="row-separator-tooltip">Shows a faint horizontal line between rows when the preview expands to multiple lines.</p>
         </blockquote>
+        <dl class="fv3-color-row" id="fv3-separator-color-row" style="display: none;">
+            <dt><label for="default-separator-color" data-i18n="separator-color">Color:</label></dt>
+            <dd>
+                <input type="color" id="default-separator-color" style="height:28px; vertical-align:middle;">
+                <input type="text" id="default-separator-color-text" style="width:80px;" placeholder="#808080">
+                <button class="fv3-color-reset" title="Reset color" data-i18n="[title]reset-color" onclick="event.preventDefault(); fv3ResetColor('default-separator-color', 'default-separator-color-text');"><i class="fa fa-repeat" aria-hidden="true"></i></button>
+            </dd>
+        </dl>
     </div>
 
     <div class="basic" data-fv3-show-preview="1 2 3 4">
@@ -576,7 +626,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
     <div class="basic">
         <dl>
             <dt><span class="fv3-scope-badge" data-i18n="docker-only">Docker only</span> <label for="default-update-column" data-i18n="update-column">Hide update column</label></dt>
-            <dd><img class="img" style="visibility: hidden;"><input class="fv3-toggle" id="default-update-column" type="checkbox" /></dd>
+            <dd><img class="img" style="visibility: hidden;"><input class="fv3-checkbox fv3-toggle" id="default-update-column" type="checkbox" /></dd>
         </dl>
         <blockquote class="inline_help">
             <p data-i18n="default-update-column-tooltip">Hides the "Version" update column for all folder rows, freeing up horizontal space.</p>
@@ -612,7 +662,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
         </blockquote>
     </div>
 
-    <dt class="fv3-section-heading" data-i18n="autostart-sequence">Startup sequence</dt>
+    <dt class="fv3-section-heading" id="fv3-as-heading" data-i18n="autostart-sequence">Startup sequence</dt>
     <p class="fv3-backup-hint" data-i18n="autostart-sequence-hint">Drag rows or type a position number to set the global start order (top starts first). Wait is the pause in seconds after that container starts. Editable only while Start order mode is set to Custom sequence; changes apply on Apply.</p>
     <div class="fv3-folder-table-wrap">
         <table class="fv3-folder-table fv3-as-table fv3-as-seq-table">
@@ -621,8 +671,8 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
                     <th class="fv3-as-pos">#</th>
                     <th data-i18n="autostart-col-container">Container</th>
                     <th data-i18n="autostart-col-folder">Folder</th>
-                    <th data-i18n="autostart">Autostart</th>
-                    <th data-i18n="autostart-col-wait">Wait (s)</th>
+                    <th id="fv3-as-th-autostart" data-i18n="autostart">Autostart</th>
+                    <th id="fv3-as-th-wait" data-i18n="autostart-col-wait">Wait (s)</th>
                 </tr>
             </thead>
             <tbody id="fv3-as-rows"></tbody>
@@ -703,6 +753,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
 </div>
 
 <script src="<?php autov('/plugins/folder.view3/scripts/debug.js')?>"></script>
+<script src="<?php autov('/plugins/folder.view3/scripts/form-fields.js')?>"></script>
 <script src="<?php autov('/plugins/folder.view3/scripts/folderview3.js')?>"></script>
 <script src="<?php autov('/plugins/folder.view3/scripts/csstool.js')?>"></script>
 

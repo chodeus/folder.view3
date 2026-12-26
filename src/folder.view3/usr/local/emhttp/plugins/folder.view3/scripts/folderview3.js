@@ -196,7 +196,7 @@ const fv3ImportFolderMap = async (content, type) => {
     const warnings = fv3ImportWarnings(outcome);
     // listed in the file's order, not the last-first order VM folders are saved in
     if (showBatchErrors(type === 'vm' ? [...failed].reverse() : failed, { key: 'import-folders-failed', text: 'These folders could not be imported: $1' }, null, warnings)) return;
-    if (warnings) { swal({ title: fv3I18nOr('warning', 'Warning'), text: warnings, type: 'warning' }); } else { swal.close(); }
+    if (warnings) { fv3NextSwal({ title: fv3I18nOr('warning', 'Warning'), text: warnings, type: 'warning' }); } else { swal.close(); }
 };
 
 const importDocker = () => {
@@ -335,7 +335,7 @@ const clearFolders = (type, id) => {
         populateTable();
         if (!showBatchErrors(failed,
             { key: 'clear-folders-failed', text: 'These folders could not be deleted: $1' },
-            { key: 'delete-folder-failed', text: 'Could not delete folder "$1": $2' })) { swal.close(); }
+            { key: 'delete-folder-failed', text: 'Could not delete folder "$1": $2' })) { fv3CloseSwal(); }
     });
 };
 
@@ -395,11 +395,33 @@ const fv3SelectMap = {
     'default-context-graph': 'default_context_graph'
 };
 
+// What the pages use for a setting that is not saved
+const fv3SettingDefaults = {
+    ...Object.fromEntries(Object.values(fv3ToggleMap).map((key) => [key, 'no'])),
+    dashboard_docker_layout: 'classic', dashboard_vm_layout: 'classic',
+    dashboard_context: '0', dashboard_context_trigger: '0', dashboard_context_graph: '1', dashboard_context_graph_time: '60',
+    default_preview: '1', default_preview_status: 'none', default_overflow: 'default', default_context: '1',
+    default_context_trigger: '0', default_context_graph: '1', default_context_graph_time: '60'
+};
+const fv3SettingShown = (settings, key) => settings[key] || fv3SettingDefaults[key] || '';
+
 const fv3ColorFields = [
     { toggleId: 'default-preview-vertical-bars', rowId: 'fv3-bars-color-row', colorId: 'default-vertical-bars-color', textId: 'default-vertical-bars-color-text', key: 'default_vertical_bars_color' },
     { toggleId: 'default-preview-border', rowId: 'fv3-border-color-row', colorId: 'default-border-color', textId: 'default-border-color-text', key: 'default_border_color' },
-    { toggleId: 'default-row-separator', rowId: 'fv3-separator-color-row', colorId: 'default-separator-color', textId: 'default-separator-color-text', key: 'default_separator_color' }
+    { toggleId: 'default-row-separator', rowId: 'fv3-separator-color-row', colorId: 'default-separator-color', textId: 'default-separator-color-text', key: 'default_separator_color' },
+    { toggleId: 'default-preview-update-folder', rowId: 'fv3-default-update-folder-color-row', colorId: 'default-update-folder-color', textId: 'default-update-folder-color-text', key: 'default_update_folder_color', highlight: true },
+    { toggleId: 'default-preview-update', rowId: 'fv3-default-update-color-row', colorId: 'default-update-color', textId: 'default-update-color-text', key: 'default_update_color', highlight: true },
+    { toggleId: 'dashboard-update-folder', rowId: 'fv3-dashboard-update-folder-color-row', colorId: 'dashboard-update-folder-color', textId: 'dashboard-update-folder-color-text', key: 'dashboard_update_folder_color', highlight: true },
+    { toggleId: 'dashboard-update-container', rowId: 'fv3-dashboard-update-container-color-row', colorId: 'dashboard-update-container-color', textId: 'dashboard-update-container-color-text', key: 'dashboard_update_container_color', highlight: true }
 ];
+
+// A picker cannot be empty: with no highlight colour set it shows this page's own .orange-text
+const fv3ShowColor = (cf, val) => {
+    const $text = $(`#${cf.textId}`).val(val);
+    if (cf.highlight) $text.attr('placeholder', fv3HighlightHex(''));
+    $(`#${cf.colorId}`).val(cf.highlight ? fv3HighlightHex(val) : val || '#000000');
+};
+const fv3ClearColor = (key) => fv3ShowColor(fv3ColorFields.find((cf) => cf.key === key), '');
 
 const fv3ToggleNonClassicSettings = () => {
     const docker = $('select#dashboard-docker-layout').val();
@@ -410,26 +432,23 @@ const fv3ToggleNonClassicSettings = () => {
 
 const fv3ApplyFormState = (settings) => {
     for (const [id, key] of Object.entries(fv3SelectMap)) {
-        if (settings[key]) $(`select#${id}`).val(settings[key]);
+        $(`select#${id}`).val(fv3SettingShown(settings, key));
     }
     for (const [id, key] of Object.entries(fv3ToggleMap)) {
         $(`#${id}`).prop('checked', settings[key] === 'yes');
     }
+    fv3SyncSwitches();
     fv3ToggleNonClassicSettings();
     const overflow = settings.default_overflow || '';
     $('.fv3-expand-only').css('display', overflow === 'expand' ? '' : 'none');
     fv3ColorFields.forEach(cf => {
-        const val = settings[cf.key] || '';
-        if (val) { $(`#${cf.colorId}`).val(val); $(`#${cf.textId}`).val(val); }
-        else { $(`#${cf.colorId}`).val('#000000'); $(`#${cf.textId}`).val(''); }
-        $(`#${cf.rowId}`).css('display', $(`#${cf.toggleId}`).is(':checked') ? 'flex' : 'none');
+        fv3ShowColor(cf, settings[cf.key] || '');
+        $(`#${cf.rowId}`).css('display', $(`#${cf.toggleId}`).is(':checked') ? '' : 'none');
     });
     if (settings.default_preview_text_width) $(`#default-preview-text-width`).val(settings.default_preview_text_width);
     else $(`#default-preview-text-width`).val('');
-    if (settings.default_context_graph_time) $(`#default-context-graph-time`).val(settings.default_context_graph_time);
-    else $(`#default-context-graph-time`).val('60');
-    if (settings.dashboard_context_graph_time) $(`#dashboard-context-graph-time`).val(settings.dashboard_context_graph_time);
-    else $(`#dashboard-context-graph-time`).val('60');
+    $('#default-context-graph-time').val(fv3SettingShown(settings, 'default_context_graph_time'));
+    $('#dashboard-context-graph-time').val(fv3SettingShown(settings, 'dashboard_context_graph_time'));
     $('.fv3-dashboard-context-advanced').css('display', ($('select#dashboard-context').val() === '2') ? '' : 'none');
     fv3ApplyConstraints();
 };
@@ -464,24 +483,26 @@ const fv3CollectSettings = () => {
     return settings;
 };
 
-let fv3LoadedSettings = {};
+// The settings as last read or saved. null until they are read: the form then holds nothing to save
+let fv3LoadedSettings = null;
+const fv3SettingsLoadFailed = () => fv3SwalError(fv3I18nOr('settings-load-failed', 'Could not load the settings. Try refreshing the page.'), 'SETTINGS');
 
 const loadDashboardSettings = async () => {
     try {
-        const settings = fv3SafeParse(await $.get('/plugins/folder.view3/server/read_settings.php').promise(), {});
-        fv3LoadedSettings = { ...settings };
-        fv3ApplyFormState(settings);
+        fv3LoadedSettings = await fv3ReadSettings();
+        fv3ApplyFormState(fv3LoadedSettings);
     } catch (e) {
         console.error('Failed to load dashboard settings:', e);
+        fv3SettingsLoadFailed();
     }
 };
 
+const fv3ChangedSettings = () => Object.fromEntries(Object.entries(fv3CollectSettings())
+    .filter(([key, value]) => value !== fv3SettingShown(fv3LoadedSettings, key)));
+
 const fv3SubmitSettings = async (quiet = false) => {
-    const current = fv3CollectSettings();
-    const changed = {};
-    for (const [key, value] of Object.entries(current)) {
-        if ((fv3LoadedSettings[key] ?? '') !== value) changed[key] = value;
-    }
+    if (!fv3LoadedSettings) { fv3SettingsLoadFailed(); return false; }
+    const changed = fv3ChangedSettings();
     if (changed.dashboard_docker_layout === 'classic') {
         changed.dashboard_docker_folder_label = 'no';
         changed.dashboard_docker_expand_toggle = 'no';
@@ -490,8 +511,9 @@ const fv3SubmitSettings = async (quiet = false) => {
         changed.dashboard_vm_folder_label = 'no';
         changed.dashboard_vm_expand_toggle = 'no';
     }
-    if (Object.keys(changed).length === 0) {
-        if (!quiet) swal({ title: fv3I18nOr('no-changes', 'No Changes'), text: fv3I18nOr('settings-unchanged', 'Settings are unchanged.'), type: 'info', timer: 1500 });
+    // Apply Defaults asks the server even so: it alone can tell that settings.json is unreadable, which looks empty here
+    if (!quiet && Object.keys(changed).length === 0) {
+        swal({ title: fv3I18nOr('no-changes', 'No Changes'), text: fv3I18nOr('settings-unchanged', 'Settings are unchanged.'), type: 'info', timer: 1500 });
         return true;
     }
     try {
@@ -513,7 +535,7 @@ const fv3SubmitSettings = async (quiet = false) => {
 };
 
 const fv3CancelSettings = () => {
-    fv3ApplyFormState(fv3LoadedSettings);
+    if (fv3LoadedSettings) fv3ApplyFormState(fv3LoadedSettings);
 };
 
 // UI side effects (no save, just visual)
@@ -522,10 +544,17 @@ $('select#default-preview, select#default-overflow, select#default-context').on(
 $('select#dashboard-context').on('change', function() {
     $('.fv3-dashboard-context-advanced').css('display', this.value === '2' ? '' : 'none');
 });
+// A click on a caption opens its help (Unraid's own handler): it must not flip the caption's switch too
+$('dt label[for]').on('click', function(e) {
+    if (this.control?.type === 'checkbox') e.preventDefault();
+});
 fv3ColorFields.forEach(cf => {
-    $(`#${cf.toggleId}`).on('change', function() { $(`#${cf.rowId}`).css('display', this.checked ? 'flex' : 'none'); });
+    $(`#${cf.toggleId}`).on('change', function() { $(`#${cf.rowId}`).css('display', this.checked ? '' : 'none'); });
     $(`#${cf.colorId}`).on('input', function() { $(`#${cf.textId}`).val(this.value); });
-    $(`#${cf.textId}`).on('change', function() { $(`#${cf.colorId}`).val(this.value); });
+    $(`#${cf.textId}`).on('change', function() { fv3ShowColor(cf, this.value); });
+    // Named by the switch's label too: "Highlight color:" alone fits two rows of a tab
+    const labels = [cf.toggleId, cf.colorId].map((id) => $(`label[for="${id}"]`).attr('id', `${id}-label`).attr('id'));
+    $(`#${cf.colorId}, #${cf.textId}`).attr('aria-labelledby', labels.join(' '));
 });
 
 $('#fv3-apply-defaults').on('click', function() {
@@ -542,31 +571,7 @@ $('#fv3-apply-defaults').on('click', function() {
         // Quiet: its timed toasts would close this dialog's result. A failed save shows its error and stops here
         if (!(await fv3SubmitSettings(true))) return;
         const settings = fv3CollectSettings();
-        const defaultMap = {
-            preview: parseInt(settings.default_preview !== undefined ? settings.default_preview : '1', 10),
-            preview_hover: settings.default_preview_hover === 'yes',
-            preview_status: settings.default_preview_status || 'none',
-            preview_grayscale: settings.default_preview_grayscale === 'yes',
-            preview_webui: settings.default_preview_webui === 'yes',
-            preview_logs: settings.default_preview_logs === 'yes',
-            preview_console: settings.default_preview_console === 'yes',
-            preview_update: settings.default_preview_update === 'yes',
-            preview_update_folder: settings.default_preview_update_folder === 'yes',
-            preview_vertical_bars: settings.default_preview_vertical_bars === 'yes',
-            preview_vertical_bars_color: settings.default_vertical_bars_color || '',
-            preview_border: settings.default_preview_border === 'yes',
-            preview_border_color: settings.default_border_color || '',
-            preview_row_separator: settings.default_row_separator === 'yes',
-            preview_row_separator_color: settings.default_separator_color || '',
-            preview_text_width: settings.default_preview_text_width || '',
-            preview_overflow: settings.default_overflow === 'scroll' ? 2 : settings.default_overflow === 'expand' ? 1 : 0,
-            context: parseInt(settings.default_context !== undefined ? settings.default_context : '1', 10),
-            context_trigger: parseInt(settings.default_context_trigger || '0', 10),
-            context_graph: parseInt(settings.default_context_graph || '1', 10),
-            context_graph_time: parseInt(settings.default_context_graph_time || '60', 10),
-            update_column: settings.default_update_column === 'yes',
-            use_global_defaults: true
-        };
+        const defaultMap = { ...fv3DefaultFolderSettings(settings), use_global_defaults: true };
         // One request per type, always both: the server merges the defaults into each folder as it is on disk and keeps the
         // colours of a folder that locks them. This page's copy may be behind a save, or a new folder, from another tab
         const jobs = [['docker', 'Docker folders'], ['vm', 'VM folders']].map(([type, all]) => ({
@@ -579,7 +584,7 @@ $('#fv3-apply-defaults').on('click', function() {
         const reloaded = await populateTable();
         const stale = reloaded ? '' : fv3I18nOr('folder-data-load-failed', 'Could not load folder data. Try refreshing the page.');
         if (showBatchErrors(failed, { key: 'defaults-not-applied', text: 'Defaults were not applied to these folders: $1' }, null, stale) || !reloaded) return;
-        swal({ title: fv3I18nOr('done', 'Done'), text: fv3I18nOr('defaults-applied', 'Defaults applied to all folders.'), type: 'success', timer: 1500 });
+        fv3NextSwal({ title: fv3I18nOr('done', 'Done'), text: fv3I18nOr('defaults-applied', 'Defaults applied to all folders.'), type: 'success', timer: 1500 });
     });
 });
 
@@ -604,7 +609,7 @@ window.fv3ExportAll = fv3ExportAll;
 
 const fv3ImportFolderExport = async (content, type) => {
     // Replace the choice modal rather than close it: a swal reopened inside close()'s hide timer is blanked
-    swal({ title: fv3I18nOr('importing-folders', 'Importing folders…'), text: '', showConfirmButton: false });
+    fv3NextSwal({ title: fv3I18nOr('importing-folders', 'Importing folders…'), text: '', showConfirmButton: false });
     try {
         await fv3ImportFolderMap(content, type);
     } catch (err) {
@@ -716,7 +721,7 @@ const fv3ImportForeignBundle = async (text, type) => {
         if (result.error) { fv3SwalError(fv3ForeignError(result.error), 'SETTINGS'); return; }
         const added = Object.values(result.report.types).reduce((n, r) => n + r.folders.length, 0);
         populateTable();
-        swal(fv3ImportedDialog(fv3I18nOr('foreign-imported-title', 'Imported'), fv3I18nOr('foreign-imported', '$1 folders imported.', added), result));
+        fv3NextSwal(fv3ImportedDialog(fv3I18nOr('foreign-imported-title', 'Imported'), fv3I18nOr('foreign-imported', '$1 folders imported.', added), result));
     });
 };
 
@@ -752,6 +757,7 @@ $('#fv3-import-all').on('change', function() {
                 document.querySelectorAll('.sweet-alert button.fv3-choice').forEach(b => {
                     b.addEventListener('click', () => fv3ImportFolderExport(parsed, b.dataset.fv3Type));
                 });
+                document.querySelector('.sweet-alert button.fv3-choice').focus();
                 return;
             }
             const items = [];
@@ -787,8 +793,8 @@ $('#fv3-import-all').on('change', function() {
                     fv3SwalError(result.error, 'SETTINGS');
                 } else {
                     const dialog = fv3ImportedDialog(fv3I18nOr('restored', 'Restored'), fv3I18nOr('items-restored', '$1 items restored.', (result.restored || []).length), result);
-                    // a warning waits to be read before the reload; a plain success reloads by itself
-                    if (dialog.type === 'warning') { swal(dialog, () => location.reload()); } else { swal({ ...dialog, timer: 2000 }); setTimeout(function() { location.reload(); }, 2000); }
+                    // A warning waits to be read before the reload; its answer goes to a plain function, as Unraid's swal tells no arrow one of Escape
+                    if (dialog.type === 'warning') { fv3NextSwal(dialog, function(ok) { location.reload(); }); } else { fv3NextSwal({ ...dialog, timer: 2000 }); setTimeout(function() { location.reload(); }, 2000); }
                 }
             });
         } catch (err) {
@@ -817,17 +823,23 @@ const fv3AsFolderOf = (name) => {
 };
 
 const fv3AsRowHtml = (name, wait, enabled) => {
-    const icon = (fv3AsInfo[name] && fv3AsInfo[name].icon) || '/plugins/dynamix.docker.manager/images/question.png';
     const folder = fv3AsFolderOf(name);
     const safeName = escapeHtml(name);
     return `<tr class="fv3-as-item" data-name="${safeName}"${enabled ? ' draggable="true"' : ''}>
         <td class="fv3-as-pos">${enabled ? `<input type="number" class="fv3-as-pos-input" min="1" name="fv3-as-pos-${safeName}">` : ''}</td>
-        <td class="fv3-as-name"><img src="${escapeHtml(icon)}" class="img" draggable="false" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';">${safeName}</td>
+        <td class="fv3-as-name"><img ${fv3IconAttrs(fv3AsInfo[name]?.icon, fv3AsInfo[name]?.saved)} class="img" draggable="false">${safeName}</td>
         <td>${folder ? `<span class="fv3-scope-badge">${escapeHtml(folder)}</span>` : ''}</td>
-        <td class="fv3-as-toggle-cell"><input type="checkbox" class="fv3-as-toggle fv3-checkbox" name="fv3-as-autostart-${safeName}"${enabled ? ' checked' : ''}></td>
+        <td class="fv3-as-toggle-cell"><input type="checkbox" class="fv3-as-toggle fv3-checkbox fv3-toggle" name="fv3-as-autostart-${safeName}"${enabled ? ' checked' : ''}></td>
         <td><input type="number" class="fv3-as-wait" min="0" max="3600" name="fv3-as-wait-${safeName}" value="${Number.isFinite(wait) ? wait : 0}"${enabled ? '' : ' disabled'}></td>
     </tr>`;
 };
+
+const fv3AsNameFields = ($rows) => $rows.each(function() {
+    for (const [cls, headingId] of [['fv3-as-pos-input', 'fv3-as-heading'], ['fv3-as-toggle', 'fv3-as-th-autostart'], ['fv3-as-wait', 'fv3-as-th-wait']]) {
+        const field = this.querySelector(`.${cls}`);
+        if (field) fv3NameRowField(field, this.getAttribute('data-name'), headingId);
+    }
+});
 
 const fv3AsSortTable = (e) => {
     if (!$('#fv3-as-rows .fv3-as-dragging').length) return;
@@ -849,6 +861,7 @@ const fv3AsApplyModeState = () => {
     $('#fv3-as-rows .fv3-as-item').attr('draggable', custom ? 'true' : 'false');
     $('#fv3-as-rows .fv3-as-wait').prop('disabled', !custom);
     $('#fv3-as-rows .fv3-as-pos-input').prop('disabled', !custom);
+    $('.fv3-as-table .fv3-as-toggle').prop('disabled', !custom);
     $('.fv3-as-table').toggleClass('fv3-as-locked', !custom);
 };
 
@@ -873,8 +886,8 @@ const fv3AsBindOnce = () => {
     $(document).on('change', '.fv3-as-table .fv3-as-toggle', function() {
         const $tr = $(this).closest('tr');
         const on = this.checked;
-        // switchButton re-fires change during init — only act on a genuine state flip
-        if (on === $tr.parent().is('#fv3-as-rows')) return;
+        const focused = this === document.activeElement;
+        const byKeyboard = CSS.supports('selector(:focus-visible)') && this.matches(':focus-visible');
         $tr.find('.fv3-as-wait').prop('disabled', !on);
         if (on) {
             $tr.attr('draggable', 'true');
@@ -886,6 +899,9 @@ const fv3AsBindOnce = () => {
             $tr.find('.fv3-as-pos').empty();
             $('#fv3-as-off-rows').append($tr);
         }
+        // Moving the row dropped the focus. The page follows it for the keyboard only: a mouse user's stays where it is
+        if (focused) this.focus({ preventScroll: !byKeyboard });
+        fv3AsNameFields($tr);
         fv3AsRenumber();
     });
     // type-to-jump: committing a number in the # column moves the row to that position
@@ -918,7 +934,8 @@ const fv3AsShowLoading = () => {
     return () => { clearTimeout(timer); $row.remove(); };
 };
 
-const fv3LoadAutostart = async () => {
+// keepEdits: a refresh on coming back to the tab, which gives way to what the user changed while it was read
+const fv3LoadAutostart = async (keepEdits = false) => {
     const stopLoading = fv3AsShowLoading();
     try {
         const [as, info, memb] = (await Promise.all([
@@ -927,12 +944,13 @@ const fv3LoadAutostart = async () => {
             // badge enrichment only — a failed membership read must not break the tab
             $.get('/plugins/folder.view3/server/read_membership.php?type=docker').promise().catch(() => null)
         ])).map(r => fv3SafeParse(r, {}));
+        if (keepEdits && fv3IsAutostartDirty()) return;
         fv3AsMembership = memb && typeof memb.membership === 'object' && memb.membership !== null ? memb.membership : null;
         fv3AsInfo = {};
         for (const [name, ct] of Object.entries(info)) {
             // only dockerman-managed containers participate in Unraid autostart
             if (ct && ct.info && ct.info.State && ct.info.State.manager && ct.info.State.manager !== 'dockerman') continue;
-            fv3AsInfo[name] = { icon: (ct && ct.info && ct.info.Config && ct.info.Config.Labels && ct.info.Config.Labels['net.unraid.docker.icon']) || '' };
+            fv3AsInfo[name] = { icon: ct?.info?.Config?.Labels?.['net.unraid.docker.icon'], saved: ct?.info?.SavedIcon };
         }
         const fileEntries = as.autostart || [];
         const enabledNames = fileEntries.map(e => e.name);
@@ -946,7 +964,8 @@ const fv3LoadAutostart = async () => {
         $('#fv3-autostart-mode').val(as.mode || 'folder');
         $('#fv3-as-rows').html(ordered.map(n => fv3AsRowHtml(n, waits[n] || 0, true)).join(''));
         $('#fv3-as-off-rows').html(disabled.map(n => fv3AsRowHtml(n, 0, false)).join(''));
-        $('.fv3-as-table input.fv3-as-toggle').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
+        fv3DrawSwitches();
+        fv3AsNameFields($('.fv3-as-table .fv3-as-item'));
         fv3AsRenumber();
         fv3AsApplyModeState();
         const toggles = {};
@@ -1075,9 +1094,13 @@ const fv3AsApiSave = async (want, lines) => {
     return sent;
 };
 
+// One save at a time: the second click's removals would name lines that the first already took out, and Unraid's
+// UpdateConfig.php answers that by dropping the file's first line
+let fv3AsSaving = false;
 const fv3SubmitAutostart = async () => {
-    if (!fv3AsSnapshot) return;
+    if (!fv3AsSnapshot || fv3AsSaving) return;
     const cur = fv3AsCollect();
+    fv3AsSaving = true;
     try {
         // fresh file state, not the load-time snapshot: Unraid removes by exact "name wait" line match
         // (mismatch corrupts entry 0) and duplicates on re-add — a concurrent docker-page edit must not trip either
@@ -1109,32 +1132,20 @@ const fv3SubmitAutostart = async () => {
         if (!saved || typeof saved !== 'object') throw new Error('update_autostart.php returned no JSON answer');
         await fv3LoadAutostart();
         // `warning`: the mode and sequence were saved, but a wait edit or the start order could not be applied
-        swal(saved.warning
+        fv3NextSwal(saved.warning
             ? { title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('autostart-partly-applied', 'Saved, but not everything could be applied: $1', saved.warning), type: 'warning' }
             : { title: fv3I18nOr('saved', 'Saved'), text: fv3I18nOr('autostart-saved', 'Start order saved and applied.'), type: 'success', timer: 1800 });
     } catch (e) {
         var msg = fv3FailReason(e);
         console.error('[FV3] Failed to save autostart:', msg);
         fv3SwalError(fv3I18nOr('autostart-save-failed', 'Failed to save start order: $1', msg), 'SETTINGS');
+    } finally {
+        fv3AsSaving = false;
     }
 };
 
 // Page-level tab switching
-const fv3SettingDefaults = {
-    dashboard_docker_layout: 'classic', dashboard_vm_layout: 'classic',
-    dashboard_context: '0', dashboard_context_trigger: '0', dashboard_context_graph: '1', dashboard_context_graph_time: '60',
-    default_preview: '0', default_preview_status: 'none', default_overflow: 'default', default_context: '0',
-    default_context_trigger: '0', default_context_graph: '1', default_context_graph_time: '60'
-};
-
-const fv3IsSettingsDirty = () => {
-    const current = fv3CollectSettings();
-    for (const [key, value] of Object.entries(current)) {
-        const loaded = fv3LoadedSettings[key] ?? fv3SettingDefaults[key] ?? (value === 'yes' || value === 'no' ? 'no' : '');
-        if (loaded !== value) return true;
-    }
-    return false;
-};
+const fv3IsSettingsDirty = () => !!fv3LoadedSettings && Object.keys(fv3ChangedSettings()).length > 0;
 
 const fv3ConfirmDiscard = (onDiscard) => swal({
     title: fv3I18nOr('unsaved-changes', 'Unsaved Changes'),
@@ -1189,7 +1200,7 @@ window.fv3SwitchTab = (function() {
                 fv3LoadAutostart();
             } else if (!fv3IsAutostartDirty()) {
                 // re-entering refreshes from the live file so docker-page edits always show
-                fv3LoadAutostart();
+                fv3LoadAutostart(true);
             }
         }
     }

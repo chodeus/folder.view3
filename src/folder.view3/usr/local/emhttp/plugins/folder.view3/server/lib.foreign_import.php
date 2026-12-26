@@ -15,7 +15,8 @@
         return [
             'folder_webui' => $bool, 'folder_webui_url' => ['url'],
             'preview' => ['int', 0, 4], 'preview_hover' => $bool, 'preview_update' => $bool,
-            'preview_update_folder' => $bool, 'preview_text_width' => ['width'], 'preview_grayscale' => $bool,
+            'preview_update_color' => $color, 'preview_update_folder' => $bool, 'preview_update_folder_color' => $color,
+            'preview_text_width' => ['width'], 'preview_grayscale' => $bool,
             'preview_status' => ['enum', ['none', 'symbol', 'grayscale']], 'preview_webui' => $bool,
             'preview_logs' => $bool, 'preview_console' => $bool, 'preview_vertical_bars' => $bool,
             'preview_overflow' => ['overflow'], 'preview_row_separator' => $bool,

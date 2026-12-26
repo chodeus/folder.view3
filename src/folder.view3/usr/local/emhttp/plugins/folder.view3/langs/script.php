@@ -14,6 +14,8 @@
 <script src="/plugins/folder.view3/scripts/include/jquery.i18n.emitter.js"></script>
 <script src="/plugins/folder.view3/scripts/include/jquery.i18n.emitter.bidi.js"></script>
 <script>
+    // The style sheets' mark of a light theme: Unraid 7.0 has no colour variables and names its theme nowhere on the page
+    document.documentElement.classList.toggle('fv3-light', <?= json_encode(in_array($display['theme'] ?? '', ['white', 'azure'], true)) ?>);
     // A value as a JavaScript string literal inside an inline on*= handler: the browser decodes HTML entities
     // before parsing the attribute as JS, so the JSON form is escaped whole and supplies its own quotes
     window.fv3JsArg = (v) => escapeHtml(JSON.stringify(String(v ?? '')));
@@ -84,6 +86,48 @@
         if (source === 'compose') return (name, facts) => test(facts?.compose);
         if (source === 'network') return (name, facts) => (Array.isArray(facts?.networks) ? facts.networks : []).some(test);
         return (name) => re.test(name);
+    };
+    // The Defaults tab's settings as a folder's own: what Apply Defaults writes, and what a folder saved without one is drawn with
+    window.fv3DefaultFolderSettings = (settings) => ({
+        preview: parseInt(settings.default_preview !== undefined ? settings.default_preview : '1', 10),
+        preview_hover: settings.default_preview_hover === 'yes',
+        preview_status: settings.default_preview_status || 'none',
+        preview_grayscale: settings.default_preview_grayscale === 'yes',
+        preview_webui: settings.default_preview_webui === 'yes',
+        preview_logs: settings.default_preview_logs === 'yes',
+        preview_console: settings.default_preview_console === 'yes',
+        preview_update: settings.default_preview_update === 'yes',
+        preview_update_color: settings.default_update_color || '',
+        preview_update_folder: settings.default_preview_update_folder === 'yes',
+        preview_update_folder_color: settings.default_update_folder_color || '',
+        preview_vertical_bars: settings.default_preview_vertical_bars === 'yes',
+        preview_vertical_bars_color: settings.default_vertical_bars_color || '',
+        preview_border: settings.default_preview_border === 'yes',
+        preview_border_color: settings.default_border_color || '',
+        preview_row_separator: settings.default_row_separator === 'yes',
+        preview_row_separator_color: settings.default_separator_color || '',
+        preview_text_width: settings.default_preview_text_width || '',
+        preview_overflow: settings.default_overflow === 'scroll' ? 2 : settings.default_overflow === 'expand' ? 1 : 0,
+        context: parseInt(settings.default_context !== undefined ? settings.default_context : '1', 10),
+        context_trigger: parseInt(settings.default_context_trigger || '0', 10),
+        context_graph: parseInt(settings.default_context_graph || '1', 10),
+        context_graph_time: parseInt(settings.default_context_graph_time || '60', 10),
+        update_column: settings.default_update_column === 'yes'
+    });
+    // Fills in what a folder was saved without. One that locks its colours keeps an unset colour unset
+    window.fv3FillFolderSettings = (settings, defaults) => {
+        for (const [key, value] of Object.entries(defaults)) {
+            if (settings.lock_colors && key.endsWith('_color')) continue;
+            if ([undefined, null, ''].includes(settings[key])) settings[key] = value;
+        }
+        return settings;
+    };
+    // The #rrggbb a highlighted name shows on this page: its colour, or the orange when that is unset or no colour. Needs the page's rgbToHex
+    window.fv3HighlightHex = (color) => {
+        const $name = $('<span class="orange-text">').css('color', color || '').appendTo('body');
+        const hex = rgbToHex($name.css('color'));
+        $name.remove();
+        return hex;
     };
     // switchButton labels in the pack's words, upper-cased like the English OFF/ON
     window.fv3SwitchLabels = () => ({ off_label: fv3I18nOr('off', 'Off').toUpperCase(), on_label: fv3I18nOr('on', 'On').toUpperCase() });

@@ -34,24 +34,7 @@ window.fv3LoadFolderDefaults = async () => {
         const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
         const settings = await resp.json();
         fv3FolderDefaults = {
-            preview: parseInt(settings.default_preview !== undefined ? settings.default_preview : '1', 10),
-            preview_hover: settings.default_preview_hover === 'yes',
-            preview_status: settings.default_preview_status || 'none',
-            preview_grayscale: settings.default_preview_grayscale === 'yes',
-            preview_webui: settings.default_preview_webui === 'yes',
-            preview_logs: settings.default_preview_logs === 'yes',
-            preview_console: settings.default_preview_console === 'yes',
-            preview_update: settings.default_preview_update === 'yes',
-            preview_vertical_bars: settings.default_preview_vertical_bars === 'yes',
-            preview_vertical_bars_color: settings.default_vertical_bars_color || '',
-            preview_border: settings.default_preview_border === 'yes',
-            preview_border_color: settings.default_border_color || '',
-            preview_row_separator: settings.default_row_separator === 'yes',
-            preview_row_separator_color: settings.default_separator_color || '',
-            preview_text_width: settings.default_preview_text_width || '',
-            preview_overflow: settings.default_overflow === 'scroll' ? 2 : settings.default_overflow === 'expand' ? 1 : 0,
-            context: parseInt(settings.default_context !== undefined ? settings.default_context : '1', 10),
-            update_column: settings.default_update_column === 'yes',
+            ...fv3DefaultFolderSettings(settings),
             dashboard_context: parseInt(settings.dashboard_context !== undefined ? settings.dashboard_context : '0', 10),
             dashboard_context_trigger: parseInt(settings.dashboard_context_trigger !== undefined ? settings.dashboard_context_trigger : '0', 10),
             dashboard_context_graph: parseInt(settings.dashboard_context_graph !== undefined ? settings.dashboard_context_graph : '1', 10),
@@ -65,14 +48,11 @@ window.fv3LoadFolderDefaults = async () => {
 
 window.fv3ApplyDefaults = (folder) => {
     if (!fv3FolderDefaults || !folder.settings) return;
-    var keys = Object.keys(fv3FolderDefaults);
-    for (var i = 0; i < keys.length; i++) {
-        var k = keys[i];
-        if (folder.settings[k] === undefined || folder.settings[k] === null || folder.settings[k] === '') {
-            folder.settings[k] = fv3FolderDefaults[k];
-        }
-    }
+    fv3FillFolderSettings(folder.settings, fv3FolderDefaults);
 };
+
+// Highlights a folder's or container's name for an update. Inline, or a theme's own .orange-text rule would win; '' leaves the theme's or Unraid's orange
+window.fv3HighlightUpdate = ($name, color) => $name.addClass('orange-text').css('color', color || '');
 
 // Call after the folder data is in, just before the folders are drawn: the function it returns scrolls back there before the next paint
 window.fv3KeepScroll = () => {
@@ -242,6 +222,9 @@ window.fv3WatchListRequests = (name) => {
 
 // A jQuery request as a native promise, settled from done/fail: jQuery's then waits for a timer, and the browser can paint in between
 window.fv3Native = (jq) => new Promise((resolve, reject) => { jq.done(resolve).fail(reject); });
+
+// The containers seen before, for fv3ResolveRenamedContainers; null when they cannot be read, and then it follows none
+window.fv3ReadKnown = () => fv3Native($.get('/plugins/folder.view3/server/read_known.php')).catch(() => null);
 
 // Folder data for a page's draws. ask() takes each reload's requests; answers() waits for the batch asked last when it
 // starts, or a newer one that answers first, and gives a copy of the newest that is in: a draw empties what it works from
@@ -442,6 +425,15 @@ window.fv3Incognito = false;
             }
         });
 
+        // What a screen reader says: a folder's icon and arrow, and a preview's icon (fv3IconName)
+        document.querySelectorAll('.folder-dropdown[aria-label], .folder-hand[aria-label], .folder-element-custom-btn a[aria-label]').forEach(function(el) {
+            if (el.hasAttribute('data-fv3-real-label')) return;
+            var label = el.getAttribute('aria-label'), isFolder = el.matches('.folder-dropdown, .folder-hand');
+            var nameAt = isFolder ? 0 : label.indexOf(': ') + 2;
+            el.setAttribute('data-fv3-real-label', label);
+            el.setAttribute('aria-label', label.slice(0, nameAt) + getAnon(label.slice(nameAt).trim(), isFolder ? 'folder' : document.querySelector('#kvm_table') ? 'vm' : 'container'));
+        });
+
         document.querySelectorAll('img.img, .folder-img-docker img, .folder-img-vm img, td.ct-name img, td.vm-name img').forEach(function(el) {
             el.setAttribute('data-fv3-real-src', el.src);
             el.style.filter = 'blur(8px) brightness(0.7)';
@@ -612,6 +604,10 @@ window.fv3Incognito = false;
             if (el.matches('.folder-appname, .fv3-folder-appname') && el.title) el.title = el.textContent;
             el.removeAttribute('data-fv3-real');
         });
+        document.querySelectorAll('[data-fv3-real-label]').forEach(function(el) {
+            el.setAttribute('aria-label', el.getAttribute('data-fv3-real-label'));
+            el.removeAttribute('data-fv3-real-label');
+        });
         document.querySelectorAll('[data-fv3-real-src]').forEach(function(el) {
             el.src = el.getAttribute('data-fv3-real-src');
             el.style.filter = '';
@@ -716,18 +712,24 @@ window.fv3ShowBanner = (message, level) => {
     var banner = _fv3BannerShown[message] = document.createElement('div');
     banner.className = 'fv3-banner fv3-banner-' + (level || 'warn');
     var text = document.createElement('span');
+    // Read out when it comes up; not on the banner, whose button changes its words
+    text.setAttribute('role', 'alert');
     text.textContent = message;
     banner.appendChild(text);
     if (level !== 'error') {
-        var close = document.createElement('span');
+        var close = document.createElement('button');
+        close.type = 'button';
         close.className = 'fv3-banner-close';
+        close.setAttribute('aria-label', fv3I18nOr('close', 'Close'));
         close.textContent = '\u00d7';
-        close.onclick = function() { banner.remove(); delete _fv3BannerShown[message]; };
+        close.onclick = function() { fv3HideBanner(message); };
         banner.appendChild(close);
-        setTimeout(function() { if (banner.parentNode) banner.remove(); delete _fv3BannerShown[message]; }, 15000);
+        // By then the message may have been hidden and shown again
+        setTimeout(function() { if (_fv3BannerShown[message] === banner) fv3HideBanner(message); }, 15000);
     } else if (window.fv3CaptureDebug) {
         // Plain DOM here (not a swal modal), so a normal click handler is fine.
-        var dl = document.createElement('span');
+        var dl = document.createElement('button');
+        dl.type = 'button';
         dl.className = 'fv3-banner-debug-link';
         dl.textContent = (window.fv3I18nOr && fv3I18nOr('download-debug-info', 'Download Debug Info')) || 'Download Debug Info';
         var label = dl.textContent, busy = false;
@@ -740,8 +742,8 @@ window.fv3ShowBanner = (message, level) => {
         banner.appendChild(dl);
     }
     // The lists are table BODIES: a banner put there lays out in an anonymous cell and shrinks
-    // to fit, so sit above the table itself — same id pair injectToggle() uses
-    var list = document.querySelector('table#docker_containers, table#kvm_table');
+    // to fit, so sit above the table itself, or the Dashboard's tiles: Unraid 7.0 and 7.1 have no div.content there
+    var list = document.querySelector('table#docker_containers, table#kvm_table, div.frame');
     var host = list ? list.parentNode : (document.querySelector('div.content') || document.body);
     host.insertBefore(banner, list || host.firstChild);
     fv3Error('Banner', message);
@@ -767,8 +769,7 @@ window.fv3RmFolder = (type, globalFolders, loadlist, id) => {
         html: true,
         showCancelButton: true,
         confirmButtonText: $.i18n('yes-delete'),
-        cancelButtonText: $.i18n('cancel'),
-        showLoaderOnConfirm: true
+        cancelButtonText: $.i18n('cancel')
     },
     async (c) => {
         if (!c) { setTimeout(loadlist, 0); return; }
@@ -792,10 +793,82 @@ window.fv3AttachMenu = (selector, opts) => {
         if (action) link.on('click', action);
         return (!action || link.length === 1) && (!subMenu || bind(item.children('ul'), subMenu));
     });
-    context.attach(selector, withoutActions(opts));
+    // context.js drops no click of an earlier attach, and two of them hide the menu again for 100 ms
+    const attach = (items) => { $(document).off('click', selector); context.attach(selector, items); };
+    attach(withoutActions(opts));
+    const drawn = () => $(document.getElementById(`dropdown-${selector.slice(1)}`));
     // An Unraid that builds its menus another way binds the clicks itself
-    if (!bind($(document.getElementById(`dropdown-${selector.slice(1)}`)), opts)) context.attach(selector, opts);
+    if (!bind(drawn(), opts)) attach(opts);
+    drawn().find('ul').addBack().attr('role', 'menu').find('li').attr('role', 'none').find('a').attr('role', 'menuitem');
+    drawn().find('ul').siblings('a').attr('aria-haspopup', 'menu');
 };
+
+// A folder's icon for the keyboard: a button whose menu opens with Enter or Space
+const fv3MenuIcons = '.folder-hand, .fv3-folder-hand';
+window.fv3MenuButton = (name) => `role="button" tabindex="0" aria-haspopup="menu" aria-label="${escapeHtml(name)}"`;
+
+$(document).on('keydown', fv3MenuIcons, (e) => {
+    if (!['Enter', ' '].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (e.originalEvent.repeat) return;
+    const icon = e.currentTarget, { left, bottom } = icon.getBoundingClientRect();
+    // Unraid's context.js opens the menu 13px left of the pointer and 24px under it
+    icon.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: left + 13, clientY: bottom - 24 }));
+    $(document.getElementById(`dropdown-${icon.id}`)).find('a').first().trigger('focus');
+});
+
+const fv3MenuOf = (item) => {
+    const menu = $(item).parents('.dropdown-context').last();
+    return { menu, icon: document.getElementById(menu.attr('id').replace('dropdown-', '')) };
+};
+let fv3PressedItem = null;
+
+$(document).on('keydown', '.dropdown-context a', function(e) {
+    const { menu, icon } = fv3MenuOf(this), link = $(this);
+    if (!$(icon).is(fv3MenuIcons) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const list = link.closest('ul'), links = list.find('> li > a'), at = links.index(link), subMenu = link.siblings('ul');
+    const show = (sub, open) => {
+        sub.removeClass('drop-left').css('display', open ? 'block' : '');
+        // As Unraid's context.js does for a pointer
+        sub.toggleClass('drop-left', open && sub[0].getBoundingClientRect().right > window.innerWidth);
+        (open ? sub.find('a').first() : sub.siblings('a')).trigger('focus');
+    };
+    const leave = () => { menu.stop(true, true).hide(); icon.focus(); };
+    const back = () => (list.is(menu) ? null : show(list, false));
+    const press = () => {
+        if (e.originalEvent.repeat) return;
+        if (subMenu.length) show(subMenu, true);
+        else fv3PressedItem = this;
+    };
+    const keys = {
+        ArrowDown: () => links.eq((at + 1) % links.length).trigger('focus'),
+        ArrowUp: () => links.eq(at - 1).trigger('focus'),
+        Home: () => links.first().trigger('focus'),
+        End: () => links.last().trigger('focus'),
+        ArrowRight: () => subMenu.length && show(subMenu, true),
+        ArrowLeft: back,
+        Escape: () => (list.is(menu) ? leave() : back()),
+        Enter: press,
+        ' ': press,
+        // The browser goes on from the icon
+        Tab: leave,
+    };
+    if (!keys[e.key]) return;
+    if (e.key !== 'Tab') e.preventDefault();
+    keys[e.key]();
+}).on('keyup focusout', '.dropdown-context a', function(e) {
+    if (e.type === 'keyup' && !['Enter', ' '].includes(e.key)) return;
+    // Runs when the key is let go: one held down would answer the dialog that the action opens
+    const runs = e.type === 'keyup' && fv3PressedItem === this;
+    fv3PressedItem = null;
+    if (!runs) return;
+    // Before the action: a dialog it opens gives the focus back to the icon
+    fv3MenuOf(this).icon.focus();
+    this.click();
+});
+
+// The aria-label of a preview's link that is an icon alone
+window.fv3IconName = (key, fallback, name) => `aria-label="${escapeHtml(`${fv3I18nOr(key, fallback)}: ${name}`)}"`;
 
 window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
     folderEvents.dispatchEvent(new CustomEvent(eventPrefix + '-pre-folder-expansion', {detail: { id }}));
@@ -805,13 +878,13 @@ window.fv3DropDownButton = (eventPrefix, globalFolders, id, postCallback) => {
         element.children().removeClass('fa-chevron-up').addClass('fa-chevron-down');
         $(`tr.folder-id-${id}`).addClass('sortable');
         $(`tr.folder-id-${id} .folder-storage`).append($(`.folder-${id}-element`));
-        element.attr('active', 'false');
+        element.attr({ active: 'false', 'aria-expanded': 'false' });
     } else {
         element.children().removeClass('fa-chevron-down').addClass('fa-chevron-up');
         $(`tr.folder-id-${id}`).removeClass('sortable').removeClass('ui-sortable-handle').off().css('cursor', '');
         $(`tr.folder-id-${id}`).after($(`.folder-${id}-element`));
         $(`.folder-${id}-element > td > i.fa-arrows-v`).remove();
-        element.attr('active', 'true');
+        element.attr({ active: 'true', 'aria-expanded': 'true' });
         // listview() on view toggle skips readmore for cells hidden inside .folder-storage; rewrap on expand
         if (eventPrefix === 'docker') {
             const $readmoreEls = $(`.folder-${id}-element .docker_readmore`);
@@ -866,6 +939,7 @@ window.fv3SanitizeContainersInfo = (containersInfo) => {
                 info: {
                     Name: info.Name,
                     Shell: info.Shell,
+                    SavedIcon: info.SavedIcon,
                     State: {
                         Status: st.Status,
                         Running: st.Running,
