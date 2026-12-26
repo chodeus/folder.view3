@@ -84,6 +84,8 @@ $leaves = function (string $step, array $changed = []) use ($seeded, $state): vo
 [$status, $body] = req('GET', '/plugins/dynamix.docker.manager/include/DockerContainers.php');
 check($status === 200 && substr_count($body, "<tr class='sortable'>") === 4, "Docker list: status $status, " . substr_count($body, "<tr class='sortable'>") . ' container rows, not 4');
 foreach ($containers as $ct) check(str_contains($body, $ct), "Docker list has no row for $ct");
+$savedIcon = '/state/plugins/dynamix.docker.manager/images/app-a-icon.png';
+check(str_contains($body, "<img src='$savedIcon?"), "Docker list does not show app-a with the copy Unraid saved of its icon");
 [$status, $body] = req('GET', '/plugins/dynamix.vm.manager/include/VMMachines.php');
 check($status === 200 && preg_match_all("/<tr parent-id='\d+' class='sortable'>/", $body) === 3, "VM list: status $status, not 3 VM rows");
 foreach ($vms as $vm) check(str_contains($body, $vm), "VM list has no row for $vm");
@@ -109,6 +111,26 @@ if (is_array($info) && $sorted(array_keys($info)) === $containers) {
     // As Unraid writes an image out in full: `app` and `app:latest` are one
     check($origins === ['app-a' => ['image' => 'library/alpine:3.20'], 'app-b' => ['image' => 'library/alpine:3.20-release-candidate'], 'app-d' => ['image' => 'library/alpine:3.20'],
         'tool-c' => ['image' => 'library/alpine:3.20']], 'read_info docker: what each container is known by after a rename: ' . json_encode($origins));
+    // The copy Unraid saved of an icon: app-a's alone, also with no row for it in Unraid's cache, as after an update, and with
+    // only the kept copy, as after a restart
+    $savedIcons = function (string $step, string $appA): void {
+        $got = array_map(fn($c) => $c['info']['SavedIcon'] ?? null, get_json('read_info.php?type=docker'));
+        ksort($got);
+        check($got === ['app-a' => $appA, 'app-b' => '', 'app-d' => '', 'tool-c' => ''], "read_info docker, $step: saved icons " . json_encode($got));
+    };
+    $savedIcons('as Unraid saved them', $savedIcon);
+    [$shown, $kept, $cache] = ["/usr/local/emhttp$savedIcon", '/var/lib/docker/unraid/images/app-a-icon.png', '/usr/local/emhttp/state/plugins/dynamix.docker.manager/docker.json'];
+    $row = file_get_contents($cache);
+    file_put_contents($cache, json_encode(array_diff_key(json_decode($row, true), ['app-a' => 1])));
+    $savedIcons("no row for app-a in Unraid's cache", $savedIcon);
+    file_put_contents($cache, $row);
+    rename($shown, '/tmp/shown.png');
+    $savedIcons("only app-a's kept copy", $savedIcon);
+    rename($kept, '/tmp/kept.png');
+    $savedIcons("both of app-a's copies gone", '');
+    rename('/tmp/shown.png', $shown);
+    $savedIcons("only app-a's shown copy", $savedIcon);
+    rename('/tmp/kept.png', $kept);
     // The actions FV3 leaves to Unraid's handler. tool-c is on br0 with its own --stop-timeout; the others are plain
     $dockerCfg = (string)file_get_contents('/boot/config/docker.cfg');
     $unraidOnly = function (string $step, array $plain, array $toolC): void {

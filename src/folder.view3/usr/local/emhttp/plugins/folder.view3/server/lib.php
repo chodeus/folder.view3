@@ -1084,6 +1084,14 @@
         return $updated === true && strpos($ct['Image'] ?? '', 'sha256:') === 0 ? false : $updated;
     }
 
+    // The copy Unraid saved of a container's icon, as the path its Docker page shows; '' when it has none. Not from docker.json: an update
+    // drops the container's row there. After a restart only the kept copy exists, until Unraid's own list puts it back at the path
+    function fv3_saved_icon(string $name): string {
+        $icon = "/state/plugins/dynamix.docker.manager/images/$name-icon.png";
+        $saved = is_file(($_SERVER['DOCUMENT_ROOT'] ?? '/usr/local/emhttp') . $icon) || is_file("/var/lib/docker/unraid/images/$name-icon.png");
+        return $saved ? $icon : '';
+    }
+
     // Whether addRoute() (Unraid's Docker Helpers.php) has a WireGuard network to route br0 containers to; an unreadable config counts as one
     function fv3_wireguard_route(string $configs = '/etc/wireguard/wg*.cfg'): bool {
         foreach (glob($configs) ?: [] as $file) {
@@ -1224,6 +1232,7 @@
                 // After ensureImageTag: `app` and `app:latest` are one image
                 $ct['origin'] = (object)fv3_container_origin($ct['info']);
                 $ct['info']['State']['Updated'] = fv3_container_update_status($ct, $containerName, $dockerInfoCache, $DockerUpdate);
+                $ct['info']['SavedIcon'] = fv3_saved_icon($containerName);
                 $ct['info']['State']['manager'] = $ct['Labels']['net.unraid.docker.managed'] ?? false;
                 $ct['info']['State']['UnraidActions'] = fv3_unraid_only_actions($ct, $stopTimeout, $wireguardRoute);
                 $ct['shortId'] = substr(str_replace('sha256:', '', $ct['Id']), 0, 12);

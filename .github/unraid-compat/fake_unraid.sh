@@ -66,6 +66,8 @@ EOF
 printf '0="folder-MediaAbCdEfGhIjKlMnO"\n1="app-a"\n2="app-b"\n3="folder-ToolsPqRsTuVwXyZaBcD"\n4="tool-c"\n5="app-d"\n' > /boot/config/plugins/dockerMan/userprefs.cfg
 printf '0="folder-LabFoldAbCdEfGhIjKlM"\n1="Debian 12"\n2="Home Assistant"\n3="Windows 11"\n' > /boot/config/plugins/dynamix.vm.manager/userprefs.cfg
 printf 'app-a\napp-d 10\n' > /var/lib/docker/unraid-autostart
+# app-a's icon address (fixtures/docker.json) has no picture any more; Unraid saved a copy when it had
+mkdir -p /var/lib/docker/unraid/images && cp $docroot/plugins/dynamix.docker.manager/images/tailscale.png /var/lib/docker/unraid/images/app-a-icon.png
 cat > /boot/config/plugins/dockerMan/templates-user/my-app-a.xml <<'EOF'
 <?xml version="1.0"?>
 <Container version="2">
