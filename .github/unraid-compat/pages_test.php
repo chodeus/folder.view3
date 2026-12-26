@@ -272,11 +272,18 @@ foreach ([['docker', $media, 'containerImages', [$shortId('app-a') => 'img/gone'
     [$status] = req('POST', '/plugins/folder.view3/server/update.php', ['type' => $type, 'id' => $id, 'content' => json_encode($held('Held', $identity, $ids))]);
     check($status === 200, "update $type with a member that is gone: status $status");
     $leaves("update $type with a member that is gone", [$type => [$id => $held('Held', $identity, $ids)] + $rest]);
-    foreach ([[$there, $ids], [$gone, array_slice($ids, 1, null, true)]] as [$removed, $left]) {
+    $asks = function (string $removed, array $left, string $what) use ($type, $id, $held, $identity, $rest, $leaves) {
         [$status, $body, $headers] = req('POST', '/plugins/folder.view3/server/remove_member.php', ['type' => $type, 'removed' => $removed]);
-        check($status === 200 && isset($headers['x-fv3-answer']), "remove_member for $removed: status $status, $body");
-        $leaves("remove_member for $removed", [$type => [$id => $held('Held', $identity, $left)] + $rest]);
+        check($status === 200 && isset($headers['x-fv3-answer']), "remove_member for $what: status $status, $body");
+        $leaves("remove_member for $what", [$type => [$id => $held('Held', $identity, $left)] + $rest]);
+    };
+    $asks($there, $ids, "a $type member that is still there");
+    if ($type === 'vm') {
+        touch('/var/run/fv3-libvirt-lost');
+        $asks($gone, $ids, 'a VM while libvirt cannot be asked');
+        unlink('/var/run/fv3-libvirt-lost');
     }
+    $asks($gone, array_slice($ids, 1, null, true), "a $type member that is gone");
 }
 [$status] = req('POST', '/plugins/folder.view3/server/update_settings.php', ['key' => 'dashboard_docker_layout', 'value' => 'classic']);
 check($status === 200, "update_settings: status $status");

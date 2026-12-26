@@ -127,18 +127,23 @@ $check('create, update, delete, a removed container, the id update, Apply defaul
 
 // A member leaves its folder only when Docker or libvirt says that it is gone. This host has no libvirt
 $dockerOff = "$fv3tTmp/docroot/plugins/dynamix.docker.manager/include/docker-off";
-$savedVms = ['v1' => $folder('Lab', ['win-old']) + ['containerIds' => ['win-old' => 'uuid-1']]];
-$stays = [];
-foreach (['one that Remove could not take away' => ['docker', 'app-a', false], 'Docker without an answer' => ['docker', 'app-old', true], 'one in no folder' => ['docker', 'app-x', false],
-          'no name' => ['docker', '', false], 'libvirt without an answer' => ['vm', 'uuid-1', false]] as $what => [$type, $removed, $off]) {
+$uuid = '11111111-2222-4333-8444-555555555555';
+$savedVms = ['v1' => $folder('Lab', ['win-old']) + ['containerIds' => ['win-old' => $uuid]]];
+// The answer, when both files stay as saved
+$removeKeeps = function (array $fields, bool $off = false) use ($prepare, $savedSetup, $post, $dockerOff, $dockerMap, $saved, $savedVms, $configDir): array {
     $prepare(['vm.json' => json_encode($savedVms)] + $savedSetup());
     if ($off) touch($dockerOff);
-    $answer = $post('remove_member.php', ['type' => $type, 'removed' => $removed]);
+    $answer = $post('remove_member.php', $fields);
     if ($off) unlink($dockerOff);
     $vms = json_decode(file_get_contents("$configDir/vm.json"), true);
-    if ($answer !== $ok || $dockerMap() !== $saved || $vms !== $savedVms) $stays[$what] = [$answer, $dockerMap(), $vms];
-}
-$check('nothing leaves its folder when Remove failed, when Docker or libvirt gives no answer, or for a name that is in no folder', $stays === [], $stays);
+    return $dockerMap() === $saved && $vms === $savedVms ? $answer : ['changed', $dockerMap(), $vms];
+};
+$stays = ['one that Remove could not take away' => $removeKeeps(['type' => 'docker', 'removed' => 'app-a']), 'Docker without an answer' => $removeKeeps(['type' => 'docker', 'removed' => 'app-old'], true),
+    'one in no folder' => $removeKeeps(['type' => 'docker', 'removed' => 'app-x']), 'libvirt without an answer' => $removeKeeps(['type' => 'vm', 'removed' => $uuid])];
+$check('nothing leaves its folder when Remove failed, when Docker or libvirt gives no answer, or for a name that is in no folder', array_unique($stays, SORT_REGULAR) === ['one that Remove could not take away' => $ok], $stays);
+$bad = array_map(fn($fields) => $removeKeeps($fields)[0], [['type' => 'docker'], ['type' => 'docker', 'removed' => ''], ['type' => 'docker', 'removed' => '../app-old'], ['type' => 'docker', 'removed' => "app-old\n"],
+    ['type' => 'vm', 'removed' => 'win-old'], ['type' => 'vm', 'removed' => "$uuid-1"], ['type' => 'docker', 'removed' => ['app-old']]]);
+$check('a missing or malformed name or UUID is refused with 400', $bad === array_fill(0, 7, '400'), $bad);
 
 // A restore replaces the file: one that swapped before the save that held the lock would leave that save's file, not its own
 $prepare($savedSetup());

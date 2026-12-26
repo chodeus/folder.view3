@@ -463,11 +463,11 @@
         return $code === true && !in_array("/$name", array_merge([], ...array_filter(array_column($cts, 'Names'), 'is_array')), true);
     }
 
-    // The same for a VM, by its UUID
+    // The same for a VM, by its UUID. The lookup is false on any error, so only libvirt's own "not found" counts
     function fv3_vm_gone(string $uuid): bool {
         global $lv;
         if (!fv3_require_libvirt_helpers() || !isset($lv) || !$lv->enabled()) return false;
-        return !@$lv->domain_get_domain_by_uuid($uuid);
+        return !@$lv->domain_get_domain_by_uuid($uuid) && str_starts_with((string)$lv->get_last_error(), 'Domain not found');
     }
 
     function readSettings() : string {

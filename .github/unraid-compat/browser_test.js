@@ -280,8 +280,6 @@ const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width ==
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // The advanced preview closed by a click below the page's end: the second theme's narrowest view, which has time left. The window is the first width's
 const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
-// Unraid's own Remove: both lists in the same view, which has time left on the VMs page too
-const removeView = (v) => LIST[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
 // Text FV3 colours itself, on a light theme: the folder editor with its custom action dialog, and the settings page. The VMs page's second width has time left for them
 const lightView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[1][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
@@ -826,26 +824,29 @@ async function previewShutsBelowPage(drawn, v) {
     check(await popups() === 0, `${v.where}: the advanced preview stays open on a click in the blank space below the page`);
 }
 
-// Unraid's own Remove on a container and on a stopped VM, its answer made here: FV3 then has its server look at it, which this Docker or libvirt still has
+// Unraid's own Remove on a container and on a stopped VM, each put in its folder by hand: once it is gone, its folder no longer has it
 const REMOVE = {
-    Docker: { name: 'app-a', row: '#docker_list tr', named: '.appname', item: 'Remove', posts: '**/include/Events.php*', sends: 'remove_all', asks: 'docker app-a' },
-    VMs: { name: 'Windows 11', row: '#kvm_list tr', named: '.inner', item: 'Remove VM', posts: '**/include/VMajax.php*', sends: 'domain-undefine', asks: 'vm 9fd1c657-7f2b-41b4-9ff3-5b42706315d5' },
+    Docker: { ids: { 'app-a': 'alpine:3.20' }, name: 'app-a', row: '#docker_list tr', named: '.appname', item: 'Remove', left: [] },
+    VMs: { ids: { 'Debian 12': '803bd917-84b0-490f-ba3c-5e21b4cd6f07', 'Windows 11': '9fd1c657-7f2b-41b4-9ff3-5b42706315d5' }, name: 'Windows 11', row: '#kvm_list tr', named: '.inner', item: 'Remove VM', left: ['Debian 12'] },
 };
-async function removeReachesServer(drawn, v) {
-    const { name, row, named, item, posts, sends, asks } = REMOVE[v.page];
-    const tab = watched(await drawn.context().newPage(), v);
-    await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+async function removeSteps(tab, v) {
+    const { ids, name, row, named, item, left } = REMOVE[v.page];
+    const before = await savedFolder(v, v.page);
+    if (!before) return;
+    await before.save({ ...before.kept, containers: Object.keys(ids), [v.page === 'VMs' ? 'containerIds' : 'containerImages']: ids }, `${name} in its folder`);
     await openFresh(tab, v);
-    const asked = [];
-    await tab.route(posts, (route) => { asked.push(new URLSearchParams(route.request().postData()).get('action')); return route.fulfill({ json: { success: true } }); });
-    const told = tab.waitForResponse('**/server/remove_member.php*', { timeout: 10000 }).catch(() => null);
-    await press(tab.locator(row, { has: tab.locator(named, { hasText: new RegExp(`^${name}`) }) }).locator('span.outer > span.hand').last(), `${name}'s icon`);
+    const own = tab.locator(row, { has: tab.locator(named, { hasText: new RegExp(`^${name}`) }) });
+    await press(own.locator('span.outer > span.hand').last(), `${name}'s icon`);
     await press(tab.locator('ul.dropdown-context:visible > li > a', { hasText: new RegExp(`^\\s*${item}\\s*$`) }), `${name}'s menu's ${item}`);
+    // The container alone: the stand-in for Docker deletes no images
+    if (v.page === 'Docker') await tab.locator('#removeimagechk').uncheck({ timeout: 10000 });
+    const told = tab.waitForResponse('**/server/remove_member.php*', { timeout: 10000 }).catch(() => null);
     await press(tab.locator('.sweet-alert.visible button.confirm'), "the button that confirms Unraid's Remove");
-    const answer = await told;
-    const sent = answer && new URLSearchParams(answer.request().postData());
-    const got = answer ? `${sent.get('type')} ${sent.get('removed')}: ${answer.status()} ${await answer.text()}` : 'nothing within 10 s';
-    check(asked.join() === sends && got === `${asks}: 200 {"success":true}`, `${v.where}: Unraid's ${item} on ${name} sent ${asked.join(', ') || 'nothing'}, and FV3's server then got ${got}`);
+    check(await told, `${v.where}: Unraid's ${item} on ${name} ended, and FV3's server was not told within 10 s`);
+    check(await own.first().waitFor({ state: 'detached', timeout: 20000 }).then(() => true, () => false), `${v.where}: ${name} is still in the list 20 s after Unraid's ${item}`);
+    const has = (await savedFolder(v, v.page))?.kept.containers;
+    check(same(has, left), `${v.where}: after Unraid's ${item} on ${name}, its folder has ${JSON.stringify(has)}, not ${JSON.stringify(left)}`);
+    v.drew = true;
 }
 
 // A folder's autostart switch and its members' as drawn: each knob's centre from its track's in px (Unraid's switch puts it at an end)
@@ -1090,7 +1091,6 @@ async function fv3Steps(tab, v) {
     if (longNamesView(v)) await longNames(tab, v);
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (belowView(v)) await previewShutsBelowPage(tab, v);
-    if (removeView(v)) await removeReachesServer(tab, v);
     if (lightView(v)) await lightReads(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
@@ -2105,6 +2105,11 @@ function hookFiles(webgui) {
                 undrawn = (await view(browser, kind, theme, size, page, ALONE ? aloneSteps : fv3Steps)) ? 0 : undrawn + 1;
                 if (undrawn === 3) throw new Error(`3 views in a row ended before ${ALONE ? 'Unraid' : 'FV3'} drew, so the rest were not run`);
             }
+        }
+        // Last: what it removes is gone from this fake for good
+        if (!ALONE) {
+            await display({ theme: THEMES[0] }, `the ${THEMES[0]} theme`);
+            for (const page of Object.keys(REMOVE)) await view(browser, kind, THEMES[0], SIZES[0], page, removeSteps);
         }
     } finally {
         // Each missing hook once, with the views it was missing from, also when the run stops early
