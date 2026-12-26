@@ -939,6 +939,7 @@ window.fv3SanitizeContainersInfo = (containersInfo) => {
                 info: {
                     Name: info.Name,
                     Shell: info.Shell,
+                    SavedIcon: info.SavedIcon,
                     State: {
                         Status: st.Status,
                         Running: st.Running,

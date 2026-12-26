@@ -44,7 +44,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
     w.eval(JQUERY);
     const $ = w.$;
     const info = Object.fromEntries(containers.map((Name) => [Name, type === 'vm' ? { name: Name, icon: '', uuid: `u-${Name}` }
-        : { ...raw[Name], info: { Name, Config: { Image: raw[Name]?.info?.Config?.Image || `img/${Name}`, Labels: {} } } }]));
+        : { ...raw[Name], info: { Name, SavedIcon: raw[Name]?.info?.SavedIcon, Config: { Image: raw[Name]?.info?.Config?.Image || `img/${Name}`, Labels: raw[Name]?.info?.Config?.Labels || {} } } }]));
     $.get = (url) => {
         const d = $.Deferred();
         if (url.includes('/server/read.php')) d.resolve(JSON.stringify(folders));
@@ -235,7 +235,8 @@ const check = (label, ok, detail) => {
     // The order and the folder's icon without a pointer
     {
         const folders = { A: { name: 'Apps', regex: '', containers: ['web', 'db'] }, B: { name: 'B', regex: '^held', containers: [] } };
-        const ed = await openEditor({ id: 'A', folders, containers: ['cache', 'db', 'held', 'web'] });
+        const address = 'https://icons.example/db"1".png';
+        const ed = await openEditor({ id: 'A', folders, containers: ['cache', 'db', 'held', 'web'], raw: { db: { info: { SavedIcon: '/state/db-icon.png', Config: { Labels: { 'net.unraid.docker.icon': address } } } } } });
         const place = (name) => ['role', 'tabindex', 'aria-label', 'aria-valuetext', 'aria-valuenow', 'aria-valuemax'].map((at) => ed.at(name, '.fv3-row-handle').getAttribute(at)).join(' ');
         const opened = ['web', 'db', 'cache'].map(place).join(', ');
         check('each row on screen has a handle the keyboard reaches, which says whose place it sets and which place that is',
@@ -263,10 +264,10 @@ const check = (label, ok, detail) => {
         const field = ed.doc.querySelector('div.canvas > form').icon;
         let set = 0;
         icon.addEventListener('click', () => ed.inline(icon, 'onclick'));
-        ed.doc.defaultView.jQuery(field).on('input', () => { if (field.value === icon.querySelector('img').src) set++; field.value = ''; });
+        ed.doc.defaultView.jQuery(field).on('input', () => { if (field.value === address) set++; field.value = ''; });
         icon.focus();
         const pressed = ['Enter', ' ', 'a'].map((key) => { ed.key(key); ed.key(key, 'keydown', { repeat: true }); ed.key(key, 'keyup'); return set; });
-        check("a row's picture is a button that says what it does, and Enter and Space each set it as the folder's icon, once", icon.getAttribute('aria-label') === "Use as the folder's icon: db"
+        check("a row's picture is a button that says what it does, and Enter and Space each set its own address as the folder's icon, once", icon.getAttribute('aria-label') === "Use as the folder's icon: db"
             && ed.doc.activeElement === icon && `${icon.tabIndex} ${pressed}` === '0 1,2,2', [icon.outerHTML.slice(0, 200), pressed]);
     }
     // A Compose stack that is down has no containers: they are still the folder's

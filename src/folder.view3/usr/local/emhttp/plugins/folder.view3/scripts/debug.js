@@ -14,6 +14,15 @@ window.fv3RedactString = function(s) {
     } catch (_) { return String(s); }
 };
 
+// The src of a container's or VM's picture: its own address, then the copy Unraid saved of it, then Unraid's question mark
+window.fv3IconAttrs = (icon, saved) => `src="${escapeHtml(icon || saved || '/plugins/dynamix.docker.manager/images/question.png')}" data-saved-icon="${escapeHtml(saved || '')}" onerror="fv3NextIcon(this)"`;
+window.fv3NextIcon = (img) => {
+    const saved = img.dataset.savedIcon;
+    if (saved) img.dataset.savedIcon = '';
+    else img.onerror = null;
+    img.src = saved || '/plugins/dynamix.docker.manager/images/question.png';
+};
+
 // Timestamped trace ring buffer: records only while debug mode is armed, from script init on.
 window.FV3_TRACE_MAX = 600;
 window.fv3TraceBuffer = [];

@@ -774,6 +774,14 @@ function popupState(name) {
     };
 }
 
+// app-a's icon address (fixtures/docker.json) has no picture: a place that draws it by that address ends on the copy Unraid saved
+const SAVED_ICON = '/state/plugins/dynamix.docker.manager/images/app-a-icon.png';
+async function showsSavedIcon(tab, selector, where) {
+    await tab.waitForFunction(([sel, src]) => document.querySelector(sel)?.getAttribute('src') === src, [selector, SAVED_ICON], { timeout: 5000 }).catch(() => {});
+    const got = await settled(tab, (sel) => { const img = document.querySelector(sel); return img ? [img.getAttribute('src'), img.complete && img.naturalWidth > 0] : ['no picture', false]; }, selector);
+    check(got[0] === SAVED_ICON && got[1], `${where}: app-a is drawn with ${got[0]}${got[1] ? '' : ', which does not load'}, not with the copy Unraid saved of its icon`);
+}
+
 async function openPreview(tab, page) {
     await press(tab.locator(PREVIEW[page]).first(), `${PREVIEWED}'s preview icon`);
     // A locator, not waitForSelector: its element handle would keep the popup's folder row in memory (reloadsKeepNothing)
@@ -1052,6 +1060,7 @@ async function fv3Steps(tab, v) {
         // Playwright's visible ignores opacity: a popup tooltipster leaves transparent opens to nothing
         if (!popup.seen) throw new Error('the advanced preview opened but cannot be seen');
         check(popup.named, `${where}: the advanced preview is not ${PREVIEWED}'s`);
+        await showsSavedIcon(tab, '.tooltipster-base .preview-img img', `${where}: the advanced preview`);
         check(!popup.moved, `${where}: the advanced preview draws its markup's line breaks: ${popup.moved} moved when ${popup.blanks} blank text nodes became one space`);
         check(!popup.inside, `${where}: the advanced preview is out of reach: ${popup.inside}`);
         await tab.screenshot({ path: `${file}-preview.png` });
@@ -1645,7 +1654,7 @@ async function widthsHold(tab, v) {
     });
 }
 
-const formFields = require('./form_fields')({ check, leaves, load, press, settled });
+const formFields = require('./form_fields')({ check, leaves, load, press, settled, showsSavedIcon, SAVED_ICON });
 
 // The CSS tool's config for one check, which gets a function that saves other keys over it. Put back after it
 async function withCssTool(v, body) {

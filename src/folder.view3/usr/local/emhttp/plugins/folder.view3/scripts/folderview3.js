@@ -823,12 +823,11 @@ const fv3AsFolderOf = (name) => {
 };
 
 const fv3AsRowHtml = (name, wait, enabled) => {
-    const icon = (fv3AsInfo[name] && fv3AsInfo[name].icon) || '/plugins/dynamix.docker.manager/images/question.png';
     const folder = fv3AsFolderOf(name);
     const safeName = escapeHtml(name);
     return `<tr class="fv3-as-item" data-name="${safeName}"${enabled ? ' draggable="true"' : ''}>
         <td class="fv3-as-pos">${enabled ? `<input type="number" class="fv3-as-pos-input" min="1" name="fv3-as-pos-${safeName}">` : ''}</td>
-        <td class="fv3-as-name"><img src="${escapeHtml(icon)}" class="img" draggable="false" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';">${safeName}</td>
+        <td class="fv3-as-name"><img ${fv3IconAttrs(fv3AsInfo[name]?.icon, fv3AsInfo[name]?.saved)} class="img" draggable="false">${safeName}</td>
         <td>${folder ? `<span class="fv3-scope-badge">${escapeHtml(folder)}</span>` : ''}</td>
         <td class="fv3-as-toggle-cell"><input type="checkbox" class="fv3-as-toggle fv3-checkbox fv3-toggle" name="fv3-as-autostart-${safeName}"${enabled ? ' checked' : ''}></td>
         <td><input type="number" class="fv3-as-wait" min="0" max="3600" name="fv3-as-wait-${safeName}" value="${Number.isFinite(wait) ? wait : 0}"${enabled ? '' : ' disabled'}></td>
@@ -951,7 +950,7 @@ const fv3LoadAutostart = async (keepEdits = false) => {
         for (const [name, ct] of Object.entries(info)) {
             // only dockerman-managed containers participate in Unraid autostart
             if (ct && ct.info && ct.info.State && ct.info.State.manager && ct.info.State.manager !== 'dockerman') continue;
-            fv3AsInfo[name] = { icon: (ct && ct.info && ct.info.Config && ct.info.Config.Labels && ct.info.Config.Labels['net.unraid.docker.icon']) || '' };
+            fv3AsInfo[name] = { icon: ct?.info?.Config?.Labels?.['net.unraid.docker.icon'], saved: ct?.info?.SavedIcon };
         }
         const fileEntries = as.autostart || [];
         const enabledNames = fileEntries.map(e => e.name);

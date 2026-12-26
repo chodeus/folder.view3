@@ -109,6 +109,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
             return {
                 'Name': e.info.Name,
                 'Icon': e.info.Config?.Labels?.['net.unraid.docker.icon'],
+                'SavedIcon': e.info.SavedIcon,
                 'Label': e.info.Config?.Labels?.['folder.view3'],
                 'Image': e.info.Config?.Image || '',
                 'Facts': fv3MatchFacts(e)
@@ -419,7 +420,7 @@ const fv3ApplyRegexHeld = () => {
 
 // A row that can be dragged is moved from the keyboard at its handle. A spin button says its place, and each new one
 const fv3RowHandle = '<span class="fv3-row-handle" role="spinbutton" tabindex="0"></span>';
-const fv3RowIcon = (el) => `<span style="cursor: pointer;" onclick="setIconAsContainer(this)" aria-label="${escapeHtml(`${fv3I18nOr('use-icon', "Use as the folder's icon")}: ${el.Name}`)}"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>`;
+const fv3RowIcon = (el) => `<span style="cursor: pointer;" onclick="setIconAsContainer(this)" aria-label="${escapeHtml(`${fv3I18nOr('use-icon', "Use as the folder's icon")}: ${el.Name}`)}"><img ${fv3IconAttrs(el.Icon, el.SavedIcon)} class="img"></span>`;
 const fv3MovedRows = () => $('.sortable > tbody > .item[draggable="true"]').filter((i, row) => row.style.display !== 'none');
 
 const fv3NumberRows = () => {
@@ -696,9 +697,9 @@ const deleteFolderBtn = () => {
     });
 };
 
-// Set the folder icon to the clicked element's icon.
+// Set the folder icon to the clicked element's icon. As written, not .src: that puts the server's current address before a path
 const setIconAsContainer = (e) => {
-    $('div.canvas > form')[0].icon.value = e.firstChild.src;
+    $('div.canvas > form')[0].icon.value = e.firstChild.getAttribute('src');
     $($('div.canvas > form')[0].icon).trigger('input');
 };
 

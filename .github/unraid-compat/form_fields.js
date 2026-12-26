@@ -1,5 +1,5 @@
 // The folder editor's and the settings page's fields as the keyboard and a screen reader get them, on Unraid's own switchButton.
-// browser_test.js runs these and hands over its check, load, press and settled
+// browser_test.js runs these and hands over its own helpers
 'use strict';
 
 // Each switch on screen: its field, what a save would send, and what its knob (and Unraid's word beside it) shows
@@ -16,7 +16,7 @@ const readSwitches = () => [...document.querySelectorAll('.switch-button-backgro
     return { ...state, shown: words === (right ? 'ON' : 'OFF') ? right : `a knob ${right ? 'on' : 'off'} beside "${words}"` };
 });
 
-module.exports = ({ check, leaves, load, press, settled }) => {
+module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_ICON }) => {
     const state = (tab, field) => settled(tab, readSwitches).then((all) => all.find((s) => s.field === field));
     const is = (s, on) => !!s && s.saved === on && s.shown === on;
     const drawn = (field) => `input:is([name="${field}"], #${field}) ~ .switch-button-background`;
@@ -147,9 +147,23 @@ module.exports = ({ check, leaves, load, press, settled }) => {
         await open(`${url}&id=${folder}`);
         check(await tab.isChecked('input[name="use_global_defaults"]'), `${where}: a folder saved with Use Global Defaults opens without it`);
         await actionsEdited(tab, where);
+        if (v.page === 'Docker') await iconPicked(tab, where);
         await appliesAfterOne(tab, () => open(`${url}&id=${folder}`), where);
         await tab.unroute('**/read.php*');
         await tab.unroute('**/read_settings.php*');
+    }
+
+    // A row's picture set as the folder's icon: the address of what the row shows, a path without the server's own address
+    async function iconPicked(tab, where) {
+        const row = (name) => `table.sortable tr:has(.container-switch[value="${name}"])`;
+        await showsSavedIcon(tab, `${row('app-a')} td img`, where);
+        for (const [name, want] of [['app-a', SAVED_ICON], ['app-d', '/plugins/dynamix.docker.manager/images/question.png']]) {
+            await press(tab.locator(`${row(name)} td img`), `${name}'s picture`);
+            const got = await tab.inputValue('div.canvas > form input[name="icon"]');
+            check(got === want, `${where}: a click on ${name}'s picture set the folder's icon to ${got}, not ${want}`);
+            const loads = await tab.waitForFunction((src) => { const img = document.querySelector('input[name="icon"]').previousElementSibling; return img.getAttribute('src') === src && img.complete && img.naturalWidth > 0; }, want, { timeout: 10000 }).then(() => true, () => false);
+            check(loads, `${where}: ${name}'s picture, set as the folder's icon, does not load beside the Icon field`);
+        }
     }
 
     // One thing changed in a saved folder, each on a fresh page: Unraid greys Apply out as the page loads
@@ -410,6 +424,7 @@ module.exports = ({ check, leaves, load, press, settled }) => {
         await show(tab, 'autostart');
         const autostart = `${where}'s Autostart tab`;
         await reached(tab, '#fv3-panel-autostart', autostart);
+        await showsSavedIcon(tab, '.fv3-as-item[data-name="app-a"] img', autostart);
         const appB = tab.getByRole('checkbox', { name: 'app-b Autostart', exact: true });
         check(await appB.isDisabled(), `${autostart}: app-b's switch is not locked while Start order mode is Folder-based`);
         await tab.selectOption('#fv3-autostart-mode', 'custom');
