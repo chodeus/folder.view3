@@ -2,6 +2,10 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Fixed: A container whose icon address no longer works shows the icon Unraid saved instead of a question mark
+
 ## 2026.12.26.2 (beta)
 
 - Improved: Removing a container or a VM in Unraid also takes it out of its folder
