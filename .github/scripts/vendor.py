@@ -19,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r'[0-9a-f]{40}\Z')
 RETRY = (429, 500, 502, 503, 504)
+# Seconds before each next try: GitHub's file server can answer 503 for longer than a few seconds
+WAITS = (5, 10, 20, 40, 60)
 # The last line of a built .js or .css that names its source map, unless the map is in the line itself
 SOURCE_MAP = re.compile(rb'\n(?://|/\*)[#@] ?sourceMappingURL=(?!data:)[^\n]*\n*\Z')
 
@@ -28,17 +30,18 @@ def get(url, api=False):
     token = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')
     if api and token:
         headers['Authorization'] = f'Bearer {token}'
-    for attempt in range(1, 4):
+    for wait in (*WAITS, None):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as response:
                 return response.read()
-        except urllib.error.HTTPError as e:
-            if e.code not in RETRY or attempt == 3:
+        except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code not in RETRY:
                 raise
-        except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError):
-            if attempt == 3:
+            # stderr: vendor-sync.yml puts stdout in its commit message
+            print(f'{url}: {e}; ' + (f'next try in {wait} s' if wait else 'no tries left'), file=sys.stderr, flush=True)
+            if wait is None:
                 raise
-        time.sleep(2 * attempt)
+            time.sleep(wait)
 
 
 def from_npm(lib):
