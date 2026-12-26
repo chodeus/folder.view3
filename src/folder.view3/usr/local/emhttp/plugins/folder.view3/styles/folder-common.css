@@ -17,6 +17,11 @@
     --fv3-tooltip-action-pane-width: 220px;
     --tooltip-spacing: 5px;
 
+    /* The page's own colours, or on 7.0, which has no such variables, the black and white themes' */
+    --fv3-page-bg: var(--background-color, rgb(29, 27, 27));
+    --fv3-page-text: var(--text-color, rgb(242, 242, 242));
+    --fv3-popup-link: var(--blue-400, #6a9fd4);
+
     /* Theme colors (theme-safe defaults) */
     --fv3-surface-tint: rgba(128, 128, 128, 0.1);
     --fv3-hover-bg: rgba(128, 128, 128, 0.2);
@@ -67,6 +72,20 @@
     --fv3-panel-bg: rgba(128, 128, 128, 0.08);
 }
 
+/* fv3-light: langs/script.php */
+:root.fv3-light {
+    --fv3-page-bg: var(--background-color, rgb(242, 242, 242));
+    --fv3-page-text: var(--text-color, rgb(28, 27, 27));
+    --fv3-popup-link: oklch(from var(--blue-400, #6a9fd4) min(l, 0.5) c h);
+}
+
+/* Text in a colour of its own, --_accent: no paler on a light theme than can be read */
+:root.fv3-light :is(.fv3-page-tab-active, .fv3-scope-badge, .fv3-backup-danger .fv3-backup-group-label,
+    .fv3-global-defaults-toggle, .fv3-regex-held-toggle, .fv3-absent-tag, .fv3-label-claim, .fv3-regex-held-tag, .fv3-regex-overlap-tag,
+    .fv3-theme-active-label, .fv3-update-available, .fv3-update-current, .fv3-log-success, .fv3-log-error, .fv3-log-warning) {
+    color: oklch(from var(--_accent) min(l, 0.5) c h);
+}
+
 /* Unraid 7.2+ only: 7.0 and 7.1 (each page in .tabs) place the title's view switch and pull the table up by its own margins */
 body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
     margin: 1rem 0;
@@ -96,23 +115,40 @@ body[data-fv3-unraid="modern"] div.title:where(:not(.tabs *)) {
     color: inherit;
 }
 
-.fv3-banner-close {
+/* Shown as text, not as Unraid's buttons: its sidebar themes' button rules are (0,3,1) */
+:root .fv3-banner button[type="button"] {
+    flex-shrink: 0;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: normal;
+    text-transform: none;
     cursor: pointer;
+}
+
+/* !important: so is Unraid's hover background in the sidebar themes */
+:root .fv3-banner button[type="button"]:hover {
+    background: none !important;
+    color: inherit;
+}
+
+:root .fv3-banner button.fv3-banner-close[type="button"] {
     margin-left: 12px;
     font-size: 16px;
     opacity: 0.6;
-    flex-shrink: 0;
 }
 
-.fv3-banner-close:hover {
+:root .fv3-banner button.fv3-banner-close[type="button"]:hover {
     opacity: 1;
 }
 
-.fv3-banner-debug-link {
+.fv3-banner .fv3-banner-debug-link {
     text-decoration: underline;
-    cursor: pointer;
     white-space: nowrap;
-    flex-shrink: 0;
 }
 
 /* The link will not shrink, so a too-narrow banner gives the message its own row.
@@ -730,6 +766,23 @@ body[data-fv3-preset] .fv3-toggle.fv3-toggle-material:checked::before { backgrou
 .fv3-toggle.fv3-toggle-pill:checked { background: #f0a30a; }
 .fv3-toggle.fv3-toggle-pill:checked::before { background: #fff; transform: translateX(24px); }
 body[data-fv3-preset] .fv3-toggle.fv3-toggle-pill:checked { background: var(--fv3-accent-color, #f0a30a); }
+
+/* A locked switch's cell is dimmed already; Unraid dims input[disabled] too */
+.fv3-toggle:disabled { opacity: 1; }
+
+/* Style: Unraid Default, settings and folder editor pages: the real checkbox lies see-through over Unraid's drawn switch (form-fields.js) */
+.fv3-switch-cell { position: relative; }
+input.fv3-switch-box { position: absolute; width: 27px; height: 13px; margin: 1px 10px; opacity: 0; pointer-events: none; }
+input.fv3-switch-box:disabled ~ .switch-button-background,
+input.fv3-switch-box:disabled ~ .switch-button-label { pointer-events: none; }
+/* On its own: a browser that does not know :focus-visible drops the whole rule */
+input.fv3-switch-box:focus-visible ~ .switch-button-background { outline: 2px solid currentColor; outline-offset: 2px; }
+/* Unraid takes the ring off every button */
+:is(.fv3-page-tabs, .fv3-page-panel, div.canvas > form, .dialogCustomAction ~ .ui-dialog-buttonpane, .folder-name-sub, .folder-showcase-outer, .fv3-banner) :is(button, input[type="button"], input[type="submit"]):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* Round the picture: the button is as wide as its margin, and in a line of text it is not a rectangle */
+:is(.folder-hand, .fv3-folder-hand, .item [role="button"]):focus-visible { outline: none; }
+:is(.folder-hand, .fv3-folder-hand, .item [role="button"]):focus-visible > img,
+.fv3-row-handle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* === Container/VM status indicator (Only icon preview, preview_status setting) === */
 

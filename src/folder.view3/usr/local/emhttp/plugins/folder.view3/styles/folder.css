@@ -53,8 +53,12 @@
 /* Remove bullet points from constraint lists */
 .canvas form ul {
     list-style: none;
-    padding-left: 0;
     margin: 0;
+}
+
+/* Not the section's own list: without the section's padding its switches sit left of the other rows' */
+.canvas form ul:not(.fv3-section > ul) {
+    padding-left: 0;
 }
 
 /* Toggle ON/OFF label to the right, not underneath */
@@ -138,7 +142,7 @@ dl.fv3-folder-settings dt {
 }
 .fv3-global-defaults-toggle span,
 .fv3-regex-held-toggle span {
-    color: var(--_accent);
+    color: inherit;
 }
 .fv3-regex-held-toggle {
     --_accent: var(--blue-700, currentColor);
@@ -148,8 +152,8 @@ dl.fv3-folder-settings dt {
     color: inherit;
 }
 
-/* Color reset button */
-.fv3-color-reset {
+/* Color reset button. .canvas: Unraid's button[type="button"] beats a single class */
+.canvas .fv3-color-reset {
     width: 32px;
     height: 28px;
     min-width: 0;
@@ -209,7 +213,8 @@ table.sortable td:last-child {
     text-align: center;
 }
 
-/* Claim markers rendered by updateList(): fa-tag label claims (issue #55), regex holders and overlaps */
+/* Markers rendered by updateList(): members that do not exist now, fa-tag label claims (issue #55), regex holders and overlaps */
+.fv3-absent-tag,
 .fv3-label-claim,
 .fv3-regex-held-tag,
 .fv3-regex-overlap-tag {
@@ -218,7 +223,8 @@ table.sortable td:last-child {
     max-width: calc(100% - 0.6em);
     margin-left: 0.6em;
     font-size: 0.85em;
-    color: var(--orange-500, inherit);
+    --_accent: var(--orange-500, currentColor);
+    color: var(--_accent);
     cursor: help;
 }
 
@@ -227,6 +233,11 @@ table.sortable td .fv3-toggle {
     float: none;
     display: inline-block;
     margin: 0 auto;
+}
+
+/* Over the drawn switch, which has no margin here */
+table.sortable td .fv3-switch-box {
+    margin: 4px 0;
 }
 
 table.sortable td .switch-button-label {
@@ -245,7 +256,8 @@ table.sortable td .switch-button-label + div[style*="clear"] {
 }
 
 /* Drag handle icon hint */
-table.sortable tbody tr td:first-child::before {
+table.sortable tbody tr:not([draggable="true"]) td:first-child::before,
+.fv3-row-handle::before {
     content: '\f0c9';
     font-family: FontAwesome;
     opacity: 0.3;
@@ -289,11 +301,16 @@ table.sortable tbody tr td:first-child::before {
 }
 
 /* ===== Dialog theming ===== */
+/* Unraid's dialog colours for the theme in use. The multiselect's list is outside the dialog */
+.ui-dialog,
+.ui-multiselect-menu {
+    --fv3-dialog-bg: var(--dynamix-jquery-ui-content-background, var(--fv3-page-bg));
+    --fv3-dialog-text: var(--dynamix-jquery-ui-content-color, var(--fv3-page-text));
+    --fv3-dialog-header: rgba(128, 128, 128, 0.12);
+    --fv3-dialog-border: rgba(128, 128, 128, 0.3);
+}
+
 .ui-dialog.ui-widget.ui-widget-content {
-    --fv3-dialog-bg: hsl(var(--background, 0 0% 11%));
-    --fv3-dialog-text: hsl(var(--text, 0 0% 95%));
-    --fv3-dialog-header: hsl(var(--header, 0 0% 16%));
-    --fv3-dialog-border: hsl(var(--line, 0 0% 50% / 0.3));
     background: var(--fv3-dialog-bg);
     color: var(--fv3-dialog-text);
     border: 1px solid var(--fv3-dialog-border);
@@ -321,6 +338,16 @@ table.sortable tbody tr td:first-child::before {
     border: 1px solid var(--fv3-dialog-border);
 }
 
+/* Unraid 7.2+ stacks what is in a dialog's dd, which parts a switch from its OFF */
+.ui-dialog .ui-dialog-content dd.fv3-switch-cell {
+    display: flow-root;
+}
+
+/* Firefox puts an inline box after the drawn switch's floats, not over them */
+.ui-dialog .ui-dialog-content .fv3-switch-box {
+    display: block;
+}
+
 .ui-dialog .ui-dialog-buttonpane {
     background: var(--fv3-dialog-bg);
     border-top: 1px solid var(--fv3-dialog-border);
@@ -333,17 +360,18 @@ table.sortable tbody tr td:first-child::before {
 }
 
 .ui-dialog .ui-dialog-buttonpane .ui-button:hover {
+    color: var(--fv3-dialog-text);
     background: var(--fv3-dialog-header);
 }
 
 .ui-multiselect-menu.ui-widget.ui-widget-content {
-    background: var(--fv3-dialog-bg, hsl(0 0% 11%));
-    color: var(--fv3-dialog-text, hsl(0 0% 95%));
-    border: 1px solid var(--fv3-dialog-border, hsl(0 0% 50% / 0.3));
+    background: var(--fv3-dialog-bg);
+    color: var(--fv3-dialog-text);
+    border: 1px solid var(--fv3-dialog-border);
 }
 
 .ui-multiselect-menu label {
-    color: var(--fv3-dialog-text, hsl(0 0% 95%));
+    color: var(--fv3-dialog-text);
 }
 
 /* ===== Collapsible sections ===== */

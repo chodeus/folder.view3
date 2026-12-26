@@ -158,7 +158,8 @@
             exit;
         }
         if (!$patch) { return; }
-        $unlocked = array_diff_key($patch, array_flip(['preview_vertical_bars_color', 'preview_border_color', 'preview_row_separator_color']));
+        $rules = fv3_foreign_setting_rules();
+        $unlocked = array_filter($patch, fn($key) => $rules[$key][0] !== 'color', ARRAY_FILTER_USE_KEY);
         fv3_write_folders($type, 'applyFolderDefaults', function (array $fileData) use ($patch, $unlocked): ?array {
             $changed = false;
             foreach ($fileData as $folderId => $folder) {
@@ -234,6 +235,30 @@
             $folder[$identity][$name] = $value;
         }
         return $folder;
+    }
+
+    // Takes what Unraid's Remove was used on, a container's name or a VM's UUID, out of the folder it was put in by hand.
+    // One that Remove could not take away stays in it
+    function takeOutRemoved(string $type, string $removed): void {
+        if (!($type === 'vm' ? fv3_vm_gone($removed) : fv3_container_gone($removed))) return;
+        fv3_write_folders($type, 'takeOutRemoved', function (array $fileData) use ($type, $removed): ?array {
+            $identity = $type === 'vm' ? 'containerIds' : 'containerImages';
+            $changed = false;
+            foreach ($fileData as $id => $folder) {
+                if (!is_array($folder) || !is_array($folder['containers'] ?? null)) continue;
+                $ids = is_array($folder[$identity] ?? null) ? $folder[$identity] : [];
+                $names = $type === 'vm' ? array_map('strval', array_keys($ids, $removed, true)) : [$removed];
+                $others = fn(array $list): array => array_values(array_filter($list, fn($member) => !in_array($member, $names, true)));
+                $members = $others($folder['containers']);
+                if (count($members) === count($folder['containers'])) continue;
+                $folder['containers'] = $members;
+                if (is_array($folder['hidden_preview'] ?? null)) $folder['hidden_preview'] = $others($folder['hidden_preview']);
+                if ($ids) $folder[$identity] = array_diff_key($ids, array_flip($names));
+                $fileData[$id] = $folder;
+                $changed = true;
+            }
+            return $changed ? $fileData : null;
+        });
     }
 
     function deleteFolder(string $type, string $id) : void {

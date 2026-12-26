@@ -84,6 +84,8 @@ $leaves = function (string $step, array $changed = []) use ($seeded, $state): vo
 [$status, $body] = req('GET', '/plugins/dynamix.docker.manager/include/DockerContainers.php');
 check($status === 200 && substr_count($body, "<tr class='sortable'>") === 4, "Docker list: status $status, " . substr_count($body, "<tr class='sortable'>") . ' container rows, not 4');
 foreach ($containers as $ct) check(str_contains($body, $ct), "Docker list has no row for $ct");
+$savedIcon = '/state/plugins/dynamix.docker.manager/images/app-a-icon.png';
+check(str_contains($body, "<img src='$savedIcon?"), "Docker list does not show app-a with the copy Unraid saved of its icon");
 [$status, $body] = req('GET', '/plugins/dynamix.vm.manager/include/VMMachines.php');
 check($status === 200 && preg_match_all("/<tr parent-id='\d+' class='sortable'>/", $body) === 3, "VM list: status $status, not 3 VM rows");
 foreach ($vms as $vm) check(str_contains($body, $vm), "VM list has no row for $vm");
@@ -104,6 +106,31 @@ if (is_array($info) && $sorted(array_keys($info)) === $containers) {
         'app-d' => [true, true, '', null, $shortId('app-d')],
         'tool-c' => [false, false, '', null, $shortId('tool-c')],
     ], 'read_info docker: autostart, running, WebUI, template or short id wrong: ' . json_encode($seen));
+    $origins = array_map(fn($c) => $c['origin'] ?? null, $info);
+    ksort($origins);
+    // As Unraid writes an image out in full: `app` and `app:latest` are one
+    check($origins === ['app-a' => ['image' => 'library/alpine:3.20'], 'app-b' => ['image' => 'library/alpine:3.20-release-candidate'], 'app-d' => ['image' => 'library/alpine:3.20'],
+        'tool-c' => ['image' => 'library/alpine:3.20']], 'read_info docker: what each container is known by after a rename: ' . json_encode($origins));
+    // The copy Unraid saved of an icon: app-a's alone, also with no row for it in Unraid's cache, as after an update, and with
+    // only the kept copy, as after a restart
+    $savedIcons = function (string $step, string $appA): void {
+        $got = array_map(fn($c) => $c['info']['SavedIcon'] ?? null, get_json('read_info.php?type=docker'));
+        ksort($got);
+        check($got === ['app-a' => $appA, 'app-b' => '', 'app-d' => '', 'tool-c' => ''], "read_info docker, $step: saved icons " . json_encode($got));
+    };
+    $savedIcons('as Unraid saved them', $savedIcon);
+    [$shown, $kept, $cache] = ["/usr/local/emhttp$savedIcon", '/var/lib/docker/unraid/images/app-a-icon.png', '/usr/local/emhttp/state/plugins/dynamix.docker.manager/docker.json'];
+    $row = file_get_contents($cache);
+    file_put_contents($cache, json_encode(array_diff_key(json_decode($row, true), ['app-a' => 1])));
+    $savedIcons("no row for app-a in Unraid's cache", $savedIcon);
+    file_put_contents($cache, $row);
+    rename($shown, '/tmp/shown.png');
+    $savedIcons("only app-a's kept copy", $savedIcon);
+    rename($kept, '/tmp/kept.png');
+    $savedIcons("both of app-a's copies gone", '');
+    rename('/tmp/shown.png', $shown);
+    $savedIcons("only app-a's shown copy", $savedIcon);
+    rename('/tmp/kept.png', $kept);
     // The actions FV3 leaves to Unraid's handler. tool-c is on br0 with its own --stop-timeout; the others are plain
     $dockerCfg = (string)file_get_contents('/boot/config/docker.cfg');
     $unraidOnly = function (string $step, array $plain, array $toolC): void {
@@ -257,6 +284,29 @@ $leaves('update vm', ['vm' => [$lab => $folder('Lab 2', ['Debian 12'])]]);
 [$status] = req('POST', '/plugins/folder.view3/server/delete.php', ['type' => 'docker', 'id' => $new]);
 check($status === 200, "delete: status $status");
 $leaves('delete', ['docker' => [$media => $folder('Media 2', ['app-a']), $tools => $toolsFolder]]);
+// After Unraid's Remove, FV3 asks this Unraid's Docker and libvirt clients. The first of each is still there, the second is gone:
+// a container with a name that starts app-a's id, and a VM by its UUID
+$held = fn(string $name, string $identity, array $ids): array => $folder($name, array_keys($ids)) + ['hidden_preview' => array_keys($ids), $identity => $ids];
+$debian = '803bd917-84b0-490f-ba3c-5e21b4cd6f07';
+$wasVm = '11111111-2222-4333-8444-555555555555';
+foreach ([['docker', $media, 'containerImages', [$shortId('app-a') => 'img/gone', 'app-a' => 'img/a'], 'app-a', $shortId('app-a'), [$tools => $toolsFolder]],
+          ['vm', $lab, 'containerIds', ['Gone VM' => $wasVm, 'Debian 12' => $debian], $debian, $wasVm, []]] as [$type, $id, $identity, $ids, $there, $gone, $rest]) {
+    [$status] = req('POST', '/plugins/folder.view3/server/update.php', ['type' => $type, 'id' => $id, 'content' => json_encode($held('Held', $identity, $ids))]);
+    check($status === 200, "update $type with a member that is gone: status $status");
+    $leaves("update $type with a member that is gone", [$type => [$id => $held('Held', $identity, $ids)] + $rest]);
+    $asks = function (string $removed, array $left, string $what) use ($type, $id, $held, $identity, $rest, $leaves) {
+        [$status, $body, $headers] = req('POST', '/plugins/folder.view3/server/remove_member.php', ['type' => $type, 'removed' => $removed]);
+        check($status === 200 && isset($headers['x-fv3-answer']), "remove_member for $what: status $status, $body");
+        $leaves("remove_member for $what", [$type => [$id => $held('Held', $identity, $left)] + $rest]);
+    };
+    $asks($there, $ids, "a $type member that is still there");
+    if ($type === 'vm') {
+        touch('/var/run/fv3-libvirt-lost');
+        $asks($gone, $ids, 'a VM while libvirt cannot be asked');
+        unlink('/var/run/fv3-libvirt-lost');
+    }
+    $asks($gone, array_slice($ids, 1, null, true), "a $type member that is gone");
+}
 [$status] = req('POST', '/plugins/folder.view3/server/update_settings.php', ['key' => 'dashboard_docker_layout', 'value' => 'classic']);
 check($status === 200, "update_settings: status $status");
 $leaves('update_settings', ['settings' => ['dashboard_docker_layout' => 'classic']]);

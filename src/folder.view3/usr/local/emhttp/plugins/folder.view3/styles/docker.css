@@ -68,7 +68,7 @@ div.folder-preview-4 span.outer {
     min-height: 400px;
     max-height: var(--fv3-tooltip-max-height);
     padding: var(--tooltip-spacing);
-    background-color: var(--background-color, rgb(29, 27, 27));
+    background-color: var(--fv3-page-bg);
     color: inherit;
     border: 1px solid rgba(128, 128, 128, 0.4);
     border-radius: 6px;
@@ -313,7 +313,7 @@ div.folder-preview-4 span.outer {
 }
 
 .info-ports a, .info-volumes a, .info-env a {
-    color: var(--blue-400, #6a9fd4);
+    color: var(--fv3-popup-link);
 }
 
 /* Graph Canvas Responsiveness */
@@ -491,7 +491,6 @@ div.folder-preview-4 span.outer {
 @media (max-width: 768px) {
     .preview-outbox {
         min-height: 200px;
-        background-color: var(--background-color, rgb(29, 27, 27));
     }
 
     .first-row {

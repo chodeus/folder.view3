@@ -91,12 +91,13 @@ const makePage = async (opts = {}) => {
     // HTTP boundary: every $.get and $.ajax is recorded and answered by the test (or by a default answer)
     // The folder endpoints answer application/json: jQuery hands the page the parsed value, or fails the request (parsererror)
     const parsed = (url, v) => {
-        if (typeof v !== 'string' || !/\/read(_order|_info|_unraid_order)?\.php/.test(url)) return v;
+        if (typeof v !== 'string' || !/\/read(_order|_info|_unraid_order|_known)?\.php/.test(url)) return v;
         try { return JSON.parse(v); } catch (e) { return new Error('parsererror'); }
     };
     const gets = [];
     const answers = Object.assign({
         'read_settings.php': () => JSON.stringify({ dashboard_context: '2' }),
+        'read_known.php': () => '{}',
         'cpu.php': () => String(opts.cpuPhp ?? '20'),
     }, opts.answers || {});
     $.get = (url) => {
@@ -283,6 +284,33 @@ const fakeSwitchButton = ($) => function (opts, key, value) {
     });
 };
 
+// A VM folder as vm.json holds one
+const vmFolder = (name, vms) => ({ name, icon: '', regex: '', containers: vms, settings: { ...FOLDER_SETTINGS }, hidden_preview: [], actions: [] });
+
+// The Dashboard with one Docker folder (web, db) and one VM folder (vm-a, vm-b), drawn by the real createFolders. raw: container => more fields
+// of its info.State (Updated: false has an update, and Unraid draws that name in blue); settings: settings.json's own
+const drawDashboard = async ({ states = {}, raw = {}, api = false, settings = { dashboard_context: '2' }, members = ['web', 'db'], origins = {}, known = {} } = {}) => {
+    const docker = {}, vms = { 'vm-a': { uuid: 'u0', state: states['vm-a'] || 'shutoff' }, 'vm-b': { uuid: 'u1', state: states['vm-b'] || 'shutoff' } };
+    const folders = (id, containers) => JSON.stringify({ [id]: { ...vmFolder(id, containers) } });
+    const p = await makePage({ page: 'dashboard', api, answers: {
+        'read_settings.php': () => JSON.stringify(settings),
+        'read.php?type=docker': () => folders('d', members), 'read.php?type=vm': () => folders('v', ['vm-a', 'vm-b']),
+        'read_info.php?type=docker': () => JSON.stringify(docker), 'read_info.php?type=vm': () => JSON.stringify(vms),
+        'read_known.php': () => JSON.stringify(known),
+        'read_unraid_order.php?type=docker': () => '["web","db"]', 'read_unraid_order.php?type=vm': () => '["vm-a","vm-b"]', 'read_order.php': () => '[]',
+    } });
+    ['web', 'db'].forEach((n, i) => { docker[n] = p.ct(String(i).padStart(12, 'a'), n); Object.assign(docker[n].info.State, raw[n]); docker[n].origin = origins[n]; });
+    const tile = (type, n, i) => `<tr class="updated"><td><span class="outer solid ${type} started"><span id="${type}-${i}" class="hand"><img class="img" src=""></span>`
+        + `<span class="inner"><span class="${raw[n]?.Updated === false ? 'blue-text' : ''}">${n}</span><br><i class="fa fa-play started"></i><span class="state">started</span></span></span></td></tr>`;
+    p.$('#docker_view').append(['web', 'db'].map((n, i) => tile('apps', n, i)).join(''));
+    p.$('div.Dashboard table').append(`<tbody id="vm_view">${['vm-a', 'vm-b'].map((n, i) => tile('vms', n, i)).join('')}</tbody>`);
+    p.w.loadlist_original = () => {};
+    p.g('loadlist()');
+    p.g('createFolders()').catch((e) => p.errors.push(`createFolders: ${e && e.stack || e}`));
+    for (let i = 0; i < 50 && !p.g("!!(globalFolders.docker?.d?.containers?.web && globalFolders.vms?.v?.containers?.['vm-a'])"); i++) await p.tick(100);
+    return p;
+};
+
 // Unraid's row for one container (DockerContainers.php), cut to the cells docker.js reads; auto null: no autostart switch (not dockerman)
 const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${name}"><td class="ct-name"><span class="outer"><span id="${sid}" class="hand"><img class="img" src=""></span>` +
     `<span class="inner"><span class="appname"><a class="exec">${name}</a></span><br><i id="load-${sid}" class="fa fa-play started green-text"></i><span class="state">started</span></span></span></td>` +
@@ -293,7 +321,7 @@ const dockerRow = (name, sid, auto = true) => `<tr class="sortable" id="ct-${nam
 // autostart: the containers that autostart (default all); compose: those another manager runs, with no autostart switch;
 // raw: container name => more fields of its read_info.php entry (Docker's list fields; info.Config.Image, info.State); listDrawn(p): Unraid's own
 // work once its rows are in, before its listview() draws the folders (its loadlist builds every member's switch there)
-const drawDocker = async ({ folders, containers, prefs, listed, api = false, graphql, autostart, compose = [], switchButton, raw = {}, listDrawn }) => {
+const drawDocker = async ({ folders, containers, prefs, listed, api = false, graphql, autostart, compose = [], switchButton, raw = {}, listDrawn, known = {} }) => {
     const sid = (i) => String(i).padStart(12, 'a');
     const defs = Object.fromEntries(Object.entries(folders).map(([id, f]) => [id, { ...f, icon: '', settings: { ...FOLDER_SETTINGS, ...f.settings }, hidden_preview: [], actions: [] }]));
     const saved = prefs.filter((n) => containers.includes(n));
@@ -306,6 +334,7 @@ const drawDocker = async ({ folders, containers, prefs, listed, api = false, gra
         'read.php': () => JSON.stringify(defs),
         'read_order.php': () => JSON.stringify(prefs),
         'read_info.php': () => JSON.stringify(info),
+        'read_known.php': () => JSON.stringify(known),
         // read_unraid_order.php lists the saved ones first, the missing ones last; page_order_test.php holds the real
         // readUnraidOrder() to the fixture's own list
         'read_unraid_order.php': () => JSON.stringify(listed || saved.concat(missing)),
@@ -360,10 +389,10 @@ const vmRow = (name, i, auto = false) => `<tr parent-id="${i}" class="sortable">
     `<span class="inner"><a>${name}</a><br><i class="fa fa-square stopped red-text"></i><span class="state">stopped</span></span></span></td><td></td>` +
     `<td><input class="autostart" type="checkbox" uuid="u${i}"${auto ? ' checked' : ''}></td></tr><tr child-id="${i}" id="name-${i}" style="display:none"><td colspan="3"></td></tr>`;
 
-// The VMs page drawn by the real vm.js from vm.json's folders as given, the VMs (shut off unless `states` says otherwise, uuid u0, u1, …) and userprefs.cfg's values.
-// autostart: the VMs that autostart (default none); states: VM name => its read_info.php state (the rows stay drawn as stopped)
-const drawVms = async ({ folders, names, prefs, autostart = [], switchButton, api = false, graphql, states = {} }) => {
-    const info = Object.fromEntries(names.map((n, i) => [n, { uuid: `u${i}`, state: states[n] || 'shutoff', autostart: autostart.includes(n) }]));
+// The VMs page drawn by the real vm.js: vm.json's folders, the VMs' names (uuid u0, u1, …) and userprefs.cfg's values. autostart: the VMs that do (default none);
+// states: VM name => its read_info.php state (default shut off; the rows stay drawn as stopped); raw: VM name => more of its read_info.php fields
+const drawVms = async ({ folders, names, prefs, autostart = [], switchButton, api = false, graphql, states = {}, raw = {} }) => {
+    const info = Object.fromEntries(names.map((n, i) => [n, { uuid: `u${i}`, state: states[n] || 'shutoff', autostart: autostart.includes(n), ...raw[n] }]));
     const p = await makePage({ page: 'vm', api, graphql, switchButton, answers: {
         'read.php': () => JSON.stringify(folders), 'read_order.php': () => JSON.stringify(prefs),
         'read_unraid_order.php': () => JSON.stringify(names), 'read_info.php': () => JSON.stringify(info),
@@ -419,4 +448,12 @@ const phpServer = (label, { containers = [] } = {}) => {
     return { config, server, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
 };
 
-module.exports = { makePage, drawDocker, drawVms, fakeSwitchButton, fakeXhr, scriptHelpers, check, done, flush, read, phpServer, plugin, FOLDER_SETTINGS };
+// What a screen reader calls a control: the text its aria-labelledby points to, else its own <label>
+const spokenName = (el) => {
+    const doc = el.ownerDocument;
+    const ids = el.getAttribute('aria-labelledby');
+    const from = ids ? ids.split(' ').map((id) => doc.getElementById(id)) : [...el.labels];
+    return from.map((label) => label?.textContent.trim() ?? '(missing)').join(' ');
+};
+
+module.exports = { makePage, drawDashboard, drawDocker, drawVms, vmFolder, fakeSwitchButton, fakeXhr, scriptHelpers, spokenName, check, done, flush, read, phpServer, plugin, FOLDER_SETTINGS };

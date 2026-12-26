@@ -14,6 +14,15 @@ window.fv3RedactString = function(s) {
     } catch (_) { return String(s); }
 };
 
+// The src of a container's or VM's picture: its own address, then the copy Unraid saved of it, then Unraid's question mark
+window.fv3IconAttrs = (icon, saved) => `src="${escapeHtml(icon || saved || '/plugins/dynamix.docker.manager/images/question.png')}" data-saved-icon="${escapeHtml(saved || '')}" onerror="fv3NextIcon(this)"`;
+window.fv3NextIcon = (img) => {
+    const saved = img.dataset.savedIcon;
+    if (saved) img.dataset.savedIcon = '';
+    else img.onerror = null;
+    img.src = saved || '/plugins/dynamix.docker.manager/images/question.png';
+};
+
 // Timestamped trace ring buffer: records only while debug mode is armed, from script init on.
 window.FV3_TRACE_MAX = 600;
 window.fv3TraceBuffer = [];
@@ -484,15 +493,43 @@ window.fv3BindDebugSwalButton = (id, source) => {
     });
 };
 
+// Unraid's swal moves Tab through its own two buttons only, hidden or not: a dialog with other controls has it go through all that show
+window.addEventListener('keydown', (e) => {
+    const dialog = e.key === 'Tab' && document.querySelector('.sweet-alert.showSweetAlert');
+    const stops = dialog ? [...dialog.querySelectorAll('button, input, [tabindex="0"]')].filter((el) => !el.disabled && el.getClientRects().length) : [];
+    if (!stops.some((el) => el.matches('input, button:not([tabindex]), [tabindex="0"]'))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const at = stops.indexOf(document.activeElement);
+    stops[at < 0 ? 0 : (at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
+}, true);
+
+// A dialog that may follow another: one fading out (100 ms) would hide this one too, so it waits. One still up gives over its place: its timer must
+// not close this one, its key handler must not end up as the page's (it stops every Tab), and the focus goes back to where that one was opened
+window.fv3NextSwal = (options, answered, opened) => {
+    const last = document.querySelector('.sweet-alert');
+    if (last?.matches('.hideSweetAlert') && last.style.display !== 'none') { setTimeout(fv3NextSwal, 20, options, answered, opened); return; }
+    const up = last?.matches('.showSweetAlert'), opener = up && window.previousActiveElement;
+    clearTimeout(last?.timeout);
+    if (up) window.onkeydown = null;
+    swal(options, answered);
+    if (opener) window.previousActiveElement = opener;
+    // Unraid's swal cannot focus a button that the last dialog's loader still holds disabled
+    if (up && !last.contains(document.activeElement)) last.querySelector('button.confirm').focus();
+    opened?.();
+};
+
+// Closes a dialog whose loader ran: Unraid's swal leaves its buttons disabled, and the next dialog could not focus one
+window.fv3CloseSwal = () => { swal.enableButtons(); swal.close(); };
+
 // Error swal with a debug-download action. The dialog renders as HTML, so the dynamic text and title are escaped
 let _fv3SwalErrorSeq = 0;
 window.fv3SwalError = (text, source, title) => {
     const id = 'fv3-dbg-swal-' + (++_fv3SwalErrorSeq);
-    swal({
+    fv3NextSwal({
         title: escapeHtml(title || fv3I18nOr('error', 'Error')),
         text: escapeHtml(String(text ?? '')).replace(/\n/g, '<br>') + fv3DebugSwalButtonHtml(id),
         type: 'error',
         html: true
-    });
-    fv3BindDebugSwalButton(id, source);
+    }, null, () => fv3BindDebugSwalButton(id, source));
 };

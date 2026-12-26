@@ -1,6 +1,7 @@
 <?php
 // Stand-in for the php-libvirt extension, over fixtures/vms.json: reads answer from each domain's XML, and every other
 // libvirt_* function the webGUI calls (7.0-7.4) is logged as UNKNOWN; one it never called is an undefined function.
+// An undefined VM stays away, and while the file fv3-libvirt-lost is in /var/run every lookup fails as on a lost connection.
 
 // No function_exists() guard: PHP binds this file's functions before its first line runs, so one would always be true.
 
@@ -28,7 +29,8 @@ function fv3l_domains(): array {
     if ($domains === null) {
         $raw = json_decode((string)@file_get_contents(__DIR__ . '/../fixtures/vms.json'), true);
         if (!is_array($raw)) throw new RuntimeException('fixtures/vms.json is unreadable');
-        $domains = array_column($raw['domains'], null, 'name');
+        $removed = @file('/var/run/fv3-removed-vms', FILE_IGNORE_NEW_LINES) ?: [];
+        $domains = array_column(array_filter($raw['domains'], fn($d) => !in_array($d['uuid'], $removed, true)), null, 'name');
     }
     return $domains;
 }
@@ -47,6 +49,7 @@ function fv3l_domain($dom): ?array {
 }
 
 function fv3l_lookup(string $field, $value) {
+    if (is_file('/var/run/fv3-libvirt-lost')) { $GLOBALS['fv3l_error'] = 'internal error: client socket is closed'; return false; }
     foreach (fv3l_domains() as $name => $d) if ($d[$field] === $value) return fv3l_handle('domain', $name);
     $GLOBALS['fv3l_error'] = "Domain not found: no domain with matching $field '$value'";
     return false;
@@ -65,6 +68,10 @@ function libvirt_list_domains($conn) { return array_keys(fv3l_domains()); }
 function libvirt_list_active_domain_ids($conn) { return array_values(array_map(fn($d) => $d['id'], array_filter(fv3l_domains(), fn($d) => $d['id'] > 0))); }
 function libvirt_domain_lookup_by_name($conn, $name) { return fv3l_lookup('name', (string)$name); }
 function libvirt_domain_lookup_by_uuid_string($conn, $uuid) { return fv3l_lookup('uuid', (string)$uuid); }
+function libvirt_domain_undefine($dom) {
+    $d = fv3l_domain($dom);
+    return $d && file_put_contents('/var/run/fv3-removed-vms', "{$d['uuid']}\n", FILE_APPEND) !== false;
+}
 function libvirt_domain_get_name($dom) { return fv3l_domain($dom)['name'] ?? false; }
 function libvirt_domain_get_uuid_string($dom) { return fv3l_domain($dom)['uuid'] ?? false; }
 function libvirt_domain_get_id($dom) { $d = fv3l_domain($dom); return $d ? $d['id'] : false; }
@@ -154,7 +161,7 @@ foreach (['libvirt_connect_get_information', 'libvirt_connect_get_capabilities',
     'libvirt_get_net_list', 'libvirt_get_net_xml',
     'libvirt_domain_interface_stats', 'libvirt_domain_get_interface_devices', 'libvirt_domain_memory_stats',
     'libvirt_domain_get_screen_dimensions', 'libvirt_domain_qemu_agent_command', 'libvirt_domain_define_xml', 'libvirt_domain_create_xml',
-    'libvirt_domain_undefine', 'libvirt_domain_update_device', 'libvirt_domain_create', 'libvirt_domain_destroy', 'libvirt_domain_shutdown',
+    'libvirt_domain_update_device', 'libvirt_domain_create', 'libvirt_domain_destroy', 'libvirt_domain_shutdown',
     'libvirt_domain_reboot', 'libvirt_domain_suspend', 'libvirt_domain_resume', 'libvirt_domain_managedsave', 'libvirt_domain_set_autostart',
     'libvirt_domain_change_boot_devices', 'libvirt_domain_disk_remove', 'libvirt_domain_send_keys', 'libvirt_domain_send_pointer_event',
     'libvirt_domain_snapshot_create', 'libvirt_domain_snapshot_delete', 'libvirt_domain_snapshot_get_xml', 'libvirt_domain_snapshot_lookup_by_name',

@@ -31,6 +31,8 @@ let choose = [];
 let selectedRegex = [];
 let selected = [];
 let hiddenPreview = [];
+// What exists, and the folder's own members: any other name a folder holds is one its regex or label took in, gone for now
+const knownNames = new Set();
 let labelFolderNames = new Set();
 let otherExplicitMembers = new Set();
 let regexHeld = new Map();
@@ -46,6 +48,19 @@ const fv3LoadFailedAlert = () => fv3SwalError(fv3I18nOr('folder-load-failed', 'T
 const rgbToHex = (rgb) => {
     const m = rgb.match(/\d+/g);
     return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : rgb;
+};
+
+// Each highlight colour ('' = none picked) and its default on the Defaults tab; fv3Settings: settings.json as last read
+const fv3HighlightColors = { preview_update_folder_color: 'default_update_folder_color', preview_update_color: 'default_update_color' };
+let fv3Settings = {};
+
+// A custom action's row in the editor: its name, Edit and Delete, and the action itself as submitForm reads it
+let fv3ActionRows = 0;
+const fv3ActionRow = (cfg) => {
+    // Never used twice: a number from the row count is taken again after a delete
+    const n = fv3ActionRows++;
+    const button = (onclick, icon, key, name) => `<button type="button" onclick="return ${onclick}(${n});" title="${escapeHtml(fv3I18nOr(key, name))}" data-i18n="[title]${key}"><i class="fa ${icon}" aria-hidden="true"></i></button>`;
+    return `<div class="custom-action-n-${n}"><span>${escapeHtml(cfg.name)} </span>${button('customAction', 'fa-pencil', 'action-edit', 'Edit action')}${button('rCcustomAction', 'fa-trash', 'delete', 'Delete')}<input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(cfg))}"></div>`;
 };
 
 $('div.canvas > form')[0].preview_border_color.value = rgbToHex($('body').css('color'));
@@ -77,15 +92,8 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         containersSummary.appendChild(lbl);
     }
 
-    const fv3SyncSwitchButtons = () => {
-        $('input.fv3-checkbox').each(function() {
-            const $bg = $(this).siblings('.switch-button-background');
-            if (!$bg.length) return;
-            $bg.toggleClass('checked', this.checked);
-            $(this).siblings('.switch-button-label.on').toggle(this.checked);
-            $(this).siblings('.switch-button-label.off').toggle(!this.checked);
-        });
-    };
+    fv3NameFields('div.canvas > form');
+    fv3ActAsButton(document.querySelector('a.custom-action'));
 
     if (type !== 'docker') {
         $('[constraint*="docker"]').hide();
@@ -101,6 +109,7 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
             return {
                 'Name': e.info.Name,
                 'Icon': e.info.Config?.Labels?.['net.unraid.docker.icon'],
+                'SavedIcon': e.info.SavedIcon,
                 'Label': e.info.Config?.Labels?.['folder.view3'],
                 'Image': e.info.Config?.Image || '',
                 'Facts': fv3MatchFacts(e)
@@ -119,7 +128,35 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
     choose = Object.values(fv3SafeParse(await $.get(`/plugins/folder.view3/server/read_info.php?type=${type}`).promise(), {})).map(typeFilter);
     const allNames = choose.map(e => e.Name);
+    allNames.forEach((name) => knownNames.add(name));
     const factsOf = Object.fromEntries(choose.map(e => [e.Name, e.Facts]));
+
+    // Not caught here: without them the form would hold, and save, other values than the pages draw
+    fv3Settings = await fv3ReadSettings();
+
+    const form = $('div.canvas > form')[0];
+    // Every setting the Defaults tab has, but the colours
+    const fillDefaults = (s) => {
+        for (const name of Object.keys(fv3DefaultFolderSettings({})).filter((key) => !key.endsWith('_color'))) {
+            if (form[name].type === 'checkbox') form[name].checked = !!s[name];
+            else form[name].value = s[name];
+        }
+    };
+    // The form as the pages draw the folder: a setting it was saved without is the Defaults tab's
+    const fillSettings = (own) => {
+        const s = fv3FillFolderSettings({ ...own }, fv3DefaultFolderSettings(fv3Settings));
+        const textColor = rgbToHex($('body').css('color'));
+        fillDefaults(s);
+        for (const name of ['folder_webui', 'lock_colors', 'use_global_defaults', 'default_action', 'expand_tab', 'override_default_actions', 'expand_dashboard']) {
+            if (form[name]) form[name].checked = !!s[name];
+        }
+        form.folder_webui_url.value = s.folder_webui_url || '';
+        form.preview_border_color.value = s.preview_border_color || textColor;
+        form.preview_vertical_bars_color.value = s.preview_vertical_bars_color || s.preview_border_color || textColor;
+        form.preview_row_separator_color.value = s.preview_row_separator_color || textColor;
+        // The folder's own alone: saving the Defaults tab's would stop the folder from following it
+        for (const name of Object.keys(fv3HighlightColors)) form[name].value = own[name] || '';
+    };
 
     if (isEdit) {
         const currFolder = folders[folderId];
@@ -128,55 +165,25 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
             return;
         }
         delete folders[folderId];
-        if (!currFolder.settings) currFolder.settings = {};
 
-        const form = $('div.canvas > form')[0];
         form.name.value = currFolder.name;
         form.icon.value = currFolder.icon;
-        form.folder_webui.checked = currFolder.settings.folder_webui || false;
-        form.folder_webui_url.value = currFolder.settings.folder_webui_url || '';
-        form.preview.value = (currFolder.settings.preview ?? 1).toString();
-        form.preview_hover.checked = currFolder.settings.preview_hover;
-        form.preview_update.checked = currFolder.settings.preview_update;
-        form.preview_update_folder.checked = currFolder.settings.preview_update_folder || false;
-        form.preview_text_width.value = currFolder.settings.preview_text_width || '';
-        form.preview_grayscale.checked = currFolder.settings.preview_grayscale;
-        if (form.preview_status) form.preview_status.value = currFolder.settings.preview_status || 'none';
-        form.preview_webui.checked = currFolder.settings.preview_webui;
-        form.preview_logs.checked = currFolder.settings.preview_logs;
-        form.preview_console.checked = currFolder.settings.preview_console || false;
-        form.preview_vertical_bars.checked = currFolder.settings.preview_vertical_bars || false;
-        form.preview_overflow.value = (currFolder.settings.preview_overflow || 0).toString();
-        form.preview_row_separator.checked = currFolder.settings.preview_row_separator || false;
-        form.preview_row_separator_color.value = currFolder.settings.preview_row_separator_color || rgbToHex($('body').css('color'));
-        form.context.value = currFolder.settings.context?.toString() || '1';
-        form.context_trigger.value = currFolder.settings.context_trigger?.toString() || '0';
-        form.context_graph.value = currFolder.settings.context_graph?.toString() || '1';
-        form.context_graph_time.value = currFolder.settings.context_graph_time?.toString() || '60';
-        form.preview_border.checked = currFolder.settings.preview_border || false;
-        form.preview_border_color.value = currFolder.settings.preview_border_color || rgbToHex($('body').css('color'));
-        form.preview_vertical_bars_color.value = currFolder.settings.preview_vertical_bars_color || currFolder.settings.preview_border_color || rgbToHex($('body').css('color'));
-        form.lock_colors.checked = currFolder.settings.lock_colors || false;
-        form.update_column.checked = currFolder.settings.update_column || false;
-        if (form.use_global_defaults) form.use_global_defaults.checked = currFolder.settings.use_global_defaults || false;
-        form.default_action.checked = currFolder.settings.default_action || false;
-        form.expand_tab.checked = currFolder.settings.expand_tab;
-        form.override_default_actions.checked = currFolder.settings.override_default_actions;
-        form.expand_dashboard.checked = currFolder.settings.expand_dashboard;
+        fillSettings(currFolder.settings || {});
         form.regex_match.value = currFolder.regexMatch || 'name';
         form.regex_ignore_case.checked = currFolder.regexIgnoreCase === true;
         form.regex.value = currFolder.regex;
         for (const ct of currFolder.containers) {
+            knownNames.add(ct);
             const index = choose.findIndex((e) => e.Name === ct);
-            if (index > -1) {
-                selected.push(choose.splice(index, 1)[0]);
-            }
+            // A member that is not there now (its Compose stack is down, say) stays one, with what it is known by after a rename
+            selected.push(index > -1 ? choose.splice(index, 1)[0]
+                : { Name: ct, Absent: true, Image: currFolder.containerImages?.[ct], ContainerId: currFolder.containerIds?.[ct] });
         };
 
         hiddenPreview = currFolder.hidden_preview || [];
 
-        currFolder.actions?.forEach((e, i) => {
-            $('.custom-action-wrapper').append(`<div class="custom-action-n-${i}"><span>${escapeHtml(e.name)} </span><button onclick="return customAction(${i});"><i class="fa fa-pencil" aria-hidden="true"></i></button><button onclick="return rCcustomAction(${i});"><i class="fa fa-trash" aria-hidden="true"></i></button><input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(e))}"></div>`);
+        currFolder.actions?.forEach((e) => {
+            $('.custom-action-wrapper').append(fv3ActionRow(e));
         });
 
 
@@ -184,32 +191,8 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         updateRegex(form.regex);
         updateIcon(form.icon);
     } else {
-        try {
-            const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
-            const s = await resp.json();
-            const form = $('div.canvas > form')[0];
-            if (s.default_preview) form.preview.value = s.default_preview;
-            if (s.default_preview_hover === 'yes') form.preview_hover.checked = true;
-            if (s.default_preview_update === 'yes') form.preview_update.checked = true;
-            if (s.default_preview_update_folder === 'yes') form.preview_update_folder.checked = true;
-            if (s.default_preview_grayscale === 'yes') form.preview_grayscale.checked = true;
-            if (form.preview_status && s.default_preview_status) form.preview_status.value = s.default_preview_status;
-            if (s.default_preview_webui === 'yes') form.preview_webui.checked = true;
-            if (s.default_preview_logs === 'yes') form.preview_logs.checked = true;
-            if (s.default_preview_console === 'yes') form.preview_console.checked = true;
-            if (s.default_preview_vertical_bars === 'yes') form.preview_vertical_bars.checked = true;
-            if (s.default_vertical_bars_color) form.preview_vertical_bars_color.value = s.default_vertical_bars_color;
-            if (s.default_preview_border === 'yes') form.preview_border.checked = true;
-            if (s.default_border_color) form.preview_border_color.value = s.default_border_color;
-            if (s.default_row_separator === 'yes') form.preview_row_separator.checked = true;
-            if (s.default_separator_color) form.preview_row_separator_color.value = s.default_separator_color;
-            if (s.default_preview_text_width) form.preview_text_width.value = s.default_preview_text_width;
-            if (s.default_overflow === 'expand') form.preview_overflow.value = '1';
-            else if (s.default_overflow === 'scroll') form.preview_overflow.value = '2';
-            if (s.default_context) form.context.value = s.default_context;
-            if (s.default_update_column === 'yes') form.update_column.checked = true;
-            updateForm();
-        } catch (e) {}
+        fillSettings({});
+        updateForm();
     }
 
     let _fv3ApplyingDefaults = false;
@@ -217,44 +200,25 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
         if (!checked) return;
         _fv3ApplyingDefaults = true;
         try {
-            const resp = await fetch('/plugins/folder.view3/server/read_settings.php', { credentials: 'same-origin' });
-            const s = await resp.json();
-            const form = $('div.canvas > form')[0];
-            form.preview.value = s.default_preview || '1';
-            form.preview_hover.checked = s.default_preview_hover === 'yes';
-            form.preview_update.checked = s.default_preview_update === 'yes';
-            form.preview_update_folder.checked = s.default_preview_update_folder === 'yes';
-            form.preview_grayscale.checked = s.default_preview_grayscale === 'yes';
-            if (form.preview_status) form.preview_status.value = s.default_preview_status || 'none';
-            form.preview_webui.checked = s.default_preview_webui === 'yes';
-            form.preview_logs.checked = s.default_preview_logs === 'yes';
-            form.preview_console.checked = s.default_preview_console === 'yes';
-            form.preview_vertical_bars.checked = s.default_preview_vertical_bars === 'yes';
-            form.preview_border.checked = s.default_preview_border === 'yes';
-            form.preview_row_separator.checked = s.default_row_separator === 'yes';
+            const s = fv3Settings = await fv3ReadSettings();
+            fillDefaults(fv3DefaultFolderSettings(s));
             if (!form.lock_colors.checked) {
                 if (s.default_vertical_bars_color) form.preview_vertical_bars_color.value = s.default_vertical_bars_color;
                 if (s.default_border_color) form.preview_border_color.value = s.default_border_color;
                 if (s.default_separator_color) form.preview_row_separator_color.value = s.default_separator_color;
+                for (const name of Object.keys(fv3HighlightColors)) form[name].value = '';
             }
-            form.preview_text_width.value = s.default_preview_text_width || '';
-            if (s.default_overflow === 'expand') form.preview_overflow.value = '1';
-            else if (s.default_overflow === 'scroll') form.preview_overflow.value = '2';
-            else form.preview_overflow.value = '0';
-            form.context.value = s.default_context || '1';
-            form.context_trigger.value = s.default_context_trigger || '0';
-            form.context_graph.value = s.default_context_graph || '1';
-            form.context_graph_time.value = s.default_context_graph_time || '60';
-            form.update_column.checked = s.default_update_column === 'yes';
             updateForm();
-            fv3SyncSwitchButtons();
+            fv3SyncSwitches();
         } catch (e) {
             console.error('[FV3] Failed to load global defaults:', e);
+            form.use_global_defaults.checked = false;
+            fv3SwalError(fv3I18nOr('settings-load-failed', 'Could not load the settings. Try refreshing the page.'), 'FOLDER-EDIT');
         }
         _fv3ApplyingDefaults = false;
     };
 
-    $(document).on('change input', 'select[name="preview"], select[name="preview_overflow"], select[name="context"], input[name="preview_hover"], input[name="preview_update"], input[name="preview_update_folder"], input[name="preview_grayscale"], input[name="preview_webui"], input[name="preview_logs"], input[name="preview_console"], input[name="preview_vertical_bars"], input[name="preview_vertical_bars_color"], input[name="preview_border"], input[name="preview_border_color"], input[name="preview_row_separator"], input[name="preview_row_separator_color"], input[name="preview_text_width"], input[name="lock_colors"], input[name="update_column"], select[name="context_trigger"], select[name="context_graph"], input[name="context_graph_time"]', function() {
+    $(document).on('change input', [...Object.keys(fv3DefaultFolderSettings({})), 'lock_colors'].map((name) => `div.canvas [name="${name}"]`).join(), function() {
         if (_fv3ApplyingDefaults) return;
         const cb = document.querySelector('input[name="use_global_defaults"]');
         if (cb && cb.checked) cb.checked = false;
@@ -277,28 +241,20 @@ $('div.canvas > form')[0].preview_vertical_bars_color.value = rgbToHex($('body')
 
     updateList();
 
-    // Must run after checkbox states are set.
+    let toggleStyle;
     try {
-        const cssConfig = await (await fetch('/plugins/folder.view3/server/read_css_config.php', { credentials: 'same-origin' })).json();
-        const style = cssConfig.toggle_style || 'default';
-        window._fv3FolderToggleStyle = style;
-        if (style === 'default') {
-            $('input.fv3-checkbox[type="checkbox"]').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-            fv3SyncSwitchButtons();
-        } else {
-            document.querySelectorAll('input.fv3-checkbox[type="checkbox"]').forEach(el => {
-                el.classList.add('fv3-toggle');
-                if (style !== 'flat') el.classList.add('fv3-toggle-' + style);
-            });
-        }
+        toggleStyle = (await (await fetch('/plugins/folder.view3/server/read_css_config.php', { credentials: 'same-origin' })).json()).toggle_style;
     } catch (e) {
-        $('input.fv3-checkbox[type="checkbox"]').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-        fv3SyncSwitchButtons();
+        console.error('[FV3] Failed to load the toggle style:', e);
     }
+    fv3DrawSwitches(toggleStyle || 'default');
 
     $('.canvas form div.basic > dl > dt').css('cursor', 'default').wrapInner('<span style="cursor: help;"></span>');
     // Reached only if every await above resolved; a rejection skips this and the catch alerts
     fv3FolderLoaded = true;
+    // Must stay a ready callback, so it runs after Unraid's own, which greys Apply out.
+    // A color, a moved row or a row's switch does not turn Apply on again
+    $(() => $('div.canvas > form input[type="submit"]').prop('disabled', false));
 })().catch((err) => {
     console.error('[FV3] Folder editor setup failed:', err);
     if (!fv3FolderLoaded) fv3LoadFailedAlert();
@@ -323,9 +279,22 @@ const fv3ShowRegexError = (value) => {
     return error;
 };
 
+// Takes the table's switches and row order into selected, choose and hiddenPreview, so that a redraw keeps them
+const fv3ReadRows = () => {
+    const known = new Map([...selected, ...choose].map((el) => [el.Name, el]));
+    const rows = [...document.querySelectorAll('table.sortable input.container-switch')].filter((box) => !box.disabled && known.has(box.value));
+    // The first call comes before the table is drawn. A member that does not exist now, switched off, has left the list
+    if (rows.length) [selected, choose] = [true, false].map((on) => rows.filter((box) => box.checked === on).map((box) => known.get(box.value)).filter((el) => on || !el.Absent));
+    // A row without the box keeps its state: it may be there only until the regex being typed matches it again
+    document.querySelectorAll('table.sortable input.preview-switch').forEach((box) => {
+        hiddenPreview = hiddenPreview.filter((name) => name !== box.value).concat(box.checked ? box.value : []);
+    });
+};
+
 // Re-partition choose/selectedRegex by matching the regex field, as Match and Ignore case read it, against the containers.
 const updateRegex = (e) => {
-    choose = choose.concat(selectedRegex);
+    fv3ReadRows();
+    choose = choose.concat(selectedRegex).sort((a, b) => a.Name.localeCompare(b.Name));
     const fldName = $('[name="name"]')[0].value;
     // A label claim is void for containers explicitly assigned to another folder (issue #55)
     selectedRegex = choose.filter(el => el.Label === fldName && !otherExplicitMembers.has(el.Name));
@@ -380,6 +349,14 @@ const updateForm = () => {
             $('[constraint*="separator-color"]').show();
         }
     }
+    $('[constraint*="update-folder-color"]').toggle(form.preview_update_folder.checked);
+    $('[constraint*="update-color"]').toggle(form.preview_update.checked);
+    // The folder name's colour can be locked without a preview too
+    $('[constraint*="lock-colors"]').toggle(form.preview.value !== '0' || (type === 'docker' && form.preview_update_folder.checked));
+    // A picker cannot be empty: with no colour picked it shows the one the name is drawn in
+    for (const [name, key] of Object.entries(fv3HighlightColors)) {
+        form[`${name}_picker`].value = fv3HighlightHex(form[name].value || (form.lock_colors.checked ? '' : fv3Settings[key]));
+    }
     $('[constraint*="folder-webui"]').hide();
     if(form.folder_webui.checked) {
         $('[constraint*="folder-webui"]').show();
@@ -388,6 +365,15 @@ const updateForm = () => {
     if (type !== 'docker') {
         $('[constraint*="docker"]').hide();
     }
+};
+
+// A highlight colour from its picker, or '' from its reset button
+const fv3PickHighlight = (name, color) => {
+    const form = $('div.canvas > form')[0];
+    if (form[name].value === color) return;
+    form[name].value = color;
+    if (!color) updateForm();
+    $(form[name]).trigger('change');
 };
 
 // Container name -> the other folders whose specific regex matches it, read through each folder's Match (factsOf: fv3MatchFacts by name; docker
@@ -411,7 +397,7 @@ window.fv3RegexRowHolders = (el, fldName, held, labelFolders) => {
     return held.get(el.Name);
 };
 
-// No tick box shows everything; a row ticked here, even if a regex edit has since reset it, stays visible
+// No tick box shows everything; a row ticked here stays visible, also once it is off again
 window.fv3RegexRowVisible = (toggle, ticked, tickedBefore) => !toggle || toggle.checked || ticked || tickedBefore;
 
 // " (Network, Ignore case)" after a holder's regex, in the form's own labels (their colon dropped); nothing for a Name match
@@ -429,7 +415,35 @@ const fv3ApplyRegexHeld = () => {
         const cb = $(this).find('input.container-switch')[0];
         $(this).toggle(fv3RegexRowVisible(toggle, cb.checked, regexTicked.has(cb.value)));
     });
+    fv3NumberRows();
 };
+
+// A row that can be dragged is moved from the keyboard at its handle. A spin button says its place, and each new one
+const fv3RowHandle = '<span class="fv3-row-handle" role="spinbutton" tabindex="0"></span>';
+const fv3RowIcon = (el) => `<span style="cursor: pointer;" onclick="setIconAsContainer(this)" aria-label="${escapeHtml(`${fv3I18nOr('use-icon', "Use as the folder's icon")}: ${el.Name}`)}"><img ${fv3IconAttrs(el.Icon, el.SavedIcon)} class="img"></span>`;
+const fv3MovedRows = () => $('.sortable > tbody > .item[draggable="true"]').filter((i, row) => row.style.display !== 'none');
+
+const fv3NumberRows = () => {
+    const rows = fv3MovedRows();
+    rows.each(function(i) {
+        $(this).find('.fv3-row-handle').attr({
+            'aria-label': `${fv3I18nOr('order', 'Order:')} ${$(this).find('input.container-switch').val()}`,
+            // ArrowUp is a spin button's "more", here nearer to the top: the text says the place
+            'aria-valuemin': 1, 'aria-valuemax': rows.length, 'aria-valuenow': rows.length - i, 'aria-valuetext': `${i + 1} / ${rows.length}`,
+        });
+    });
+};
+
+$('.sortable').on('keydown', '.fv3-row-handle', function(e) {
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const rows = fv3MovedRows(), row = $(this).closest('tr'), at = rows.index(row);
+    // The other row is the one that moves: this one would lose the focus
+    if (e.key === 'ArrowUp') row.after(rows[at - 1]);
+    if (e.key === 'ArrowDown') row.before(rows[at + 1]);
+    fv3NumberRows();
+    this.scrollIntoView({ block: 'nearest' });
+});
 
 // Rebuild the container select table from selected/choose/selectedRegex.
 const updateList = () => {
@@ -440,7 +454,8 @@ const updateList = () => {
 
     for (const el of selected) {
         const isHidden = hiddenPreview.includes(el.Name);
-        table.append($(`<tr class="item" draggable="true"><td><span style="cursor: pointer;" onclick="setIconAsContainer(this)"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>${escapeHtml(el.Name)}</td><td><input class="container-switch fv3-checkbox" checked type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
+        const absentTag = el.Absent ? `<span class="fv3-absent-tag" title="${escapeHtml(fv3I18nOr('member-absent-tooltip', 'This container or VM does not exist now. It stays in the folder and shows again when it is back. Turn off Included to take it out.'))}" data-i18n="[title]member-absent-tooltip"><i class="fa fa-chain-broken" aria-hidden="true"></i> ${escapeHtml(fv3I18nOr('member-absent', 'Does not exist now'))}</span>` : '';
+        table.append($(`<tr class="item" draggable="true"><td>${fv3RowHandle}${fv3RowIcon(el)}${escapeHtml(el.Name)}${absentTag}</td><td><input class="container-switch fv3-checkbox" checked type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
     }
 
     for (const el of choose) {
@@ -450,7 +465,7 @@ const updateList = () => {
         const holders = fv3RegexRowHolders(el, fldName, regexHeld, labelFolderNames);
         if (holders) heldCount++;
         const heldTag = holders ? fv3RegexHeldTag(holders, 'fv3-regex-held-tag', 'fa-filter', '', fv3I18nOr('regex-held-tooltip', "Held by another folder's regex. Including it here moves it into this folder.")) : '';
-        table.append($(`<tr class="item${holders ? ' fv3-regex-held' : ''}" draggable="true"><td><span style="cursor: pointer;" onclick="setIconAsContainer(this)"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>${escapeHtml(el.Name)}${labelClaim}${heldTag}</td><td><input class="container-switch fv3-checkbox" type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td></td></tr>`));
+        table.append($(`<tr class="item${holders ? ' fv3-regex-held' : ''}" draggable="true"><td>${fv3RowHandle}${fv3RowIcon(el)}${escapeHtml(el.Name)}${labelClaim}${heldTag}</td><td><input class="container-switch fv3-checkbox" type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td></td></tr>`));
     }
 
     for (const el of selectedRegex) {
@@ -458,7 +473,7 @@ const updateList = () => {
         // A regex capture goes to whichever matching folder the Docker/VM page builds first, which the editor can't know
         const overlap = fv3RegexRowHolders(el, fldName, regexHeld, labelFolderNames);
         const overlapTag = overlap ? fv3RegexHeldTag(overlap, 'fv3-regex-overlap-tag', 'fa-exclamation-triangle', fv3I18nOr('regex-overlap', 'Also matched by') + ' ', fv3I18nOr('regex-overlap-tooltip', "This folder's regex and another folder's both match it. Only one of these folders gets it.")) : '';
-        table.prepend($(`<tr class="item"><td><span style="cursor: pointer;" onclick="setIconAsContainer(this)"><img src="${escapeHtml(el.Icon || '/plugins/dynamix.docker.manager/images/question.png')}" class="img" onerror="this.onerror=null;this.src='/plugins/dynamix.docker.manager/images/question.png';"></span>${escapeHtml(el.Name)}${overlapTag}</td><td><input class="container-switch fv3-checkbox" checked disabled type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
+        table.prepend($(`<tr class="item"><td>${fv3RowIcon(el)}${escapeHtml(el.Name)}${overlapTag}</td><td><input class="container-switch fv3-checkbox" checked disabled type="checkbox" name="containers[]" value="${escapeHtml(el.Name)}"></td><td><input class="preview-switch fv3-checkbox" ${isHidden ? 'checked' : ''} type="checkbox" value="${escapeHtml(el.Name)}"></td></tr>`));
     }
 
     const heldToggle = document.querySelector('.fv3-regex-held-toggle');
@@ -472,6 +487,7 @@ const updateList = () => {
 
     $('table.sortable').off('change', 'input.container-switch').on('change', 'input.container-switch', function() {
         if (this.checked && $(this).closest('tr').hasClass('fv3-regex-held')) regexTicked.add(this.value);
+        if (!this.checked) hiddenPreview = hiddenPreview.filter((name) => name !== this.value);
         syncHidePreview($(this).closest('tr'));
     });
 
@@ -479,9 +495,9 @@ const updateList = () => {
 
     $('.sortable > tbody > .item[draggable="true"] > td:first-child').wrapInner('<span style="cursor: move;"></span>');
 
-    $('.sortable').on('dragover', sortTable).on('dragenter', (e) => { e.preventDefault(); });
+    $('.item span[onclick]').each((i, icon) => fv3ActAsButton(icon));
 
-    $('.item').on('dragstart', (e) => { e.target.classList.add("dragging") }).on('dragend', (e) => { e.target.classList.remove("dragging") });
+    $('.item').on('dragstart', (e) => { e.target.classList.add("dragging") }).on('dragend', (e) => { e.target.classList.remove("dragging"); fv3NumberRows(); });
 
     $('.item[draggable="true"]').on('touchstart', function() {
         this.classList.add('dragging');
@@ -492,25 +508,17 @@ const updateList = () => {
         sortTable({ clientY: touch.clientY, preventDefault: () => {}, delegateTarget: this.closest('table') });
     }).on('touchend', function() {
         this.classList.remove('dragging');
+        fv3NumberRows();
     });
 
-    if (typeof window._fv3FolderToggleStyle === 'string') {
-        var newSwitches = $('table.sortable input.fv3-checkbox[type="checkbox"]');
-        if (window._fv3FolderToggleStyle === 'default') {
-            newSwitches.not('.switchButton-init').each(function() {
-                $(this).addClass('switchButton-init').switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-                var bg = $(this).next('.switch-button-background');
-                if (bg.length) bg.toggleClass('checked', this.checked);
-            });
-        } else {
-            newSwitches.each(function() {
-                if (!this.classList.contains('fv3-toggle')) {
-                    this.classList.add('fv3-toggle');
-                    if (window._fv3FolderToggleStyle !== 'flat') this.classList.add('fv3-toggle-' + window._fv3FolderToggleStyle);
-                }
-            });
-        }
-    }
+    fv3FinishRowSwitches();
+};
+
+const fv3FinishRowSwitches = () => {
+    $('table.sortable input.fv3-checkbox').each(function() {
+        fv3NameRowField(this, this.value, this.classList.contains('preview-switch') ? 'fv3-th-hide-preview' : 'fv3-th-included');
+    });
+    fv3DrawSwitches();
 };
 
 const sortTable = (e) => {
@@ -526,6 +534,7 @@ const sortTable = (e) => {
 
     $(near).before($('.dragging'));
 }
+$('.sortable').on('dragover', sortTable).on('dragenter', (e) => { e.preventDefault(); });
 
 const syncHidePreview = ($row) => {
     const $cb = $row.find('input.container-switch');
@@ -533,15 +542,8 @@ const syncHidePreview = ($row) => {
     const $td = $row.find('td:nth-child(3)');
     if (isIncluded) {
         if (!$td.find('input.preview-switch').length) {
-            const style = window._fv3FolderToggleStyle || 'default';
-            const cls = (style !== 'default') ? ' fv3-toggle' + (style !== 'flat' ? ' fv3-toggle-' + style : '') : '';
-            const $newCb = $(`<input class="preview-switch fv3-checkbox${cls}" type="checkbox" value="${escapeHtml($cb.val())}">`);
-            $td.html($newCb);
-            if (style === 'default') {
-                $newCb.switchButton({ labels_placement: 'right', ...fv3SwitchLabels() });
-                var bg = $newCb.next('.switch-button-background');
-                if (bg.length) bg.toggleClass('checked', $newCb[0].checked);
-            }
+            $td.html(`<input class="preview-switch fv3-checkbox" type="checkbox" value="${escapeHtml($cb.val())}">`);
+            fv3FinishRowSwitches();
         }
     } else {
         $td.empty();
@@ -549,13 +551,34 @@ const syncHidePreview = ($row) => {
 };
 
 
-// Serialize the form to a folder object, POST create/update, then return to the tab. Returns false.
+// One save at a time: a second click on Apply would create a new folder twice
+let fv3Saving = false;
+// The browser's Back can show this page as it was left
+window.addEventListener('pageshow', () => { fv3Saving = false; });
 const submitForm = async (e) => {
+    if (fv3Saving) return false;
+    fv3Saving = true;
+    let saved = false;
+    // Stays true after a save: the page can still be clicked until the tab's page is there
+    try { saved = await fv3SaveFolder(e); } finally { fv3Saving = saved; }
+    return false;
+};
+
+const fv3Listed = () => [...selected, ...selectedRegex, ...choose];
+
+// Those of the names that a regex or a label takes in and that do not exist now: no row stands for them
+const fv3Missing = (names) => (names || []).filter((name) => !knownNames.has(name));
+
+// Name => the image, or the UUID that tells a VM after a rename
+const fv3MemberIdentity = (members, key) => Object.fromEntries(fv3Listed().filter((el) => members.includes(el.Name) && el[key]).map((el) => [el.Name, el[key]]));
+
+// Serializes the form to a folder object, posts it, then returns to the tab. Returns whether it was saved
+const fv3SaveFolder = async (e) => {
     if (!fv3FolderLoaded) { fv3LoadFailedAlert(); return false; }
     // 'root' is reserved by Unraid's Docker organizer — server rejects it too
     if (e.name.value.toString().trim().toLowerCase() === 'root') {
         swal({ title: fv3I18nOr('reserved-name', 'Reserved Name'), text: fv3I18nOr('reserved-name-root', "'root' is reserved by Unraid's Docker organizer — please pick another folder name."), type: 'error' });
-        return;
+        return false;
     }
     const regexError = fv3RegexError(e.regex.value.toString());
     if (regexError) {
@@ -563,6 +586,7 @@ const submitForm = async (e) => {
         return false;
     }
     const actions = $('input[name*="custom_action"]').map((i, e) => fv3SafeParse($(e).val(), {})).get();
+    const members = [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())];
     const folder = {
         name: e.name.value.toString(),
         icon: e.icon.value.toString(),
@@ -572,7 +596,9 @@ const submitForm = async (e) => {
             preview: parseInt(e.preview.value.toString()),
             preview_hover: e.preview_hover.checked,
             preview_update: e.preview_update.checked,
+            preview_update_color: e.preview_update_color.value,
             preview_update_folder: e.preview_update_folder.checked,
+            preview_update_folder_color: e.preview_update_folder_color.value,
             preview_text_width: e.preview_text_width.value,
             preview_grayscale: e.preview_grayscale.checked,
             preview_status: e.preview_status?.value || 'none',
@@ -601,26 +627,10 @@ const submitForm = async (e) => {
         regex: e.regex.value.toString(),
         regexMatch: type === 'docker' ? e.regex_match.value : 'name',
         regexIgnoreCase: e.regex_ignore_case.checked,
-        containers: [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())],
-        containerIds: type === 'vm' ? (() => {
-            const ids = {};
-            const allKnown = [...selected, ...selectedRegex, ...choose];
-            for (const name of [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())]) {
-                const entry = allKnown.find(c => c.Name === name);
-                if (entry && entry.ContainerId) ids[name] = entry.ContainerId;
-            }
-            return ids;
-        })() : undefined,
-        containerImages: type === 'docker' ? (() => {
-            const imgs = {};
-            const allKnown = [...selected, ...selectedRegex, ...choose];
-            for (const name of [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val())]) {
-                const entry = allKnown.find(c => c.Name === name);
-                if (entry && entry.Image) imgs[name] = entry.Image;
-            }
-            return imgs;
-        })() : undefined,
-        hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val())],
+        containers: members,
+        containerIds: type === 'vm' ? fv3MemberIdentity(members, 'ContainerId') : undefined,
+        containerImages: type === 'docker' ? fv3MemberIdentity(members, 'Image') : undefined,
+        hidden_preview: [...$('input.preview-switch:checked').map((i, e) => $(e).val()), ...fv3Missing(hiddenPreview)],
         actions
     }
     try {
@@ -641,13 +651,13 @@ const submitForm = async (e) => {
             await $.post('/plugins/folder.view3/server/sync_order.php', { type: type }).promise();
         } catch (err) {
             console.warn('[FV3] Autostart order sync failed after save:', fv3FailReason(err));
-            swal({ title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('order-sync-failed', 'Saved, but the Docker start order could not be updated: $1', fv3FailReason(err)), type: 'warning' }, back);
-            return false;
+            // Unraid's swal tells only a plain function(ok) of Escape, not an arrow one
+            swal({ title: fv3I18nOr('warning', 'Warning'), text: fv3I18nOr('order-sync-failed', 'Saved, but the Docker start order could not be updated: $1', fv3FailReason(err)), type: 'warning' }, function(ok) { back(); });
+            return true;
         }
     }
     back();
-    
-    return false;
+    return true;
 }
 
 // Return to the tab without saving.
@@ -687,9 +697,9 @@ const deleteFolderBtn = () => {
     });
 };
 
-// Set the folder icon to the clicked element's icon.
+// Set the folder icon to the clicked element's icon. As written, not .src: that puts the server's current address before a path
 const setIconAsContainer = (e) => {
-    $('div.canvas > form')[0].icon.value = e.firstChild.src;
+    $('div.canvas > form')[0].icon.value = e.firstChild.getAttribute('src');
     $($('div.canvas > form')[0].icon).trigger('input');
 };
 
@@ -704,19 +714,18 @@ const customAction = (action = undefined) => {
         script_icon: ''
     }
     if(action !== undefined) {
-        config = fv3SafeParse($('input[name*="custom_action"]').map((i, e) => $(e).val()).get()[action], {});
+        config = fv3SafeParse($(`.custom-action-n-${action} > input[type="hidden"]`).val(), {});
     }
     const selectCt = $('.action-subject [name="action_elements"]');
     selectCt.children().remove();
-    [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val()), ...selectedRegex.map(e => e.Name)].forEach((e) => {
-        if(config.conatiners?.includes(e)) {
-            selectCt.append(`<option value="${escapeHtml(e)}" selected>${escapeHtml(e)}</option>`);
-        } else {
-            selectCt.append(`<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`);
-        }
+    const listed = [...$('input[name*="containers"]:checked:not(:disabled)').map((i, e) => $(e).val()), ...selectedRegex.map(e => e.Name)];
+    const missing = fv3Missing(config.conatiners);
+    const absent = new Set([...missing, ...selected.filter((el) => el.Absent).map((el) => el.Name)]);
+    [...listed, ...missing].forEach((e) => {
+        const text = absent.has(e) ? `${e} (${fv3I18nOr('member-absent', 'Does not exist now')})` : e;
+        selectCt.append(`<option value="${escapeHtml(e)}"${config.conatiners?.includes(e) ? ' selected' : ''}>${escapeHtml(text)}</option>`);
     });
     const dialog = $('.dialogCustomAction');
-    const customNumber = $('input[name*="custom_action"]').length;
     dialog.html($('.templateDialogCustomAction').html());
     dialog.find('[name="action_elements"]').multiselect({
         header: false,
@@ -728,11 +737,13 @@ const customAction = (action = undefined) => {
         },
         classes: 'multiselect-container'
     });
+    fv3NameFields(dialog);
     dialog.find('[name="action_name"]').val(config.name);
     dialog.find('[name="action_type"]').val(config.type);
     dialog.find('[constraint*=\'action-type-\']').hide();
     dialog.find(`[constraint*=\'action-type-${config.type}\']`).show();
-    dialog.find('input.basic-switch-sync').addClass('fv3-toggle').prop("checked", config.script_sync || false);
+    dialog.find('input.basic-switch-sync').addClass('fv3-checkbox').prop("checked", config.script_sync || false);
+    fv3DrawSwitches();
     if(config.type === 0) {
         dialog.find('[name="action_standard"]').val(config.action);
         dialog.find('[constraint*=\'action-standard-\']').hide();
@@ -772,7 +783,7 @@ const customAction = (action = undefined) => {
             $(`.custom-action-n-${action} > input[type="hidden"]`).val(JSON.stringify(cfg));
             $(`.custom-action-n-${action} > span`).text(cfg.name + ' ');
         } else {
-            $('.custom-action-wrapper').append(`<div class="custom-action-n-${(action !== undefined) ? action : customNumber}"><span>${escapeHtml(cfg.name)} </span><button onclick="return customAction(${(action !== undefined) ? action : customNumber});"><i class="fa fa-pencil" aria-hidden="true"></i></button><button onclick="return rCcustomAction(${(action !== undefined) ? action : customNumber});"><i class="fa fa-trash" aria-hidden="true"></i></button><input type="hidden" name="custom_action[]" value="${escapeHtml(JSON.stringify(cfg))}"></div>`);
+            $('.custom-action-wrapper').append(fv3ActionRow(cfg));
         }
         $(this).dialog("close");
     };
@@ -801,7 +812,11 @@ const customAction = (action = undefined) => {
 
 // Remove a custom action from the folder.
 const rCcustomAction =  (action) => {
-    $(`.custom-action-n-${action}`).remove();
+    const $row = $(`.custom-action-n-${action}`);
+    const near = $row.next()[0] || $row.prev()[0];
+    $row.remove();
+    // The focus went with the row
+    (near ? near.querySelector('button:last-of-type') : document.querySelector('a.custom-action')).focus({ preventScroll: true });
     return false;
 };
 

@@ -1,16 +1,16 @@
-// FV3's pages in Chromium and Firefox on the fake Unraid browser_test.sh started, 4 themes at 3 widths, screenshots kept.
-// Usage: node browser_test.js <unraid-version> <screenshot-dir> <the fake's csrf token> <webgui-tree> [unraid-alone]
+// FV3's pages in Chromium or Firefox on the fake Unraid browser_test.sh started, 4 themes at 3 widths, screenshots kept.
+// Usage: node browser_test.js <unraid-version> <screenshot-dir> <the fake's csrf token> <webgui-tree> <chromium|firefox> [unraid-alone]
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { chromium, firefox } = require('playwright-core');
 const { HOOKS, tokens, mentions, describe, applies, forView, missingHooks, older } = require('./hooks');
-const { widths, layoutState, headerRows, bannerOverlaps, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
+const { widths, layoutState, headerRows, bannerOverlaps, bannerCovered, dockerRowColours, columnOverruns, headerWidths, unraidVmName, vmNameLines, folderNames, entryName, labelGap, rowsOffHeaders, boxOverrun, statsOverruns, vmStripes, switchLines, hiddenLabelFits, scaledColumns, namesOnHover, namesFit, insetOutlinesFit } = require('./layout');
 
-const [version, shots, fakeToken, tree, mode = 'fv3'] = process.argv.slice(2);
+const [version, shots, fakeToken, tree, kind, mode = 'fv3'] = process.argv.slice(2);
 // The Unraid-alone pass runs with FV3's page hooks moved away: it checks Unraid's hooks and measures what FV3's pass compares with
 const ALONE = mode === 'unraid-alone';
-const MEASURED = `${shots}/unraid-alone.json`;
+const MEASURED = `${shots}/unraid-alone-${kind}.json`;
 const base = 'http://127.0.0.1';
 const failures = [];
 let checks = 0;
@@ -170,7 +170,28 @@ function testHelpers() {
     const over = (a, b) => !!a && !!b && a.top < b.bottom - 1 && a.bottom > b.top + 1 && a.left < b.right && a.right > b.left;
     // The first match's box on the page, null when it is missing or cannot be seen
     const box = (sel) => { const el = document.querySelector(sel); return el && seen(el) ? el.getBoundingClientRect() : null; };
-    window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller };
+    // The text in `roots` that hardly shows: a contrast (WCAG 2's) below 3 with the background colours under it. Of buttons, only FV3's tabs and the one under the mouse: Unraid colours the rest, and the switches
+    const faint = (roots) => {
+        const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const rgba = (colour) => { pixel.clearRect(0, 0, 1, 1); pixel.fillStyle = colour; pixel.fillRect(0, 0, 1, 1); return [...pixel.getImageData(0, 0, 1, 1).data]; };
+        const onto = (under, [r, g, b, a]) => [r, g, b].map((c, i) => (c * a + under[i] * (255 - a)) / 255);
+        // What can lie under an element's text: more than one colour on a button drawn with a gradient, as Unraid's under the mouse
+        const backs = (el) => {
+            const { backgroundColor, backgroundImage } = getComputedStyle(el);
+            const under = (el.parentElement ? backs(el.parentElement) : [[255, 255, 255]]).map((c) => onto(c, rgba(backgroundColor)));
+            const stops = el.matches('button') && backgroundImage.match(/rgba?\([^)]*\)/g);
+            return stops ? stops.flatMap((stop) => under.map((c) => onto(c, rgba(stop)))) : under;
+        };
+        const opacity = (el) => (el ? getComputedStyle(el).opacity * opacity(el.parentElement) : 1);
+        const light = (c) => c.map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0.05);
+        const text = (el) => (el.matches('input') ? el.value : el.matches('select') ? el.selectedOptions[0]?.text || '' : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join('')).trim();
+        return [...document.querySelectorAll(roots)].flatMap((root) => [...root.querySelectorAll('*')]).filter((el) => !el.closest('button:not(.fv3-page-tab, .fv3-subtab, :hover), option, :disabled, [type="button"], [type="submit"], [type="checkbox"], [type="color"], [type="range"], .switch-button-label') && text(el) && seen(el)).map((el) => {
+            const [red, green, blue, alpha] = rgba(getComputedStyle(el).color), ink = [red, green, blue, alpha * opacity(el)];
+            const contrasts = backs(el).map((under) => { const [a, b] = [under, onto(under, ink)].map(light); return Math.max(a, b) / Math.min(a, b); });
+            return [Math.min(...contrasts), text(el)];
+        }).filter(([contrast]) => contrast < 3).map(([contrast, what]) => `"${what.slice(0, 30)}" ${contrast.toFixed(1)}`);
+    };
+    window.fv3Test = { events, seen, over, box, name, dashboardNames, members, tableRows, banners, scroller, faint };
 }
 
 // The page's reading once two in a row agree: FV3 animates an opening and Unraid may reload a list after the first draw
@@ -259,7 +280,12 @@ const longNamesView = (v) => LIST[v.page] && v.theme === THEMES[3] && v.width ==
 const debugTilesView = (v) => v.page === 'Dashboard' && v.theme === THEMES[3] && v.width === SIZES[0][0];
 // The advanced preview closed by a click below the page's end: the second theme's narrowest view, which has time left. The window is the first width's
 const belowView = (v) => PREVIEW[v.page] && v.theme === THEMES[1] && v.width === SIZES[2][0];
+// Text FV3 colours itself, on a light theme: the folder editor with its custom action dialog, and the settings page. The VMs page's second width has time left for them
+const lightView = (v) => v.page === 'VMs' && v.theme === THEMES[1] && v.width === SIZES[1][0];
 const EDITOR = { Docker: 'Docker/Folder?type=docker', VMs: 'VMs/Folder?type=vm' };
+// The switches and fields of the folder editor and, in Docker's view, of the settings page: the third theme's narrowest view. The window is the first width's
+const fieldsView = (v) => LIST[v.page] && v.theme === THEMES[2] && v.width === SIZES[2][0];
+const FIELDS = { Docker: { spare: 'app-b', caught: 'app-d', folder: MEDIA }, VMs: { spare: 'Windows 11', caught: 'Home Assistant', folder: LAB } };
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
 // One click in a folder's menu, one action: every page in each browser, at the first theme and the narrowest width
@@ -540,6 +566,8 @@ const MENUS = [
     ['with an item more in the submenu', 'ul > li:first', ['one', 'three']],
     ['with a link inside a label', '> li:first > a', ['one', 'three']],
 ];
+// Unraid's context.js fades each menu out at a click, and hides every menu as that ends, one opened meanwhile too
+const menusGone = (tab) => tab.waitForFunction(() => !$('.dropdown-context').is(':animated, :visible'), null, { timeout: 5000 });
 async function menuRunsOneAction(tab, v) {
     const { where, page } = v;
     const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
@@ -548,6 +576,7 @@ async function menuRunsOneAction(tab, v) {
     await tab.waitForFunction(() => !document.querySelector('.tooltipster-base'), null, { timeout: 5000 }).catch(() => { throw new Error('the advanced preview did not close within 5 s'); });
     // The click on the icon builds the menu: every id the same, or every id its own
     const openMenu = async (oneId) => {
+        await menusGone(tab);
         await tab.evaluate((oneId) => { const real = Math.random; let n = 0; Math.random = () => (oneId ? 0 : (n += 0.001) % 1); window.fv3Test.realRandom = () => { Math.random = real; }; }, oneId);
         await press(tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`), `${folder}'s icon`);
         await tab.evaluate(() => window.fv3Test.realRandom());
@@ -557,14 +586,23 @@ async function menuRunsOneAction(tab, v) {
     await tab.route(RUNS_ACTION, (route) => { sent.push(route.request().url().split('/').pop()); return route.abort(); });
     try {
         const [remove, asks] = await tab.evaluate(() => [$.i18n('remove'), $.i18n('remove-folder')]);
-        await openMenu(true);
-        await press(link(remove), `${folder}'s menu's Remove`);
-        // Long enough for a second action to send its request, leave the page or put its own dialog up
-        await tab.waitForTimeout(1500);
-        const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
-        check(tab.url() === at && !sent.length && dialog === `${asks}: ${folder}`,
-            `${where}: Remove in ${folder}'s menu showed "${dialog}", ${tab.url() === at ? 'stayed on the page' : `went to ${tab.url()}`} and sent ${sent.join(', ') || 'no action'}`);
-        await tab.evaluate(() => swal.close());
+        // A key held down goes on in what the action opens
+        const hold = async (key) => {
+            await link(remove).focus({ timeout: 5000 });
+            for (let i = 0; i < 6; i++) { await tab.keyboard.down(key); await tab.waitForTimeout(200); }
+            await tab.keyboard.up(key);
+        };
+        for (const [how, act] of [['clicked', () => press(link(remove), `${folder}'s menu's Remove`)], ['with Enter held on it', () => hold('Enter')], ['with Space held on it', () => hold('Space')]]) {
+            await openMenu(true);
+            await act();
+            // Long enough for a second action to send its request, leave the page or put its own dialog up
+            await tab.waitForTimeout(1500);
+            const dialog = await tab.evaluate(() => { const box = document.querySelector('.sweet-alert.visible'); return box ? box.querySelector('p').innerText.trim() : 'no dialog'; });
+            check(tab.url() === at && !sent.length && dialog === `${asks}: ${folder}`,
+                `${where}: Remove in ${folder}'s menu, ${how}, showed "${dialog}", ${tab.url() === at ? 'stayed on the page' : `went to ${tab.url()}`} and sent ${sent.join(', ') || 'no action'}`);
+            await tab.evaluate(() => swal.close());
+            await tab.waitForFunction(() => !document.querySelector('.sweet-alert.visible, .sweet-overlay[style*="display: block"]'), null, { timeout: 5000 });
+        }
     } finally {
         await tab.unroute(RUNS_ACTION);
     }
@@ -589,6 +627,106 @@ async function menuRunsOneAction(tab, v) {
         const ran = await tab.evaluate(() => window.fv3Test.ran.join(' and ') || 'nothing');
         check(ran === text, `${where}: in ${folder}'s menu ${built}, a click on "${text}" ran ${ran}`);
     }
+}
+
+// The same menu, with the extension's items (one, a divider, two, more > three and four) in it, without a pointer
+async function menuFromKeyboard(tab, v) {
+    const { where, page } = v;
+    const [id, folder] = page === 'VMs' ? [LAB, 'Lab'] : [MEDIA, 'Media'];
+    const icon = tab.locator(page === 'Dashboard' ? `#folder-id-${id}` : `[id="${id}"]`);
+    // The item with the focus, or the folder's name for its icon; then the lists on screen
+    const now = () => tab.evaluate(() => {
+        const el = document.activeElement, open = [...document.querySelectorAll('ul.dropdown-context, ul.dropdown-context ul')].filter((ul) => ul.getClientRects().length).length;
+        return `${el.closest('.dropdown-context') ? el.innerText.trim() : el.getAttribute('aria-label') || el.tagName} ${open}`;
+    });
+    await tab.evaluate(() => { window.fv3Test.menuPart = ''; window.fv3Test.ran = []; });
+    // A pointer on an item opens its submenu
+    await tab.mouse.move(0, 0);
+    await menusGone(tab);
+    await icon.focus({ timeout: 5000 });
+    for (const [what, keys, ran] of [
+        ['the arrows, Home and End', [['Enter', 'one 1'], ['ArrowDown', 'two 1'], ['ArrowDown', 'more 1'], ['ArrowDown', 'one 1'], ['ArrowUp', 'more 1'], ['Home', 'one 1'], ['End', 'more 1']], ''],
+        ['the submenu', [['ArrowRight', 'three 2'], ['ArrowDown', 'four 2'], ['ArrowLeft', 'more 1'], ['Enter', 'three 2'], ['Escape', 'more 1'], ['Escape', `${folder} 0`]], ''],
+        ['Enter on an item', [['Space', 'one 1'], ['Enter', `${folder} 0`]], 'one'],
+        ['Space on an item of the submenu', [['Enter', 'one 1'], ['End', 'more 1'], ['Space', 'three 2'], ['End', 'four 2'], ['Space', `${folder} 0`]], 'four'],
+        ['Ctrl held: no menu opened, no item left', [['Control+Enter', `${folder} 0`], ['Enter', 'one 1'], ['Control+ArrowDown', 'one 1'], ['Escape', `${folder} 0`]], ''],
+    ]) {
+        const wrong = [];
+        for (const [key, want] of keys) {
+            await tab.keyboard.press(key);
+            // An action closes the menu in 100 ms
+            if (want.endsWith(' 0')) await tab.waitForTimeout(300);
+            const got = await now();
+            if (got !== want) wrong.push(`${key} went to ${got}, not ${want}`);
+        }
+        const did = await tab.evaluate(() => window.fv3Test.ran.splice(0).join(' and '));
+        check(!wrong.length && did === ran, `${where}: ${folder}'s menu from the keyboard, ${what} (the focus, then the lists on screen): ${wrong.join('; ')}; it ran ${did || 'nothing'}, not ${ran || 'nothing'}`);
+    }
+    // Down twice with no up between is a key held down
+    for (let i = 0; i < 3; i++) await tab.keyboard.down('Enter');
+    await tab.keyboard.up('Enter');
+    const held = [await now(), await tab.evaluate(() => window.fv3Test.ran.join())];
+    check(same(held, ['one 1', '']), `${where}: Enter held on ${folder}'s icon left the focus at ${held[0]} and ran ${held[1] || 'nothing'}`);
+    await tab.keyboard.press('Tab');
+    const [after, inMenu] = [await now(), await icon.evaluate((el) => el === document.activeElement || !!document.activeElement.closest('.dropdown-context'))];
+    check(after.endsWith(' 0') && !inMenu, `${where}: Tab in ${folder}'s menu went to ${after}`);
+}
+
+async function reads(tab, roots, what) {
+    const faint = await settled(tab, (roots) => window.fv3Test.faint(roots), roots);
+    check(!faint.length, `${what}: text with a contrast below 3: ${faint.slice(0, 6).join(', ')}${faint.length > 6 ? ` and ${faint.length - 6} more` : ''}`);
+}
+
+async function lightReads(tab, v) {
+    // With a member that does not exist now, for its tag
+    await tab.route('**/server/read.php*', async (route) => {
+        const real = await route.fetch(), folders = await real.json();
+        folders[MEDIA].containers.push('gone');
+        await route.fulfill({ response: real, json: folders });
+    });
+    await load(tab, { ...v, page: `${EDITOR.Docker}&id=${MEDIA}` });
+    const add = tab.locator('a.custom-action');
+    await add.waitFor({ state: 'attached', timeout: 20000 });
+    await tab.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+    await tab.locator('.fv3-absent-tag').waitFor({ timeout: 5000 });
+    await reads(tab, 'div.canvas', `${v.where}: the folder editor`);
+    await tab.unroute('**/server/read.php*');
+    await press(add, 'Add a custom action');
+    const name = tab.locator('.ui-dialog [name="action_name"]');
+    await name.fill('Restart');
+    await tab.locator('.ui-dialog-buttonpane button').first().hover();
+    await reads(tab, '.ui-dialog', `${v.where}: the custom action dialog, the mouse on Add`);
+    await press(tab.locator('.ui-dialog button.ui-multiselect').first(), "the custom action's Containers");
+    // Off the list: Unraid colours the row under the mouse
+    await tab.mouse.move(5, 5);
+    if (!await tab.locator('.ui-multiselect-menu label').count()) throw new Error("the custom action's Containers list is empty");
+    await reads(tab, '.ui-dialog, .ui-multiselect-menu', `${v.where}: the custom action dialog`);
+    // Two installed themes, one in use and one with an update
+    const theme = (name, enabled) => ({ name, entry: name, isDir: true, enabled, files: ['a.css'], source: { repo: `some/${name}` } });
+    await tab.route('**/list_themes.php*', (route) => route.fulfill({ headers: { 'X-FV3-Answer': '1' }, json: [theme('demo', true), theme('other', false)] }));
+    await tab.evaluate(() => localStorage.setItem('fv3_theme_update_cache', JSON.stringify({ demo: 'current', other: 'update' })));
+    await load(tab, { ...v, page: 'Settings/FolderView3' });
+    await tab.locator('.fv3-page-tab').first().waitFor({ timeout: 20000 });
+    for (const at of await tab.locator('.fv3-page-tab').all()) {
+        await press(at, 'a settings tab');
+        await tab.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        await tab.locator('.fv3-page-tab:not(.fv3-page-tab-active)').first().hover();
+        await reads(tab, '.fv3-page-tabs, .fv3-page-panel', `${v.where}: the settings page's ${(await at.innerText()).trim()}, the mouse on another tab`);
+    }
+    // The CSS tool is the last tab
+    await press(tab.locator('.fv3-tier-btn[data-tier="customize"]'), "the CSS tool's Customize");
+    await tab.locator('.fv3-subtab').last().hover();
+    await reads(tab, '.fv3-page-panel', `${v.where}: the CSS tool's Customize, the mouse on a scope's tab`);
+    // A theme import up to its question. No request leaves the page
+    await tab.route('https://api.github.com/**', (route) => route.fulfill({ json: [{ type: 'file', name: 'a.css' }] }));
+    await tab.route('**/import_theme.php*', (route) => route.fulfill({ headers: { 'X-FV3-Answer': '1' }, json: { name: 'demo', entry: 'demo', files: ['a.css'], warnings: [{ type: 'url(', url: 'https://example.invalid/a.png', file: 'a.css' }] } }));
+    await press(tab.locator('.fv3-tier-btn[data-tier="themes"]'), "the CSS tool's Themes");
+    await tab.locator('.fv3-update-available').waitFor({ timeout: 5000 });
+    await reads(tab, '.fv3-page-panel', `${v.where}: the CSS tool's Themes`);
+    await tab.fill('#fv3-theme-repo', 'some/demo');
+    await press(tab.locator('#fv3-theme-import-btn'), 'Import from GitHub');
+    await tab.locator('.sweet-alert.visible .fv3-log-warning').waitFor({ timeout: 5000 });
+    await reads(tab, '.sweet-alert', `${v.where}: a theme import's log`);
 }
 
 // The folder editor's regex error, on its own line under the Regex field and lined up with it: beside it, it squeezes the field
@@ -636,6 +774,14 @@ function popupState(name) {
     };
 }
 
+// app-a's icon address (fixtures/docker.json) has no picture: a place that draws it by that address ends on the copy Unraid saved
+const SAVED_ICON = '/state/plugins/dynamix.docker.manager/images/app-a-icon.png';
+async function showsSavedIcon(tab, selector, where) {
+    await tab.waitForFunction(([sel, src]) => { const img = document.querySelector(sel); return img?.getAttribute('src') === src && img.complete && img.naturalWidth > 0; }, [selector, SAVED_ICON], { timeout: 10000 }).catch(() => {});
+    const got = await settled(tab, (sel) => { const img = document.querySelector(sel); return img ? [img.getAttribute('src'), img.complete && img.naturalWidth > 0] : ['no picture', false]; }, selector);
+    check(got[0] === SAVED_ICON && got[1], `${where}: app-a is drawn with ${got[0]}${got[1] ? '' : ', which does not load'}, not with the copy Unraid saved of its icon`);
+}
+
 async function openPreview(tab, page) {
     await press(tab.locator(PREVIEW[page]).first(), `${PREVIEWED}'s preview icon`);
     // A locator, not waitForSelector: its element handle would keep the popup's folder row in memory (reloadsKeepNothing)
@@ -654,6 +800,11 @@ async function previewShutsBelowPage(drawn, v) {
     // Room for the popup, which can reach below the page's end too
     await tab.setViewportSize({ width: SIZES[0][0], height: end + 700 });
     await openPreview(tab, v.page);
+    if (v.page === 'Docker') {
+        await press(tab.locator('.tooltipster-base .tabs-env'), "the popup's Variables tab");
+        await tab.locator('.tooltipster-base .info-env a').first().waitFor({ timeout: 5000 });
+    }
+    await reads(tab, '.tooltipster-base .preview-outbox', `${v.where}: the advanced preview`);
     const popups = () => tab.locator('.tooltipster-base .preview-outbox').count();
     await tab.locator('.tooltipster-base .preview-name').first().click({ timeout: 5000 });
     // Tooltipster fades a closed popup out for 350 ms
@@ -679,6 +830,31 @@ async function previewShutsBelowPage(drawn, v) {
     await tab.mouse.click(x, y);
     await tab.waitForTimeout(1000);
     check(await popups() === 0, `${v.where}: the advanced preview stays open on a click in the blank space below the page`);
+}
+
+// Unraid's own Remove on a container and on a stopped VM, each put in its folder by hand: once it is gone, its folder no longer has it
+const REMOVE = {
+    Docker: { ids: { 'app-a': 'alpine:3.20' }, name: 'app-a', row: '#docker_list tr', named: '.appname', item: 'Remove', left: [] },
+    VMs: { ids: { 'Debian 12': '803bd917-84b0-490f-ba3c-5e21b4cd6f07', 'Windows 11': '9fd1c657-7f2b-41b4-9ff3-5b42706315d5' }, name: 'Windows 11', row: '#kvm_list tr', named: '.inner', item: 'Remove VM', left: ['Debian 12'] },
+};
+async function removeSteps(tab, v) {
+    const { ids, name, row, named, item, left } = REMOVE[v.page];
+    const before = await savedFolder(v, v.page);
+    if (!before) return;
+    await before.save({ ...before.kept, containers: Object.keys(ids), [v.page === 'VMs' ? 'containerIds' : 'containerImages']: ids }, `${name} in its folder`);
+    await openFresh(tab, v);
+    const own = tab.locator(row, { has: tab.locator(named, { hasText: new RegExp(`^${name}`) }) });
+    await press(own.locator('span.outer > span.hand').last(), `${name}'s icon`);
+    await press(tab.locator('ul.dropdown-context:visible > li > a', { hasText: new RegExp(`^\\s*${item}\\s*$`) }), `${name}'s menu's ${item}`);
+    // The container alone: the stand-in for Docker deletes no images
+    if (v.page === 'Docker') await tab.locator('#removeimagechk').uncheck({ timeout: 10000 });
+    const told = tab.waitForResponse('**/server/remove_member.php*', { timeout: 10000 }).catch(() => null);
+    await press(tab.locator('.sweet-alert.visible button.confirm'), "the button that confirms Unraid's Remove");
+    check(await told, `${v.where}: Unraid's ${item} on ${name} ended, and FV3's server was not told within 10 s`);
+    check(await own.first().waitFor({ state: 'detached', timeout: 20000 }).then(() => true, () => false), `${v.where}: ${name} is still in the list 20 s after Unraid's ${item}`);
+    const has = (await savedFolder(v, v.page))?.kept.containers;
+    check(same(has, left), `${v.where}: after Unraid's ${item} on ${name}, its folder has ${JSON.stringify(has)}, not ${JSON.stringify(left)}`);
+    v.drew = true;
 }
 
 // A folder's autostart switch and its members' as drawn: each knob's centre from its track's in px (Unraid's switch puts it at an end)
@@ -750,11 +926,15 @@ async function view(browser, kind, theme, [width, height], page, steps) {
     return v.drew;
 }
 
-// The page as the theme's stylesheet draws it, or the view fails
-async function load(tab, { where, page, theme }) {
-    // The browsers report the left page's requests the navigation cuts off (Unraid's 6 s Report.php post) as failed; they are not
+// Before the page is left: the browsers report the requests that cuts off as failed (Unraid's 6 s Report.php post, an answer never read)
+function leaves(tab) {
     tab.left = new Set(tab.inflight);
     tab.leaving = true;
+}
+
+// The page as the theme's stylesheet draws it, or the view fails
+async function load(tab, { where, page, theme }) {
+    leaves(tab);
     const loaded = await tab.goto(`${base}/${page}`);
     if (loaded?.status() !== 200) throw new Error(`/${page} answered ${loaded?.status()}`);
     check(await tab.evaluate((t) => [...document.querySelectorAll('link[rel=stylesheet]')]
@@ -849,6 +1029,8 @@ async function fv3Steps(tab, v) {
         check(!fit, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${fit}`);
         const outline = await tab.evaluate(insetOutlinesFit, LONG_NAME);
         check(!outline, `${where}: each tile's name made ${LONG_NAME.length} characters long: ${outline}`);
+        const covered = await tab.evaluate(bannerCovered);
+        check(!covered, `${where}: a banner: ${covered}`);
     }
     if (page === 'Docker') { const rows = await settled(tab, dockerRowColours, !older(version, '7.1')); check(!rows, `${where}: ${rows}`); }
     // Where Unraid alone scrolls too: no further than it, but for the columns FV3 sizes for its own text, each column rounded up to a whole
@@ -878,6 +1060,7 @@ async function fv3Steps(tab, v) {
         // Playwright's visible ignores opacity: a popup tooltipster leaves transparent opens to nothing
         if (!popup.seen) throw new Error('the advanced preview opened but cannot be seen');
         check(popup.named, `${where}: the advanced preview is not ${PREVIEWED}'s`);
+        await showsSavedIcon(tab, '.tooltipster-base .preview-img img', `${where}: the advanced preview`);
         check(!popup.moved, `${where}: the advanced preview draws its markup's line breaks: ${popup.moved} moved when ${popup.blanks} blank text nodes became one space`);
         check(!popup.inside, `${where}: the advanced preview is out of reach: ${popup.inside}`);
         await tab.screenshot({ path: `${file}-preview.png` });
@@ -886,7 +1069,10 @@ async function fv3Steps(tab, v) {
     check(!banners.length, `${where}: FV3 showed a banner: ${banners.join(' | ')}`);
     // On the page as drawn: leaving 7.4.1's Dashboard runs Unraid's beforeunload, which throws without the API (DashStats.page)
     if (flashView(v)) await reloadsPaintFolders(tab, v);
-    if (menuView(v)) await menuRunsOneAction(tab, v);
+    if (menuView(v)) {
+        await menuRunsOneAction(tab, v);
+        await menuFromKeyboard(tab, v);
+    }
     if (memoryView(v)) await reloadsKeepNothing(tab, v);
     if (placeView(v)) await reloadsKeepPlace(tab, v);
     if (editorView(v)) await regexErrorUnderField(tab, v);
@@ -914,11 +1100,17 @@ async function fv3Steps(tab, v) {
     if (longNamesView(v)) await longNames(tab, v);
     if (debugTilesView(v)) await debugTellsTiles(tab, v);
     if (belowView(v)) await previewShutsBelowPage(tab, v);
+    if (lightView(v)) await lightReads(tab, v);
     if (previewView(v)) await exportsSave(tab, v);
     if (toggleView(v)) await toggleStyles(tab, v);
     if (toggleView(v)) await arrowColours(tab, v);
     if (nameRoomView(v)) await nameRoom(tab, v);
     if (previewView(v)) await previewsFitAtOnce(tab, v);
+    if (fieldsView(v)) {
+        await tab.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] });
+        await formFields.editor(tab, v, EDITOR[page], FIELDS[page]);
+        if (page === 'Docker') await formFields.settings(tab, v, withCssTool);
+    }
     if (dragView(v)) await listRequestsFail(tab, v);
     if (dragView(v)) await foldersDrag(tab, v);
 }
@@ -1462,6 +1654,8 @@ async function widthsHold(tab, v) {
     });
 }
 
+const formFields = require('./form_fields')({ check, leaves, load, press, settled, showsSavedIcon, SAVED_ICON });
+
 // The CSS tool's config for one check, which gets a function that saves other keys over it. Put back after it
 async function withCssTool(v, body) {
     const saved = await admin.get(`${base}/plugins/folder.view3/server/read_css_config.php`);
@@ -1893,8 +2087,8 @@ function hookFiles(webgui) {
     if (!fs.existsSync('/.dockerenv') || !fakeToken || !fs.existsSync(`${webgui}/emhttp`)) { console.error('Run browser_test.sh: this needs the fake Unraid it starts and its webGUI tree'); process.exit(2); }
     if (!ALONE) check(!fv3Unload.length, `FV3 adds an unload handler, which Chromium never runs: ${fv3Unload.join(', ')}`);
     // Chromium with its scrollbars, which Playwright hides: a list's own takes room from its rows
-    const browsers = { chromium: await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] }), firefox: await firefox.launch() };
-    const setup = await browsers.chromium.newContext();
+    const browser = await (kind === 'firefox' ? firefox.launch() : chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] }));
+    const setup = await browser.newContext();
     const tab = await setup.newPage();
     admin = setup.request;
     const loaded = await tab.goto(`${base}/Docker`);
@@ -1915,29 +2109,32 @@ function hookFiles(webgui) {
             if (!ALONE) for (const [card, layout] of [['docker', LAYOUTS[i][0]], ['vm', LAYOUTS[i][1]]]) {
                 await post(setup.request, '/plugins/folder.view3/server/update_settings.php', { key: `dashboard_${card}_layout`, value: layout, csrf_token: token }, `the Dashboard's ${layout} ${card} card`);
             }
-            for (const [kind, browser] of Object.entries(browsers)) {
-                fs.mkdirSync(`${shots}/${kind}`, { recursive: true });
-                for (const size of SIZES) for (const page of ['Docker', 'VMs', 'Dashboard']) {
-                    undrawn = (await view(browser, kind, theme, size, page, ALONE ? aloneSteps : fv3Steps)) ? 0 : undrawn + 1;
-                    if (undrawn === 3) throw new Error(`3 views in a row ended before ${ALONE ? 'Unraid' : 'FV3'} drew, so the rest were not run`);
-                }
+            fs.mkdirSync(`${shots}/${kind}`, { recursive: true });
+            for (const size of SIZES) for (const page of ['Docker', 'VMs', 'Dashboard']) {
+                undrawn = (await view(browser, kind, theme, size, page, ALONE ? aloneSteps : fv3Steps)) ? 0 : undrawn + 1;
+                if (undrawn === 3) throw new Error(`3 views in a row ended before ${ALONE ? 'Unraid' : 'FV3'} drew, so the rest were not run`);
             }
+        }
+        // Last: what it removes is gone from this fake for good
+        if (!ALONE) {
+            await display({ theme: THEMES[0] }, `the ${THEMES[0]} theme`);
+            for (const page of Object.keys(REMOVE)) await view(browser, kind, THEMES[0], SIZES[0], page, removeSteps);
         }
     } finally {
         // Each missing hook once, with the views it was missing from, also when the run stops early
         for (const [h, where] of lacking) check(false, `Unraid ${version} lacks ${describe(h)} on ${h.page} (${where.length} views, first ${where[0]}), which ${h.file} needs: ${h.loses}`);
     }
     await setup.close();
-    for (const browser of Object.values(browsers)) await browser.close();
+    await browser.close();
     if (ALONE) fs.writeFileSync(MEASURED, JSON.stringify(measured));
-    const what = ALONE ? `Unraid alone has the ${HOOKS.filter((h) => applies(h, version)).length} hooks FV3 relies on, ${THEMES.length} themes at ${SIZES.length} widths in Chromium and Firefox`
-        : `FV3's pages in Chromium and Firefox, ${THEMES.length} themes at ${SIZES.length} widths`;
+    const what = ALONE ? `Unraid alone has the ${HOOKS.filter((h) => applies(h, version)).length} hooks FV3 relies on, ${THEMES.length} themes at ${SIZES.length} widths in ${kind}`
+        : `FV3's pages in ${kind}, ${THEMES.length} themes at ${SIZES.length} widths`;
     if (failures.length) {
-        console.log(`FAILED [Unraid ${version}]: ${failures.length} of ${checks} checks (${ALONE ? 'Unraid alone' : "FV3's pages"}), each listed above`);
+        console.log(`FAILED [Unraid ${version}, ${kind}]: ${failures.length} of ${checks} checks (${ALONE ? 'Unraid alone' : "FV3's pages"}), each listed above`);
         process.exit(1);
     }
     console.log(`Unraid ${version}: ${what}, passed (${checks} checks)`);
 })().catch((e) => {
-    console.log(`FAILED [Unraid ${version}]: ${e.message.split('\n')[0]}${failures.length ? ` (after ${failures.length} failed checks, listed above)` : ''}`);
+    console.log(`FAILED [Unraid ${version}, ${kind}]: ${e.message.split('\n')[0]}${failures.length ? ` (after ${failures.length} failed checks, listed above)` : ''}`);
     process.exit(1);
 });
