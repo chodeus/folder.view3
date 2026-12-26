@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.26.2 (beta)
 
 - Improved: Removing a container or a VM in Unraid also takes it out of its folder
 - Fixed: Apply in the folder editor works again after changing only a switch, a color or the order of containers
