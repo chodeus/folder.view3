@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.26.3 (beta)
 
 - Fixed: A container whose icon address no longer works shows the icon Unraid saved instead of a question mark
 

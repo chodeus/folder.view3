@@ -6,8 +6,8 @@
 <!ENTITY launch "Settings/FolderView3">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.26.2">
-<!ENTITY md5 "9a78a73c29bf443b07ff00ae7e884296">
+<!ENTITY version "2026.12.26.3">
+<!ENTITY md5 "ba78c3b3ac7be1f987c21c613e41dc28">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
@@ -15,6 +15,9 @@
     <CHANGES>
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
+
+###2026.12.26.3
+- Fixed: A container whose icon address no longer works shows the icon Unraid saved instead of a question mark
 
 ###2026.12.26.2
 - Improved: Removing a container or a VM in Unraid also takes it out of its folder
