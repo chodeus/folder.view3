@@ -777,7 +777,7 @@ function popupState(name) {
 // app-a's icon address (fixtures/docker.json) has no picture: a place that draws it by that address ends on the copy Unraid saved
 const SAVED_ICON = '/state/plugins/dynamix.docker.manager/images/app-a-icon.png';
 async function showsSavedIcon(tab, selector, where) {
-    await tab.waitForFunction(([sel, src]) => document.querySelector(sel)?.getAttribute('src') === src, [selector, SAVED_ICON], { timeout: 5000 }).catch(() => {});
+    await tab.waitForFunction(([sel, src]) => { const img = document.querySelector(sel); return img?.getAttribute('src') === src && img.complete && img.naturalWidth > 0; }, [selector, SAVED_ICON], { timeout: 10000 }).catch(() => {});
     const got = await settled(tab, (sel) => { const img = document.querySelector(sel); return img ? [img.getAttribute('src'), img.complete && img.naturalWidth > 0] : ['no picture', false]; }, selector);
     check(got[0] === SAVED_ICON && got[1], `${where}: app-a is drawn with ${got[0]}${got[1] ? '' : ', which does not load'}, not with the copy Unraid saved of its icon`);
 }
