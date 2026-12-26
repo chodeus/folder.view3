@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.26
 
 - New: Pick the color of folder and container names highlighted for an update, per folder, as a default and for the Dashboard
 - New: Folder menus, the folder editor and the settings page work with the keyboard, with better screen reader support
