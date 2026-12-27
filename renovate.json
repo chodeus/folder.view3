@@ -113,9 +113,10 @@
       "allowedVersions": "<4"
     },
     {
-      "description": "playwright-core drives only the browsers of its own release, so it moves with the Playwright image in one PR.",
+      "description": "playwright-core drives only the browsers of its own release, so it moves with the Playwright image in one PR. The image has no release date to wait on, so neither waits: the pair takes a new release at once.",
       "matchPackageNames": ["playwright-core", "mcr.microsoft.com/playwright"],
-      "groupName": "Playwright"
+      "groupName": "Playwright",
+      "minimumReleaseAge": null
     }
   ]
 }
