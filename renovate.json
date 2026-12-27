@@ -113,15 +113,15 @@
       "allowedVersions": "<4"
     },
     {
-      "description": "playwright-core drives only the browsers of its own release, so it moves with the Playwright image in one PR. The image has no release date to wait on, so neither waits for a release age.",
+      "description": "The Playwright image has no release date to wait on, and playwright-core moves with it, so neither waits for a release age.",
       "matchPackageNames": ["playwright-core", "mcr.microsoft.com/playwright"],
-      "groupName": "Playwright",
       "minimumReleaseAge": null
     },
     {
-      "description": "The PR for a new version opens only with both in it: one can be out before the other, and then the browser test fails. A digest bump of the image still moves alone.",
+      "description": "playwright-core drives only the browsers of its own release, so a new version of it and of the Playwright image move in one PR. The PR opens only with both in it: one can be out before the other, and then the browser test fails. A digest bump of the image is not in the group, so it moves alone and cannot stand in for the image's new version.",
       "matchPackageNames": ["playwright-core", "mcr.microsoft.com/playwright"],
       "matchUpdateTypes": ["major", "minor", "patch"],
+      "groupName": "Playwright",
       "minimumGroupSize": 2
     }
   ]
