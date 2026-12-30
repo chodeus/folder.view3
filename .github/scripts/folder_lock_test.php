@@ -152,6 +152,38 @@ $bundle = json_encode(['fv3_export_version' => 1, 'docker' => ['xyz' => $folder(
 $check('Import Everything waits for the lock before it swaps the folder file in',
     $waiting && $answer[0] === '200' && array_keys($dockerMap()) === ['xyz'], [$waiting, $answer, array_keys($dockerMap() ?: [])]);
 
+// autostart.json: a sync that follows a rename, the Autostart tab's save and a restore each wait for its lock. $meanwhile: what the save that
+// held it left, autostart.json and the autostart file. Gives the answer, then both files
+$sequence = fn(string ...$names): string => json_encode(['mode' => 'custom', 'sequence' => $names]);
+$autostartWait = function (string $name, array $fields, ?array $meanwhile) use ($prepare, $savedSetup, $sequence, $whileLocked, $start, $configDir, $fv3tTmp): array {
+    $prepare(['autostart.json' => $sequence('app-old', 'app-a'), 'known-docker.json' => json_encode(['app-a' => ['image' => 'img/a'], 'app-new' => ['image' => 'img/x', 'was' => ['app-old']]])] + $savedSetup());
+    $write = function (string $config, string $lines) use ($configDir, $fv3tTmp): void { file_put_contents("$configDir/autostart.json", $config); file_put_contents("$fv3tTmp/unraid-autostart", $lines); };
+    $write($sequence('app-old', 'app-a'), "app-a\napp-new\n");
+    [$waiting, $answer] = $whileLocked('autostart.json.lock', fn() => $start($name, $fields), $meanwhile === null ? null : fn() => $write(...$meanwhile));
+    $now = json_decode(file_get_contents("$configDir/autostart.json"), true);
+    return [$waiting, $answer[0], $answer[1]['success'] ?? $answer[1], $now['mode'], implode(' ', $now['sequence']), file_get_contents("$fv3tTmp/unraid-autostart")];
+};
+$tabSave = ['mode' => 'custom', 'sequence' => '["app-new","app-a"]', 'waits' => '{"app-a":30}'];
+$other = [$sequence('app-a'), "app-a\napp-new\n"];
+$waits = ['a sync' => $autostartWait('sync_order.php', ['type' => 'docker'], null),
+    'the tab' => $autostartWait('update_autostart.php', $tabSave, $other),
+    'a restore' => $autostartWait('import_all.php', ['bundle' => json_encode(['fv3_export_version' => 1, 'autostart' => ['mode' => 'custom', 'sequence' => ['app-old', 'app-a']]])], $other)];
+$check('a sync that follows a rename, the Autostart tab and a restore wait for the lock on autostart.json',
+    $waits === ['a sync' => [true, '200', true, 'custom', 'app-new app-a', "app-new\napp-a\n"], 'the tab' => [true, '200', true, 'custom', 'app-new app-a', "app-new\napp-a 30\n"],
+        'a restore' => [true, '200', true, 'custom', 'app-new app-a', "app-new\napp-a\n"]], $waits);
+$got = $autostartWait('sync_order.php', ['type' => 'docker'], [$sequence('app-x', 'app-old', 'app-a'), "app-a 30\napp-new\n"]);
+$check('a sync that waited follows the rename in the order saved meanwhile, and keeps a wait saved with it',
+    $got === [true, '200', true, 'custom', 'app-x app-new app-a', "app-new\napp-a 30\n"], $got);
+$got = $autostartWait('update_autostart.php', $tabSave, [$sequence('app-a'), "app-a\napp-new 45\n"]);
+$check('the Autostart tab keeps a wait that was saved while it waited', $got === [true, '200', true, 'custom', 'app-new app-a', "app-new 45\napp-a 30\n"], $got);
+$got = $autostartWait('sync_order.php', ['type' => 'docker'], ['{"mode":"off","sequence":["app-old","app-a"]}', "app-a\napp-new\n"]);
+$check('a sync that waited while the mode was set to Off changes neither file', $got === [true, '200', true, 'off', 'app-old app-a', "app-a\napp-new\n"], $got);
+$prepare(['autostart.json' => $sequence('app-a')] + $savedSetup());
+mkdir("$configDir/autostart.json.lock");
+$answer = $post('update_autostart.php', $tabSave);
+$check('the Autostart tab\'s save without the lock is refused and says so, and the file stays as it was',
+    $answer === ['400', ['error' => 'Could not lock autostart.json — nothing was saved']] && file_get_contents("$configDir/autostart.json") === $sequence('app-a'), $answer);
+
 // A page load that finds no folder file makes it under the lock, and only if it is still missing by then
 $prepare([]);
 [$waiting, $answer] = $whileLocked('docker.json.lock', fn() => $start('read.php', ['type' => 'docker'], 'GET'),

@@ -566,7 +566,7 @@
         return $clean;
     }
 
-    // Serialises every writer of one config file (settings.json, docker.json, vm.json), imports included. A separate
+    // Serialises every writer of one config file (settings.json, docker.json, vm.json, autostart.json), imports included. A separate
     // lock file: replacing $file gives it a new inode, so a lock on the file itself would stop serialising
     function fv3_config_lock(string $file) {
         global $configDir;
@@ -583,11 +583,11 @@
         fclose($lock);
     }
 
-    // Locks those of docker.json, vm.json and settings.json that $wanted names, always in this order so two requests can
+    // Locks those of docker.json, vm.json, settings.json and autostart.json that $wanted names, always in this order so two requests can
     // never wait on each other. Returns the handles, or the name of the file it could not lock with nothing left locked
     function fv3_config_lock_each(array $wanted): array|string {
         $locks = [];
-        foreach (array_intersect(['docker.json', 'vm.json', 'settings.json'], $wanted) as $file) {
+        foreach (array_intersect(['docker.json', 'vm.json', 'settings.json', 'autostart.json'], $wanted) as $file) {
             $lock = fv3_config_lock($file);
             if (!$lock) { array_map('fv3_config_unlock', $locks); return $file; }
             $locks[] = $lock;
