@@ -4,7 +4,11 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: long names in the settings lists, dragging by touch, and texts that ran out of their tabs and buttons (#290)
+- Improved: By touch, hold a row to drag it, and the page scrolls along at its edge. A swipe now scrolls the page instead of moving a container
+- Fixed: Long container and folder names show in full on the settings page
+- Fixed: On a phone, the Autostart tab shows each container's position number
+- Fixed: In the folder editor, a container can be dragged to the last place
+- Fixed: On the settings page, tabs no longer overlap and button texts stay inside their buttons
 
 ## 2026.12.31.1 (beta)
 
