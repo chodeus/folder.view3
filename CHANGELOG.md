@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2027.01.01
 
 - Improved: Better on phones and touch screens: hold a row to drag it, swipe to scroll, and the Autostart tab shows position numbers
 - Fixed: A custom start order is kept when you rename a container, switch its autostart off and on, or change the start order mode
