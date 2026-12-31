@@ -164,7 +164,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
             // The touch events a browser sends, 'hold' the time a finger rests; `fingers` on the glass
             touch: async (name, clientY, types, fingers = 1) => {
                 for (const type of types.split(' ')) {
-                    if (type === 'hold') await new Promise((held) => { setTimeout(held, run('FV3_HOLD_MS') + 20); });
+                    if (type === 'hold') await new Promise((held) => { setTimeout(held, 320); });
                     else row(name)[0].dispatchEvent(Object.assign(new w.Event(type, { bubbles: true, cancelable: true }), { clientY, touches: Array(fingers).fill({ clientX: 0, clientY: type === 'touchstart' ? 0 : clientY }) }));
                 }
             },

@@ -139,10 +139,11 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         // The control of <name>'s row that a selector finds; a key event where the focus is
         at: (name, selector) => doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').querySelector(selector),
         key: (key, type = 'keydown', init = {}) => doc.activeElement.dispatchEvent(new w.KeyboardEvent(type, { key, ...init, bubbles: true, cancelable: true })),
-        // <name>'s row dragged as a browser tells it, 'hold' the time a finger rests. The rows have no height in jsdom: 0 is the first one, over 0 below the last
+        // <name>'s row dragged as a browser tells it; 'hold' is a finger resting, 'tap' one too short for that. The rows have no height in jsdom: 0 is the first one, over 0 below the last
         drag: async (name, events, clientY) => {
             for (const type of events) {
-                if (type === 'hold') { await new Promise((held) => { setTimeout(held, run('FV3_HOLD_MS') + 20); }); continue; }
+                const rest = { hold: 320, tap: 100 }[type];
+                if (rest) { await new Promise((held) => { setTimeout(held, rest); }); continue; }
                 const e = Object.assign(new w.Event(type, { bubbles: true, cancelable: true }), { clientY, touches: [{ clientX: 0, clientY }] });
                 doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').dispatchEvent(e);
             }
@@ -257,7 +258,7 @@ const check = (label, ok, detail) => {
         check('with Alt, Ctrl or Meta held they leave the row', ed.rows() === 'web, (cache), db, (held)', ed.rows());
         const [mouse, finger] = [['dragstart', 'dragover', 'dragend'], ['touchstart', 'hold', 'touchmove', 'touchend']];
         for (const [how, name, events, to, want] of [['mouse', 'db', mouse, 0, 'db 1 / 3, web 2 / 3, cache 3 / 3'], ['touch', 'web', finger, 0, 'web 1 / 3, db 2 / 3, cache 3 / 3'],
-            ['mouse to the end', 'web', mouse, 1, 'db 1 / 3, cache 2 / 3, web 3 / 3'], ['touch without a hold', 'cache', finger.filter((type) => type !== 'hold'), 0, 'db 1 / 3, cache 2 / 3, web 3 / 3'],
+            ['mouse to the end', 'web', mouse, 1, 'db 1 / 3, cache 2 / 3, web 3 / 3'], ['touch without a hold', 'cache', finger.map((type) => (type === 'hold' ? 'tap' : type)), 0, 'db 1 / 3, cache 2 / 3, web 3 / 3'],
             ['touch to the end', 'cache', finger, 1, 'db 1 / 3, web 2 / 3, cache 3 / 3'], ['mouse back to the top', 'web', mouse, 0, 'web 1 / 3, db 2 / 3, cache 3 / 3']]) {
             await ed.drag(name, events, to);
             const places = want.split(', ').map((row) => row.split(' ')[0]).map((row) => `${row} ${ed.at(row, '.fv3-row-handle').getAttribute('aria-valuetext')}`).join(', ');
