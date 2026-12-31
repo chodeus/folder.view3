@@ -2,6 +2,30 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Improved: Better on phones and touch screens: hold a row to drag it, swipe to scroll, and the Autostart tab shows position numbers
+- Fixed: A custom start order is kept when you rename a container, switch its autostart off and on, or change the start order mode
+- Fixed: On the settings page, long names show in full, tabs no longer overlap and button texts stay inside their buttons
+- Fixed: In the folder editor, a container can be dragged to the last place
+
+## 2026.12.31.3 (beta)
+
+- Fixed: On the Autostart tab, an Apply in Folder-based or Off mode keeps your custom start order: it is back when you choose Custom sequence again
+
+## 2026.12.31.2 (beta)
+
+- Improved: By touch, hold a row to drag it, and the page scrolls along at its edge. A swipe now scrolls the page instead of moving a container
+- Fixed: Long container and folder names show in full on the settings page
+- Fixed: On a phone, the Autostart tab shows each container's position number
+- Fixed: In the folder editor, a container can be dragged to the last place
+- Fixed: On the settings page, tabs no longer overlap and button texts stay inside their buttons
+
+## 2026.12.31.1 (beta)
+
+- Fixed: A renamed container keeps its place in a custom autostart order
+- Fixed: On the Autostart tab, a container you switch on again goes back to its place in the custom order
+
 ## 2026.12.26
 
 - New: Pick the color of folder and container names highlighted for an update, per folder, as a default and for the Dashboard

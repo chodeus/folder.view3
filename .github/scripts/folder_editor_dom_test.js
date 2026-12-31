@@ -34,6 +34,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         url: `http://tower.local/Docker/Folder?type=${type}${id === undefined ? '' : `&id=${id}`}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
     });
     const w = dom.window;
+    Object.assign(w, { visualViewport: { offsetTop: 0, height: 900, scale: 1 }, scrollBy: () => {} });
     // Run as a classic script, so folder.js's top-level let/const are reachable as on the page
     const run = (src) => new vm.Script(src).runInContext(dom.getInternalVMContext());
     // jsdom has no form.<name> lookup, which folder.js uses (use_global_defaults is a box folder.js itself adds)
@@ -139,8 +140,15 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         // The control of <name>'s row that a selector finds; a key event where the focus is
         at: (name, selector) => doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').querySelector(selector),
         key: (key, type = 'keydown', init = {}) => doc.activeElement.dispatchEvent(new w.KeyboardEvent(type, { key, ...init, bubbles: true, cancelable: true })),
-        // <name>'s row dragged to the top as a browser tells it; jsdom has no layout, so each step lands on the first row
-        drag: (name, events) => { for (const type of events) { const e = new w.Event(type, { bubbles: true, cancelable: true }); e.clientY = 0; e.touches = [{ clientY: 0 }]; doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').dispatchEvent(e); } },
+        // <name>'s row dragged as a browser tells it; 'hold' is a finger resting, 'tap' one too short for that. The rows have no height in jsdom: 0 is the first one, over 0 below the last
+        drag: async (name, events, clientY) => {
+            for (const type of events) {
+                const rest = { hold: 320, tap: 100 }[type];
+                if (rest) { await new Promise((held) => { setTimeout(held, rest); }); continue; }
+                const e = Object.assign(new w.Event(type, { bubbles: true, cancelable: true }), { clientY, touches: [{ clientX: 0, clientY }] });
+                doc.querySelector(`table.sortable input.container-switch[value="${name}"]`).closest('tr').dispatchEvent(e);
+            }
+        },
         // Apply clicked twice, as fast as a double click does, and once more while the tab's page is still loading
         saveTwice: async () => { const before = posts.length; await Promise.all([run('submitForm')(form), run('submitForm')(form)]); await run('submitForm')(form); return posts.slice(before); },
         // The members the folder the last Save sent has once a VMs page has loaded: the page's own rename detection
@@ -249,11 +257,18 @@ const check = (label, ok, detail) => {
             === 'web, db, (cache) 3 / 3 true; web, (cache), db 2 / 3 true; (cache), web, db 1 / 3 true; (cache), web, db 1 / 3 true; web, (cache), db 2 / 3 true', steps);
         for (const held of ['altKey', 'ctrlKey', 'metaKey']) ed.key('ArrowUp', 'keydown', { [held]: true });
         check('with Alt, Ctrl or Meta held they leave the row', ed.rows() === 'web, (cache), db, (held)', ed.rows());
-        for (const [how, name, events, want] of [['mouse', 'db', ['dragstart', 'dragover', 'dragend'], 'db 1 / 3, web 2 / 3, cache 3 / 3'], ['touch', 'web', ['touchstart', 'touchmove', 'touchend'], 'web 1 / 3, db 2 / 3, cache 3 / 3']]) {
-            ed.drag(name, events);
+        const [mouse, finger] = [['dragstart', 'dragover', 'dragend'], ['touchstart', 'hold', 'touchmove', 'touchend']];
+        for (const [how, name, events, to, want] of [['mouse', 'db', mouse, 0, 'db 1 / 3, web 2 / 3, cache 3 / 3'], ['touch', 'web', finger, 0, 'web 1 / 3, db 2 / 3, cache 3 / 3'],
+            ['mouse to the end', 'web', mouse, 1, 'db 1 / 3, cache 2 / 3, web 3 / 3'], ['touch without a hold', 'cache', finger.map((type) => (type === 'hold' ? 'tap' : type)), 0, 'db 1 / 3, cache 2 / 3, web 3 / 3'],
+            ['touch to the end', 'cache', finger, 1, 'db 1 / 3, web 2 / 3, cache 3 / 3'], ['mouse back to the top', 'web', mouse, 0, 'web 1 / 3, db 2 / 3, cache 3 / 3']]) {
+            await ed.drag(name, events, to);
             const places = want.split(', ').map((row) => row.split(' ')[0]).map((row) => `${row} ${ed.at(row, '.fv3-row-handle').getAttribute('aria-valuetext')}`).join(', ');
             check(`after a drag by ${how} each handle says the new place`, places === want, [places, ed.rows()]);
         }
+        ed.toTop('held');
+        await ed.drag('db', mouse, 0);
+        check('a row dragged to the top goes in front of the first one on screen, not of a hidden one', ed.rows() === '(held), db, web, (cache)', ed.rows());
+        await ed.drag('web', mouse, 0);
         ed.at('cache', '.fv3-row-handle').focus();
         ed.key('ArrowUp');
         ed.tick('cache');
