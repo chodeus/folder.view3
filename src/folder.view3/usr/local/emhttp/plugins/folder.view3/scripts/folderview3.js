@@ -808,8 +808,10 @@ $('#fv3-import-all').on('change', function() {
 let fv3AsSnapshot = null;
 let fv3AsInfo = {};
 let fv3AsMembership = null;
-// The whole order: the rows under Startup sequence as drawn, and between them the custom sequence's names without a row (switched off or removed)
+// The custom order: the rows under Startup sequence as Custom mode draws them, and between them its names without a row (switched off or removed)
 let fv3AsFull = [];
+// The autostart file's names in its order, as last read: fv3AsOrderRows puts the rows in it outside Custom mode
+let fv3AsFileOrder = [];
 // fv3AsFull as last read or switched: with the rows back in this order, a moved row was moved back
 let fv3AsFullBefore = [];
 let fv3AsLoadStarted = false;
@@ -886,9 +888,18 @@ const fv3AsDrop = (tr) => {
 
 const fv3AsPickUp = (tr) => tr.classList.add('fv3-as-dragging');
 
+// The rows under Startup sequence in the chosen mode's order. One that order does not name goes after the others
+const fv3AsOrderRows = (custom) => {
+    const places = new Map((custom ? fv3AsFull : fv3AsFileOrder).map((name, i) => [name, i]));
+    const place = (tr) => places.get(tr.getAttribute('data-name')) ?? places.size;
+    $('#fv3-as-rows').append($('#fv3-as-rows .fv3-as-item').get().sort((a, b) => place(a) - place(b)));
+    fv3AsRenumber();
+};
+
 // the sequence is only editable in custom mode — folder/off show a read-only view
 const fv3AsApplyModeState = () => {
     const custom = $('#fv3-autostart-mode').val() === 'custom';
+    fv3AsOrderRows(custom);
     $('#fv3-as-rows .fv3-as-item').attr('draggable', custom ? 'true' : 'false');
     $('#fv3-as-rows .fv3-as-wait').prop('disabled', !custom);
     $('#fv3-as-rows .fv3-as-pos-input').prop('disabled', !custom);
@@ -991,22 +1002,21 @@ const fv3LoadAutostart = async (keepEdits = false) => {
         const enabledNames = fileEntries.map(e => e.name);
         const waits = {};
         fileEntries.forEach(e => { waits[e.name] = e.wait || 0; });
-        // custom mode displays the saved sequence; other modes show the true live-file order
-        const seq = (as.mode === 'custom') ? (as.sequence || []) : [];
+        // Custom mode shows the saved sequence, the other modes the autostart file's order: fv3AsApplyModeState puts the rows in it
+        const seq = as.sequence || [];
+        fv3AsFileOrder = enabledNames;
         fv3AsFull = seq.concat(enabledNames.filter(n => !seq.includes(n)));
         fv3AsFullBefore = fv3AsFull;
-        const ordered = fv3AsFull.filter(n => enabledNames.includes(n));
         const disabled = Object.keys(fv3AsInfo).filter(n => !enabledNames.includes(n))
             .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
         $('#fv3-autostart-mode').val(as.mode || 'folder');
-        $('#fv3-as-rows').html(ordered.map(n => fv3AsRowHtml(n, waits[n] || 0, true)).join(''));
+        $('#fv3-as-rows').html(enabledNames.map(n => fv3AsRowHtml(n, waits[n] || 0, true)).join(''));
         $('#fv3-as-off-rows').html(disabled.map(n => fv3AsRowHtml(n, 0, false)).join(''));
         fv3DrawSwitches();
         fv3AsNameFields($('.fv3-as-table .fv3-as-item'));
-        fv3AsRenumber();
         fv3AsApplyModeState();
         const toggles = {};
-        ordered.forEach(n => { toggles[n] = true; });
+        enabledNames.forEach(n => { toggles[n] = true; });
         disabled.forEach(n => { toggles[n] = false; });
         fv3AsSnapshot = { mode: as.mode || 'folder', sequence: fv3AsFull, waits: { ...waits }, toggles };
     } catch (e) {
@@ -1033,7 +1043,8 @@ const fv3IsAutostartDirty = () => {
     if (!fv3AsSnapshot) return false;
     const cur = fv3AsCollect();
     if (cur.mode !== fv3AsSnapshot.mode) return true;
-    if (cur.sequence.join('\n') !== fv3AsSnapshot.sequence.join('\n')) return true;
+    // Only an Apply in Custom mode saves the order
+    if (cur.mode === 'custom' && cur.sequence.join('\n') !== fv3AsSnapshot.sequence.join('\n')) return true;
     for (const [name, on] of Object.entries(cur.toggles)) {
         if ((fv3AsSnapshot.toggles[name] || false) !== on) return true;
     }

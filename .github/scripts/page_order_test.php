@@ -160,15 +160,29 @@ $restore = function (?string $cfg) use ($setPrefs, $configDir, $endpoint, $folde
     $r = $endpoint('import_all.php', 'POST', ['bundle' => $bundle], ['fv3tNames' => ['a', 'b']]);
     return [$r['status'], $r['body']['success'] ?? null, $r['body']['restored'] ?? null, $r['body']['warning'] ?? null, isset(json_decode((string)@file_get_contents("$configDir/docker.json"), true)['xyz'])];
 };
-// read_autostart.php after `old` became `new`: its status, the sequence it gives and the one in the file then
-$tabReads = function (string $mode, array $names) use ($configDir, $fv3tAutostart, $endpoint, $was): array {
-    file_put_contents("$configDir/autostart.json", json_encode(['mode' => $mode, 'sequence' => ['a', 'old', 'z']]));
+// read_autostart.php after `old` became `new`: its status, the sequence it gives and the one in the file then. $saved: autostart.json's other fields
+$tabReads = function (string $mode, array $names, array $saved = []) use ($configDir, $fv3tAutostart, $endpoint, $was): array {
+    file_put_contents("$configDir/autostart.json", json_encode($saved + ['mode' => $mode, 'sequence' => ['a', 'old', 'z']]));
     file_put_contents("$configDir/known-docker.json", json_encode(['a' => (object)[], 'new' => $was('old'), 'z' => (object)[]]));
     file_put_contents($fv3tAutostart, "a\nz\n");
     try {
         $r = $endpoint('read_autostart.php', 'GET', [], ['fv3tNames' => $names]);
         return [$r['status'], $r['body']['sequence'] ?? $r['body'], json_decode(file_get_contents("$configDir/autostart.json"), true)['sequence']];
     } finally { @unlink("$configDir/autostart.json"); @unlink("$configDir/known-docker.json"); }
+};
+// The Autostart tab's Apply of $sent through update_autostart.php, over $saved as autostart.json (null = no file, a string = its text):
+// the status, the sequence answered, then the file's mode, sequence and version
+$tabSaves = function (string $mode, array $sent, $saved) use ($setPrefs, $configDir, $fv3tAutostart, $endpoint): array {
+    $setPrefs(null);
+    file_put_contents("$configDir/docker.json", '{}');
+    @unlink("$configDir/autostart.json");
+    if ($saved !== null) file_put_contents("$configDir/autostart.json", is_string($saved) ? $saved : json_encode($saved));
+    file_put_contents($fv3tAutostart, "b\na\n");
+    try {
+        $r = $endpoint('update_autostart.php', 'POST', ['mode' => $mode, 'sequence' => json_encode($sent), 'waits' => '{}'], ['fv3tNames' => ['a', 'b']]);
+        $now = json_decode((string)file_get_contents("$configDir/autostart.json"), true);
+        return [$r['status'], $r['body']['sequence'] ?? $r['body'], $now['mode'] ?? null, $now['sequence'] ?? null, $now['fv3_autostart_version'] ?? null];
+    } finally { @unlink("$configDir/autostart.json"); @unlink("$configDir/autostart.json.lock"); }
 };
 // A backup from before `old` became `new`, restored through import_all.php: the start order and the sequence it left
 $restoreSequence = function () use ($setPrefs, $configDir, $fv3tAutostart, $endpoint, $was): array {
@@ -421,10 +435,23 @@ $cases = [
         $renamed(['z', 'old'], ['new' => $was('old'), 'z' => $plain], ['new', 'z'], ['z', 'new'], null, 'folder'), [null, ['new', 'z'], ['z', 'old']]],
     ['the Autostart tab reads the custom sequence with a renamed container\'s new name, and the file stays as it was',
         $tabReads('custom', ['a', 'new', 'z']), ['200', ['a', 'new', 'z'], ['a', 'old', 'z']]],
-    ['and as it is saved when Docker\'s list has a nameless container, when Docker gives none, and in folder mode',
-        [$tabReads('custom', ['a', 'new', '']), $tabReads('custom', []), $tabReads('folder', ['a', 'new', 'z'])], array_fill(0, 3, ['200', ['a', 'old', 'z'], ['a', 'old', 'z']])],
+    ['and as it is saved when Docker\'s list has a nameless container and when Docker gives none',
+        [$tabReads('custom', ['a', 'new', '']), $tabReads('custom', [])], array_fill(0, 2, ['200', ['a', 'old', 'z'], ['a', 'old', 'z']])],
+    ['a custom sequence kept in Folder or Off mode is read with the new name too',
+        [$tabReads('folder', ['a', 'new', 'z'], ['fv3_autostart_version' => 2]), $tabReads('off', ['a', 'new', 'z'], ['fv3_autostart_version' => 2])],
+        array_fill(0, 2, ['200', ['a', 'new', 'z'], ['a', 'old', 'z']])],
+    ['a sequence that a version before this one saved in Folder or Off mode may be the autostart file\'s order: the tab reads none',
+        [$tabReads('folder', ['a', 'new', 'z']), $tabReads('off', ['a', 'old', 'z'])], array_fill(0, 2, ['200', [], ['a', 'old', 'z']])],
+    ['an Apply in Folder or Off mode keeps the custom sequence saved before it and answers with it, whatever it sends',
+        [$tabSaves('folder', ['b', 'a'], ['mode' => 'custom', 'sequence' => ['a', 'b']]), $tabSaves('off', ['b', 'a'], ['fv3_autostart_version' => 2, 'mode' => 'folder', 'sequence' => ['a', 'b']])],
+        [['200', ['a', 'b'], 'folder', ['a', 'b'], 2], ['200', ['a', 'b'], 'off', ['a', 'b'], 2]]],
+    ['an Apply in Custom mode saves the sequence it sends',
+        $tabSaves('custom', ['b', 'a'], ['fv3_autostart_version' => 2, 'mode' => 'folder', 'sequence' => ['a', 'b']]), ['200', ['b', 'a'], 'custom', ['b', 'a'], 2]],
+    ['an Apply in Folder or Off mode saves no sequence over one from a version before this one, over no file, and over one that cannot be read',
+        [$tabSaves('folder', ['b', 'a'], ['mode' => 'folder', 'sequence' => ['a', 'b']]), $tabSaves('off', ['b', 'a'], null), $tabSaves('folder', ['b', 'a'], '{')],
+        [['200', [], 'folder', [], 2], ['200', [], 'off', [], 2], ['200', [], 'folder', [], 2]]],
     ['Import Everything with a backup from before a rename: the renamed container starts where the backup has it',
-        $restoreSequence(), ['200', null, ['z', 'new 5', 'a'], ['mode' => 'custom', 'sequence' => ['z', 'new', 'a']]]],
+        $restoreSequence(), ['200', null, ['z', 'new 5', 'a'], ['fv3_autostart_version' => 2, 'mode' => 'custom', 'sequence' => ['z', 'new', 'a']]]],
     // New setups: no containers, no VMs, nothing set to autostart, nothing saved yet
     ['a fresh install with no containers: nothing is reported and no file is created',
         [$sync(null, [], null, null), file_exists("$configDir/docker.json"), file_exists("$configDir/order-docker.json"), file_exists("$fv3DockerManDir/userprefs.cfg")], [[null, null], false, false, false]],

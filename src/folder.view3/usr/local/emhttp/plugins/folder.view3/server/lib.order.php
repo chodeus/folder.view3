@@ -152,8 +152,10 @@
         if ($cfg === null) return ['mode' => 'off', 'sequence' => []];
         $mode = $cfg['mode'] ?? 'folder';
         if (!in_array($mode, ['folder', 'custom', 'off'], true)) $mode = 'folder';
+        // Before version 2 an Apply in Folder or Off mode could save the autostart file's order as the sequence: it is not used as a custom order
+        $custom = $mode === 'custom' || ($cfg['fv3_autostart_version'] ?? 1) === 2;
         $sequence = [];
-        foreach ((array)($cfg['sequence'] ?? []) as $name) {
+        foreach ($custom ? (array)($cfg['sequence'] ?? []) : [] as $name) {
             // docker name charset — a crafted config entry must not smuggle markup or newlines into the autostart file
             if (is_string($name) && preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/', $name)) $sequence[] = $name;
         }
@@ -163,7 +165,7 @@
     // The caller holds the file's lock
     function fv3_write_autostart_config(string $mode, array $sequence): bool {
         global $configDir;
-        return fv3_atomic_write("$configDir/autostart.json", json_encode(['mode' => $mode, 'sequence' => $sequence], JSON_PRETTY_PRINT));
+        return fv3_atomic_write("$configDir/autostart.json", json_encode(['fv3_autostart_version' => 2, 'mode' => $mode, 'sequence' => $sequence], JSON_PRETTY_PRINT));
     }
 
     function updateAutostartConfig(string $mode, array $sequence, array $waits): array {
@@ -193,6 +195,8 @@
                 }
             }
 
+            // Only Custom mode saves the sent sequence. The other modes keep the custom one that is saved: a change back to Custom shows it again
+            if ($mode !== 'custom') $cleanSeq = readAutostartConfig()['sequence'];
             if (!fv3_write_autostart_config($mode, $cleanSeq)) return ['error' => 'Failed to write autostart config'];
 
             // Fold wait edits into the live file — a name only matches a line that already has autostart enabled
