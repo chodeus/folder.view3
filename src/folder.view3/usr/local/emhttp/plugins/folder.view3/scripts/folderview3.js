@@ -808,8 +808,8 @@ $('#fv3-import-all').on('change', function() {
 let fv3AsSnapshot = null;
 let fv3AsInfo = {};
 let fv3AsMembership = null;
-// The custom sequence, with the names in it that have no row under Startup sequence: switched off or removed
-let fv3AsPlaces = [];
+// The whole order: the rows under Startup sequence as drawn, and between them the custom sequence's names without a row (switched off or removed)
+let fv3AsFull = [];
 let fv3AsLoadStarted = false;
 
 const fv3AsFolderOf = (name) => {
@@ -855,22 +855,27 @@ const fv3AsSortTable = (e) => {
 
 const fv3AsRowNames = () => $('#fv3-as-rows .fv3-as-item').map((_, tr) => tr.getAttribute('data-name')).get();
 
-// The rows as drawn, and each name of fv3AsPlaces without a row right after the name it follows in fv3AsPlaces
-const fv3AsFullSequence = () => {
-    const full = fv3AsRowNames();
-    fv3AsPlaces.forEach((name, i) => {
-        if (!full.includes(name)) full.splice(i ? full.indexOf(fv3AsPlaces[i - 1]) + 1 : 0, 0, name);
-    });
-    return full;
-};
-
 // A row switched on goes back to its place, one that has none to the end
 const fv3AsPlaceRow = ($tr) => {
-    const full = fv3AsFullSequence();
-    const at = full.indexOf($tr.attr('data-name'));
-    const $next = at < 0 ? $() : $('#fv3-as-rows .fv3-as-item').filter((_, tr) => full.indexOf(tr.getAttribute('data-name')) > at).first();
+    const name = $tr.attr('data-name');
+    if (!fv3AsFull.includes(name)) fv3AsFull = [...fv3AsFull, name];
+    const at = fv3AsFull.indexOf(name);
+    const $next = $('#fv3-as-rows .fv3-as-item').filter((_, tr) => fv3AsFull.indexOf(tr.getAttribute('data-name')) > at).first();
     if ($next.length) $next.before($tr);
     else $('#fv3-as-rows').append($tr);
+};
+
+// Must run once after each move of a row, when it is dropped. The names without a row stay where they are: the moved one passes as few
+// of them as it can
+const fv3AsMoved = (tr) => {
+    const name = tr.getAttribute('data-name');
+    const rows = fv3AsRowNames();
+    const to = rows.indexOf(name);
+    const from = fv3AsFull.filter(n => rows.includes(n)).indexOf(name);
+    if (to === from) return;
+    const full = fv3AsFull.filter(n => n !== name);
+    full.splice(to > from ? full.indexOf(rows[to - 1]) + 1 : full.indexOf(rows[to + 1]), 0, name);
+    fv3AsFull = full;
 };
 
 const fv3AsRenumber = () => {
@@ -895,7 +900,11 @@ const fv3AsBindOnce = () => {
         if (this.getAttribute('draggable') !== 'true') { e.preventDefault(); return; }
         this.classList.add('fv3-as-dragging');
     });
-    $(document).on('dragend', '#fv3-as-rows .fv3-as-item', function() { this.classList.remove('fv3-as-dragging'); fv3AsRenumber(); });
+    $(document).on('dragend touchend touchcancel', '#fv3-as-rows .fv3-as-item', function() {
+        this.classList.remove('fv3-as-dragging');
+        fv3AsMoved(this);
+        fv3AsRenumber();
+    });
     $(document).on('touchstart', '#fv3-as-rows .fv3-as-item[draggable="true"]', function() { this.classList.add('fv3-as-dragging'); });
     $(document).on('touchmove', '#fv3-as-rows .fv3-as-item', function(e) {
         if (!this.classList.contains('fv3-as-dragging')) return;
@@ -903,23 +912,21 @@ const fv3AsBindOnce = () => {
         const touch = e.originalEvent.touches[0];
         fv3AsSortTable({ clientY: touch.clientY, preventDefault: () => {}, delegateTarget: this.closest('table') });
     });
-    $(document).on('touchend', '#fv3-as-rows .fv3-as-item', function() { this.classList.remove('fv3-as-dragging'); fv3AsRenumber(); });
     // toggling moves the row between the sequence (its place there) and the not-autostarted section
     $(document).on('change', '.fv3-as-table .fv3-as-toggle', function() {
         const $tr = $(this).closest('tr');
         const on = this.checked;
         const focused = this === document.activeElement;
         const byKeyboard = CSS.supports('selector(:focus-visible)') && this.matches(':focus-visible');
-        $tr.find('.fv3-as-wait').prop('disabled', !on);
+        const $wait = $tr.find('.fv3-as-wait').prop('disabled', !on);
         if (on) {
             $tr.attr('draggable', 'true');
             $tr.find('.fv3-as-pos').html('<input type="number" class="fv3-as-pos-input" min="1" name="fv3-as-pos-' + $tr.attr('data-name') + '">');
+            $wait.val($wait.data('was') ?? $wait.val());
             fv3AsPlaceRow($tr);
         } else {
-            // Must be before the row leaves: its place is read from the rows
-            fv3AsPlaces = fv3AsFullSequence();
             $tr.removeAttr('draggable');
-            $tr.find('.fv3-as-wait').val(0);
+            $wait.data('was', $wait.val()).val(0);
             $tr.find('.fv3-as-pos').empty();
             $('#fv3-as-off-rows').append($tr);
         }
@@ -940,6 +947,7 @@ const fv3AsBindOnce = () => {
         const $others = $rows.not($tr);
         if (target >= $others.length) $('#fv3-as-rows').append($tr);
         else $others.eq(target).before($tr);
+        fv3AsMoved($tr[0]);
         fv3AsRenumber();
     });
     $(document).on('keydown', '#fv3-as-rows .fv3-as-pos-input', function(e) {
@@ -981,9 +989,9 @@ const fv3LoadAutostart = async (keepEdits = false) => {
         const waits = {};
         fileEntries.forEach(e => { waits[e.name] = e.wait || 0; });
         // custom mode displays the saved sequence; other modes show the true live-file order
-        const seq = (as.mode === 'custom') ? (as.sequence || []).filter(n => enabledNames.includes(n)) : [];
-        const ordered = seq.concat(enabledNames.filter(n => !seq.includes(n)));
-        fv3AsPlaces = as.mode === 'custom' ? (as.sequence || []) : [];
+        const seq = (as.mode === 'custom') ? (as.sequence || []) : [];
+        fv3AsFull = seq.concat(enabledNames.filter(n => !seq.includes(n)));
+        const ordered = fv3AsFull.filter(n => enabledNames.includes(n));
         const disabled = Object.keys(fv3AsInfo).filter(n => !enabledNames.includes(n))
             .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
         $('#fv3-autostart-mode').val(as.mode || 'folder');
@@ -1125,7 +1133,7 @@ let fv3AsSaving = false;
 const fv3SubmitAutostart = async () => {
     if (!fv3AsSnapshot || fv3AsSaving) return;
     const cur = fv3AsCollect();
-    const sequence = fv3AsFullSequence();
+    const sequence = fv3AsFull;
     fv3AsSaving = true;
     try {
         // fresh file state, not the load-time snapshot: Unraid removes by exact "name wait" line match

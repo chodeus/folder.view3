@@ -127,7 +127,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await run('fv3LoadAutostart()');
 
     // A place in a custom sequence, through the real read_autostart.php and update_autostart.php. Unraid's UpdateConfig.php adds a line at
-    // the end or takes one out. `steps` gets the tab's controls; each `apply` and the end give what the server saved and will start
+    // the end or takes one out. `steps` gets the tab's controls; `apply` notes the dialog, the sequence saved and the autostart file
     w.CSS = { supports: () => false };
     run('fv3AsBindOnce()', 'folderview3.js');
     const stubs = [$.get, $.post, $.ajax];
@@ -155,6 +155,17 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         const tab = {
             flip: (...which) => which.forEach((n) => { const box = row(n).find('.fv3-as-toggle')[0]; box.checked = !box.checked; $(box).trigger('change'); }),
             place: (name, pos) => row(name).find('.fv3-as-pos-input').val(pos).trigger('change'),
+            // The rows have no height in jsdom: over 0 is above the first row, over 1 below the last
+            drag: (name, ...over) => {
+                row(name).trigger('dragstart');
+                over.forEach((clientY) => $('.fv3-as-seq-table').trigger($.Event('dragover', { clientY })));
+                row(name).trigger('dragend');
+            },
+            touch: (name, clientY, end) => {
+                ['touchstart', 'touchmove', end].forEach((type) =>
+                    row(name)[0].dispatchEvent(Object.assign(new w.Event(type, { bubbles: true, cancelable: true }), { touches: [{ clientY }] })));
+            },
+            wait: (name) => log.push(row(name).find('.fv3-as-wait').val()),
             mode: (value) => $('#fv3-autostart-mode').val(value).trigger('change'),
             see: () => log.push(drawn('#fv3-as-rows .fv3-as-item').join(' ')),
             dirty: () => log.push(run('fv3IsAutostartDirty()')),
@@ -171,14 +182,24 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         ['a container switched off and applied keeps its place, and gets it back when it is switched on',
             [four, four, four, {}, async (tab) => { tab.flip('b'); await tab.apply(); tab.see(); tab.flip('b'); tab.see(); await tab.apply(); }],
             ['success', 'a b c d', 'a c d', 'a c d', 'a b c d', 'success', 'a b c d', 'a b c d']],
-        ['one switched off and on again before Apply is back in its place, and the tab has nothing to save',
-            [four, four, four, {}, async (tab) => { tab.flip('b', 'b'); tab.see(); tab.dirty(); }], ['a b c d', false]],
+        ['one switched off and on again before Apply is back in its place with its wait, and the tab has nothing to save',
+            [four, four, ['a', 'b 30', 'c', 'd'], {}, async (tab) => { tab.flip('b'); tab.wait('b'); tab.flip('b'); tab.see(); tab.wait('b'); tab.dirty(); }], ['0', 'a b c d', '30', false]],
         ['the first and the last one go back to their places too',
             [four, four, ['b', 'c'], {}, async (tab) => { tab.flip('d', 'a'); tab.see(); await tab.apply(); }], ['a b c d', 'success', 'a b c d', 'a b c d']],
         ['two that stood side by side go back in their order, whichever is switched on first',
             [four, four, ['a', 'd'], {}, async (tab) => { tab.flip('c'); tab.see(); tab.flip('b'); tab.see(); await tab.apply(); }], ['a c d', 'a b c d', 'success', 'a b c d', 'a b c d']],
-        ['one that is off goes with the container it follows when that one is moved',
-            [four, four, four, {}, async (tab) => { tab.flip('b'); tab.place('a', 3); await tab.apply(); tab.flip('b'); tab.see(); }], ['success', 'c d a b', 'c d a', 'c d a b']],
+        ['a moved container takes no switched-off one with it: up',
+            [['db', 'cache', 'app'], ['db', 'cache', 'app'], ['db', 'cache'], {}, async (tab) => { tab.place('cache', 1); await tab.apply(); }], ['success', 'cache db app', 'cache db']],
+        ['down by one, which stays in front of the switched-off one after it',
+            [['db', 'cache', 'app'], ['db', 'cache', 'app'], ['db', 'cache'], {}, async (tab) => { tab.place('db', 2); await tab.apply(); }], ['success', 'cache db app', 'cache db']],
+        ['dragged to the end it passes the switched-off one, and dragged to the top it goes in front of the first row only',
+            [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.drag('a', 1); await tab.apply(); tab.drag('a', 0); await tab.apply(); }],
+            ['success', 'b c d a', 'c d a', 'success', 'b a c d', 'a c d']],
+        ['dragged by touch, also when the browser ends the touch itself',
+            [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.touch('a', 1, 'touchend'); await tab.apply(); tab.touch('c', 1, 'touchcancel'); await tab.apply(); }],
+            ['success', 'b c d a', 'c d a', 'success', 'b d a c', 'd a c']],
+        ['a container dragged away and back leaves the order as it was',
+            [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.drag('a', 1, 0); await tab.apply(); }], ['success', 'a b c d', 'a c d']],
         ['one moved and then switched off keeps the place it was moved to',
             [four, four, four, {}, async (tab) => { tab.place('b', 3); tab.flip('b'); await tab.apply(); tab.flip('b'); tab.see(); }], ['success', 'a c b d', 'a c d', 'a c b d']],
         ['one that never had a place goes to the end',
