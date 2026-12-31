@@ -855,8 +855,6 @@ const fv3AsSortTable = (e) => {
     else $('#fv3-as-rows').append($('.fv3-as-dragging'));
 };
 
-const fv3AsRowNames = () => $('#fv3-as-rows .fv3-as-item').map((_, tr) => tr.getAttribute('data-name')).get();
-
 // A row switched on goes back to its place, one that has none to the end
 const fv3AsPlaceRow = ($tr) => {
     const name = $tr.attr('data-name');
@@ -871,7 +869,7 @@ const fv3AsPlaceRow = ($tr) => {
 // of them as it can
 const fv3AsMoved = (tr) => {
     const name = tr.getAttribute('data-name');
-    const rows = fv3AsRowNames();
+    const rows = $('#fv3-as-rows .fv3-as-item').map((_, row) => row.getAttribute('data-name')).get();
     const drawn = (order) => order.filter(n => rows.includes(n));
     if (drawn(fv3AsFullBefore).every((n, i) => n === rows[i])) { fv3AsFull = fv3AsFullBefore; return; }
     const to = rows.indexOf(name);
@@ -884,6 +882,18 @@ const fv3AsMoved = (tr) => {
 
 const fv3AsRenumber = () => {
     $('#fv3-as-rows .fv3-as-item').each(function(i) { $(this).find('.fv3-as-pos-input').val(i + 1); });
+};
+
+const fv3AsDrop = (tr) => {
+    tr.classList.remove('fv3-as-dragging');
+    fv3AsMoved(tr);
+    fv3AsRenumber();
+};
+
+// One row at a time: a second finger drops the first one's row where it is
+const fv3AsPickUp = (tr) => {
+    $('#fv3-as-rows .fv3-as-dragging').not(tr).each((_, other) => fv3AsDrop(other));
+    tr.classList.add('fv3-as-dragging');
 };
 
 // the sequence is only editable in custom mode — folder/off show a read-only view
@@ -899,17 +909,20 @@ const fv3AsApplyModeState = () => {
 const fv3AsBindOnce = () => {
     $('#fv3-autostart-mode').on('change', fv3AsApplyModeState);
     $('.fv3-as-seq-table').on('dragover', fv3AsSortTable).on('dragenter', (e) => { e.preventDefault(); });
+    let nativeDrag = false;
     // a child (e.g. the icon img) can natively start a drag even when the row is draggable=false — block it
     $(document).on('dragstart', '#fv3-as-rows .fv3-as-item', function(e) {
         if (this.getAttribute('draggable') !== 'true') { e.preventDefault(); return; }
-        this.classList.add('fv3-as-dragging');
+        nativeDrag = true;
+        fv3AsPickUp(this);
     });
-    $(document).on('dragend touchend touchcancel', '#fv3-as-rows .fv3-as-item', function() {
-        this.classList.remove('fv3-as-dragging');
-        fv3AsMoved(this);
-        fv3AsRenumber();
+    $(document).on('dragend touchend touchcancel', '#fv3-as-rows .fv3-as-item', function(e) {
+        // A long press can become a native drag, which cancels the touch: the row is dropped at the dragend
+        if (e.type === 'touchcancel' && nativeDrag) return;
+        nativeDrag = false;
+        fv3AsDrop(this);
     });
-    $(document).on('touchstart', '#fv3-as-rows .fv3-as-item[draggable="true"]', function() { this.classList.add('fv3-as-dragging'); });
+    $(document).on('touchstart', '#fv3-as-rows .fv3-as-item[draggable="true"]', function() { fv3AsPickUp(this); });
     $(document).on('touchmove', '#fv3-as-rows .fv3-as-item', function(e) {
         if (!this.classList.contains('fv3-as-dragging')) return;
         e.preventDefault();
@@ -930,6 +943,9 @@ const fv3AsBindOnce = () => {
             fv3AsPlaceRow($tr);
         } else {
             $tr.removeAttr('draggable');
+            // One that had no place when the tab was read has none again
+            const name = $tr.attr('data-name');
+            if (!fv3AsSnapshot.sequence.includes(name)) fv3AsFull = fv3AsFull.filter(n => n !== name);
             $wait.data('was', $wait.val()).val(0);
             $tr.find('.fv3-as-pos').empty();
             $('#fv3-as-off-rows').append($tr);
@@ -1010,7 +1026,7 @@ const fv3LoadAutostart = async (keepEdits = false) => {
         const toggles = {};
         ordered.forEach(n => { toggles[n] = true; });
         disabled.forEach(n => { toggles[n] = false; });
-        fv3AsSnapshot = { mode: as.mode || 'folder', sequence: [...ordered], waits: { ...waits }, toggles };
+        fv3AsSnapshot = { mode: as.mode || 'folder', sequence: fv3AsFull, waits: { ...waits }, toggles };
     } catch (e) {
         console.error('[FV3] Failed to load autostart tab:', e);
         fv3SwalError(fv3I18nOr('autostart-load-failed', 'Failed to load autostart data.'), 'SETTINGS');
@@ -1020,7 +1036,6 @@ const fv3LoadAutostart = async (keepEdits = false) => {
 };
 
 const fv3AsCollect = () => {
-    const sequence = fv3AsRowNames();
     const waits = {};
     const toggles = {};
     $('.fv3-as-table .fv3-as-item').each(function() {
@@ -1029,7 +1044,7 @@ const fv3AsCollect = () => {
         const w = parseInt($(this).find('.fv3-as-wait').val(), 10);
         waits[name] = Number.isFinite(w) && w > 0 ? w : 0;
     });
-    return { mode: $('#fv3-autostart-mode').val(), sequence, waits, toggles };
+    return { mode: $('#fv3-autostart-mode').val(), sequence: fv3AsFull, waits, toggles };
 };
 
 const fv3IsAutostartDirty = () => {
@@ -1139,7 +1154,6 @@ let fv3AsSaving = false;
 const fv3SubmitAutostart = async () => {
     if (!fv3AsSnapshot || fv3AsSaving) return;
     const cur = fv3AsCollect();
-    const sequence = fv3AsFull;
     fv3AsSaving = true;
     try {
         // fresh file state, not the load-time snapshot: Unraid removes by exact "name wait" line match
@@ -1166,7 +1180,7 @@ const fv3SubmitAutostart = async () => {
         const saved = fv3SafeParse(await $.ajax({
             url: '/plugins/folder.view3/server/update_autostart.php',
             method: 'POST',
-            data: { mode: cur.mode, sequence: JSON.stringify(sequence), waits: JSON.stringify(fv3AsChangedWaits(cur, fv3AsSnapshot)) }
+            data: { mode: cur.mode, sequence: JSON.stringify(cur.sequence), waits: JSON.stringify(fv3AsChangedWaits(cur, fv3AsSnapshot)) }
         }).promise(), null);
         // the dialog below reads `warning`, so an answer that is not a JSON object (a login page, say) is not a save
         if (!saved || typeof saved !== 'object') throw new Error('update_autostart.php returned no JSON answer');

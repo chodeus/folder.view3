@@ -161,10 +161,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
                 over.forEach((clientY) => $('.fv3-as-seq-table').trigger($.Event('dragover', { clientY })));
                 row(name).trigger('dragend');
             },
-            touch: (name, clientY, end) => {
-                ['touchstart', 'touchmove', end].forEach((type) =>
-                    row(name)[0].dispatchEvent(Object.assign(new w.Event(type, { bubbles: true, cancelable: true }), { touches: [{ clientY }] })));
-            },
+            touch: (name, clientY, ...types) => types.forEach((type) =>
+                row(name)[0].dispatchEvent(Object.assign(new w.Event(type, { bubbles: true, cancelable: true }), { clientY, touches: [{ clientY }] }))),
             wait: (name) => log.push(row(name).find('.fv3-as-wait').val()),
             mode: (value) => $('#fv3-autostart-mode').val(value).trigger('change'),
             see: () => log.push(drawn('#fv3-as-rows .fv3-as-item').join(' ')),
@@ -196,8 +194,19 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
             [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.drag('a', 1); await tab.apply(); tab.drag('a', 0); await tab.apply(); }],
             ['success', 'b c d a', 'c d a', 'success', 'b a c d', 'a c d']],
         ['dragged by touch, also when the browser ends the touch itself',
-            [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.touch('a', 1, 'touchend'); await tab.apply(); tab.touch('c', 1, 'touchcancel'); await tab.apply(); }],
+            [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.touch('a', 1, 'touchstart', 'touchmove', 'touchend'); await tab.apply(); tab.touch('c', 1, 'touchstart', 'touchmove', 'touchcancel'); await tab.apply(); }],
             ['success', 'b c d a', 'c d a', 'success', 'b d a c', 'd a c']],
+        ['a long press that the browser turns into a drag of its own, which ends the touch, still moves the row',
+            [four, four, four, {}, async (tab) => { tab.touch('a', 1, 'touchstart', 'dragstart', 'touchcancel', 'dragover', 'dragend'); tab.see(); await tab.apply(); }], ['b c d a', 'success', 'b c d a', 'b c d a']],
+        ['with two fingers on two rows the order saved is the one shown',
+            [four, four, four, {}, async (tab) => {
+                tab.touch('a', 1, 'touchstart', 'touchmove'); tab.touch('b', 1, 'touchstart', 'touchmove'); tab.touch('a', 1, 'touchmove');
+                tab.touch('b', 1, 'touchend'); tab.touch('a', 1, 'touchend'); tab.see(); await tab.apply();
+            }], ['c d a b', 'success', 'c d a b', 'c d a b']],
+        ['a new place for one that is off is something to save',
+            [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.flip('b'); tab.place('b', 4); tab.flip('b'); tab.dirty(); await tab.apply(); tab.dirty(); }], [true, 'success', 'a c d b', 'a c d', false]],
+        ['one that never had a place has none again when it is switched on and off',
+            [[...four, 'e'], four, four, {}, async (tab) => { tab.flip('e', 'e'); tab.dirty(); await tab.apply(); }], [false, 'success', 'a b c d', 'a b c d']],
         ['a moved row that is then picked up and dropped where it is stays there',
             [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.place('a', 3); tab.drag('a'); await tab.apply(); }], ['success', 'b c d a', 'c d a']],
         ['a container moved, and moved back later, leaves the switched-off one where it was',
