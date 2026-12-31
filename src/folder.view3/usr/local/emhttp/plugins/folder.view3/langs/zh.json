@@ -370,7 +370,7 @@
     "docker-only": "仅 Docker",
     "preview-text-width-placeholder": "例如 80px、6rem（留空 = 不限制）",
     "autostart-sequence-hint": "拖动行或输入位置编号来设置全局启动顺序（最上面的最先启动）。等待是该容器启动后暂停的秒数。仅当启动顺序模式设为自定义顺序时才可编辑；点击应用后生效。",
-    "autostart-not-started-hint": "不会自动启动的容器。打开其中一个即可将其添加到顺序末尾。",
+    "autostart-not-started-hint": "不会自动启动的容器。打开其中一个即可将其放回顺序中原来的位置；如果没有原来的位置，则放在末尾。",
     "css-theme-repo-placeholder": "owner/repo 或 owner/repo/tree/branch",
     "css-theme-repo-tooltip": "支持：owner/repo（默认分支）、owner/repo/tree/branch 或 owner/repo:branch",
     "css-presets-help": "选择一个预设以应用其值。之后可以在下方修改各个变量。",

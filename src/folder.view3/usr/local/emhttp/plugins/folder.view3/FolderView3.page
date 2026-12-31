@@ -680,7 +680,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
     </div>
 
     <dt class="fv3-section-heading" data-i18n="autostart-not-started">Not autostarted</dt>
-    <p class="fv3-backup-hint" data-i18n="autostart-not-started-hint">Containers that don't start automatically. Switch one on to add it to the end of the sequence.</p>
+    <p class="fv3-backup-hint" data-i18n="autostart-not-started-hint">Containers that don't start automatically. Switch one on to put it back in its place in the sequence, or at the end if it had none.</p>
     <div class="fv3-folder-table-wrap">
         <table class="fv3-folder-table fv3-as-table">
             <tbody id="fv3-as-off-rows"></tbody>

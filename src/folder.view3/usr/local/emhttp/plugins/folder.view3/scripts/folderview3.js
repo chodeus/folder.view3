@@ -808,6 +808,10 @@ $('#fv3-import-all').on('change', function() {
 let fv3AsSnapshot = null;
 let fv3AsInfo = {};
 let fv3AsMembership = null;
+// The whole order: the rows under Startup sequence as drawn, and between them the custom sequence's names without a row (switched off or removed)
+let fv3AsFull = [];
+// fv3AsFull as last read or switched: with the rows back in this order, a moved row was moved back
+let fv3AsFullBefore = [];
 let fv3AsLoadStarted = false;
 
 const fv3AsFolderOf = (name) => {
@@ -851,8 +855,47 @@ const fv3AsSortTable = (e) => {
     else $('#fv3-as-rows').append($('.fv3-as-dragging'));
 };
 
+// A row switched on goes back to its place, one that has none to the end
+const fv3AsPlaceRow = ($tr) => {
+    const name = $tr.attr('data-name');
+    if (!fv3AsFull.includes(name)) fv3AsFull = [...fv3AsFull, name];
+    const at = fv3AsFull.indexOf(name);
+    const $next = $('#fv3-as-rows .fv3-as-item').filter((_, tr) => fv3AsFull.indexOf(tr.getAttribute('data-name')) > at).first();
+    if ($next.length) $next.before($tr);
+    else $('#fv3-as-rows').append($tr);
+};
+
+// Must run once after each move of a row, when it is dropped. The names without a row stay where they are: the moved one passes as few
+// of them as it can
+const fv3AsMoved = (tr) => {
+    const name = tr.getAttribute('data-name');
+    const rows = $('#fv3-as-rows .fv3-as-item').map((_, row) => row.getAttribute('data-name')).get();
+    const drawn = (order) => order.filter(n => rows.includes(n));
+    if (drawn(fv3AsFullBefore).every((n, i) => n === rows[i])) { fv3AsFull = fv3AsFullBefore; return; }
+    const to = rows.indexOf(name);
+    const from = drawn(fv3AsFull).indexOf(name);
+    if (to === from) return;
+    const full = fv3AsFull.filter(n => n !== name);
+    full.splice(to > from ? full.indexOf(rows[to - 1]) + 1 : full.indexOf(rows[to + 1]), 0, name);
+    fv3AsFull = full;
+};
+
 const fv3AsRenumber = () => {
     $('#fv3-as-rows .fv3-as-item').each(function(i) { $(this).find('.fv3-as-pos-input').val(i + 1); });
+};
+
+const fv3AsDrop = (tr) => {
+    // Never picked up, or dropped already by a second finger
+    if (!tr.classList.contains('fv3-as-dragging')) return;
+    tr.classList.remove('fv3-as-dragging');
+    fv3AsMoved(tr);
+    fv3AsRenumber();
+};
+
+// One row at a time: a second finger drops the first one's row where it is
+const fv3AsPickUp = (tr) => {
+    $('#fv3-as-rows .fv3-as-dragging').not(tr).each((_, other) => fv3AsDrop(other));
+    tr.classList.add('fv3-as-dragging');
 };
 
 // the sequence is only editable in custom mode — folder/off show a read-only view
@@ -868,37 +911,48 @@ const fv3AsApplyModeState = () => {
 const fv3AsBindOnce = () => {
     $('#fv3-autostart-mode').on('change', fv3AsApplyModeState);
     $('.fv3-as-seq-table').on('dragover', fv3AsSortTable).on('dragenter', (e) => { e.preventDefault(); });
+    let nativeDrag = false;
     // a child (e.g. the icon img) can natively start a drag even when the row is draggable=false — block it
     $(document).on('dragstart', '#fv3-as-rows .fv3-as-item', function(e) {
         if (this.getAttribute('draggable') !== 'true') { e.preventDefault(); return; }
-        this.classList.add('fv3-as-dragging');
+        nativeDrag = true;
+        fv3AsPickUp(this);
     });
-    $(document).on('dragend', '#fv3-as-rows .fv3-as-item', function() { this.classList.remove('fv3-as-dragging'); fv3AsRenumber(); });
-    $(document).on('touchstart', '#fv3-as-rows .fv3-as-item[draggable="true"]', function() { this.classList.add('fv3-as-dragging'); });
+    $(document).on('dragend touchend touchcancel', '#fv3-as-rows .fv3-as-item', function(e) {
+        // A long press can become a native drag, which cancels the touch: the row is dropped at the dragend
+        if (e.type === 'touchcancel' && nativeDrag) return;
+        nativeDrag = false;
+        fv3AsDrop(this);
+    });
+    $(document).on('touchstart', '#fv3-as-rows .fv3-as-item[draggable="true"]', function() { fv3AsPickUp(this); });
     $(document).on('touchmove', '#fv3-as-rows .fv3-as-item', function(e) {
         if (!this.classList.contains('fv3-as-dragging')) return;
         e.preventDefault();
         const touch = e.originalEvent.touches[0];
         fv3AsSortTable({ clientY: touch.clientY, preventDefault: () => {}, delegateTarget: this.closest('table') });
     });
-    $(document).on('touchend', '#fv3-as-rows .fv3-as-item', function() { this.classList.remove('fv3-as-dragging'); fv3AsRenumber(); });
-    // toggling moves the row between the sequence (end) and the not-autostarted section
+    // toggling moves the row between the sequence (its place there) and the not-autostarted section
     $(document).on('change', '.fv3-as-table .fv3-as-toggle', function() {
         const $tr = $(this).closest('tr');
         const on = this.checked;
         const focused = this === document.activeElement;
         const byKeyboard = CSS.supports('selector(:focus-visible)') && this.matches(':focus-visible');
-        $tr.find('.fv3-as-wait').prop('disabled', !on);
+        const $wait = $tr.find('.fv3-as-wait').prop('disabled', !on);
         if (on) {
             $tr.attr('draggable', 'true');
             $tr.find('.fv3-as-pos').html('<input type="number" class="fv3-as-pos-input" min="1" name="fv3-as-pos-' + $tr.attr('data-name') + '">');
-            $('#fv3-as-rows').append($tr);
+            $wait.val($wait.data('was') ?? $wait.val());
+            fv3AsPlaceRow($tr);
         } else {
             $tr.removeAttr('draggable');
-            $tr.find('.fv3-as-wait').val(0);
+            // One that had no place when the tab was read has none again
+            const name = $tr.attr('data-name');
+            if (!fv3AsSnapshot.sequence.includes(name)) fv3AsFull = fv3AsFull.filter(n => n !== name);
+            $wait.data('was', $wait.val()).val(0);
             $tr.find('.fv3-as-pos').empty();
             $('#fv3-as-off-rows').append($tr);
         }
+        fv3AsFullBefore = fv3AsFull;
         // Moving the row dropped the focus. The page follows it for the keyboard only: a mouse user's stays where it is
         if (focused) this.focus({ preventScroll: !byKeyboard });
         fv3AsNameFields($tr);
@@ -916,6 +970,7 @@ const fv3AsBindOnce = () => {
         const $others = $rows.not($tr);
         if (target >= $others.length) $('#fv3-as-rows').append($tr);
         else $others.eq(target).before($tr);
+        fv3AsMoved($tr[0]);
         fv3AsRenumber();
     });
     $(document).on('keydown', '#fv3-as-rows .fv3-as-pos-input', function(e) {
@@ -957,8 +1012,10 @@ const fv3LoadAutostart = async (keepEdits = false) => {
         const waits = {};
         fileEntries.forEach(e => { waits[e.name] = e.wait || 0; });
         // custom mode displays the saved sequence; other modes show the true live-file order
-        const seq = (as.mode === 'custom') ? (as.sequence || []).filter(n => enabledNames.includes(n)) : [];
-        const ordered = seq.concat(enabledNames.filter(n => !seq.includes(n)));
+        const seq = (as.mode === 'custom') ? (as.sequence || []) : [];
+        fv3AsFull = seq.concat(enabledNames.filter(n => !seq.includes(n)));
+        fv3AsFullBefore = fv3AsFull;
+        const ordered = fv3AsFull.filter(n => enabledNames.includes(n));
         const disabled = Object.keys(fv3AsInfo).filter(n => !enabledNames.includes(n))
             .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
         $('#fv3-autostart-mode').val(as.mode || 'folder');
@@ -971,7 +1028,7 @@ const fv3LoadAutostart = async (keepEdits = false) => {
         const toggles = {};
         ordered.forEach(n => { toggles[n] = true; });
         disabled.forEach(n => { toggles[n] = false; });
-        fv3AsSnapshot = { mode: as.mode || 'folder', sequence: [...ordered], waits: { ...waits }, toggles };
+        fv3AsSnapshot = { mode: as.mode || 'folder', sequence: fv3AsFull, waits: { ...waits }, toggles };
     } catch (e) {
         console.error('[FV3] Failed to load autostart tab:', e);
         fv3SwalError(fv3I18nOr('autostart-load-failed', 'Failed to load autostart data.'), 'SETTINGS');
@@ -981,7 +1038,6 @@ const fv3LoadAutostart = async (keepEdits = false) => {
 };
 
 const fv3AsCollect = () => {
-    const sequence = $('#fv3-as-rows .fv3-as-item').map((_, tr) => tr.getAttribute('data-name')).get();
     const waits = {};
     const toggles = {};
     $('.fv3-as-table .fv3-as-item').each(function() {
@@ -990,7 +1046,7 @@ const fv3AsCollect = () => {
         const w = parseInt($(this).find('.fv3-as-wait').val(), 10);
         waits[name] = Number.isFinite(w) && w > 0 ? w : 0;
     });
-    return { mode: $('#fv3-autostart-mode').val(), sequence, waits, toggles };
+    return { mode: $('#fv3-autostart-mode').val(), sequence: fv3AsFull, waits, toggles };
 };
 
 const fv3IsAutostartDirty = () => {

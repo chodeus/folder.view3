@@ -160,6 +160,16 @@ $restore = function (?string $cfg) use ($setPrefs, $configDir, $endpoint, $folde
     $r = $endpoint('import_all.php', 'POST', ['bundle' => $bundle], ['fv3tNames' => ['a', 'b']]);
     return [$r['status'], $r['body']['success'] ?? null, $r['body']['restored'] ?? null, $r['body']['warning'] ?? null, isset(json_decode((string)@file_get_contents("$configDir/docker.json"), true)['xyz'])];
 };
+// read_autostart.php after `old` became `new`: its status, the sequence it gives and the one in the file then
+$tabReads = function (string $mode, array $names) use ($configDir, $fv3tAutostart, $endpoint, $was): array {
+    file_put_contents("$configDir/autostart.json", json_encode(['mode' => $mode, 'sequence' => ['a', 'old', 'z']]));
+    file_put_contents("$configDir/known-docker.json", json_encode(['a' => (object)[], 'new' => $was('old'), 'z' => (object)[]]));
+    file_put_contents($fv3tAutostart, "a\nz\n");
+    try {
+        $r = $endpoint('read_autostart.php', 'GET', [], ['fv3tNames' => $names]);
+        return [$r['status'], $r['body']['sequence'] ?? $r['body'], json_decode(file_get_contents("$configDir/autostart.json"), true)['sequence']];
+    } finally { @unlink("$configDir/autostart.json"); @unlink("$configDir/known-docker.json"); }
+};
 // A backup from before `old` became `new`, restored through import_all.php: the start order and the sequence it left
 $restoreSequence = function () use ($setPrefs, $configDir, $fv3tAutostart, $endpoint, $was): array {
     $setPrefs(null);
@@ -409,6 +419,10 @@ $cases = [
         $renamed(['old', 'z'], ['new' => $was('old'), 'z' => $plain], ['new', 'z', ''], ['z', 'new']), ["Docker's container list could not be read", ['z', 'new'], ['old', 'z']]],
     ['folder mode, which does not use the sequence, leaves it as saved',
         $renamed(['z', 'old'], ['new' => $was('old'), 'z' => $plain], ['new', 'z'], ['z', 'new'], null, 'folder'), [null, ['new', 'z'], ['z', 'old']]],
+    ['the Autostart tab reads the custom sequence with a renamed container\'s new name, and the file stays as it was',
+        $tabReads('custom', ['a', 'new', 'z']), ['200', ['a', 'new', 'z'], ['a', 'old', 'z']]],
+    ['and as it is saved when Docker\'s list has a nameless container, when Docker gives none, and in folder mode',
+        [$tabReads('custom', ['a', 'new', '']), $tabReads('custom', []), $tabReads('folder', ['a', 'new', 'z'])], array_fill(0, 3, ['200', ['a', 'old', 'z'], ['a', 'old', 'z']])],
     ['Import Everything with a backup from before a rename: the renamed container starts where the backup has it',
         $restoreSequence(), ['200', null, ['z', 'new 5', 'a'], ['mode' => 'custom', 'sequence' => ['z', 'new', 'a']]]],
     // New setups: no containers, no VMs, nothing set to autostart, nothing saved yet
