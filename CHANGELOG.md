@@ -2,6 +2,10 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Fixed: On the Autostart tab, an Apply in Folder-based or Off mode keeps your custom start order: it is back when you choose Custom sequence again
+
 ## 2026.12.31.2 (beta)
 
 - Improved: By touch, hold a row to drag it, and the page scrolls along at its edge. A swipe now scrolls the page instead of moving a container
