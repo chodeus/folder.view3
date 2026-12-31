@@ -4,7 +4,7 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: an Apply in Folder or Off mode keeps the custom start order (#292)
+- Fixed: On the Autostart tab, an Apply in Folder-based or Off mode keeps your custom start order: it is back when you choose Custom sequence again
 
 ## 2026.12.31.2 (beta)
 
