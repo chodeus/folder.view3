@@ -4,8 +4,8 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- fix: a renamed container keeps its place in a custom autostart order (#286)
-- fix: the Autostart tab gives a container switched on its old place (#288)
+- Fixed: A renamed container keeps its place in a custom autostart order
+- Fixed: On the Autostart tab, a container you switch on again goes back to its place in the custom order
 
 ## 2026.12.26.3 (beta)
 
