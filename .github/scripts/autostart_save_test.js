@@ -4,7 +4,8 @@ const fs = require('fs');
 const vm = require('vm');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
-const { check, done, read, fakeXhr, scriptHelpers } = require('./preview_pages_harness.js');
+const path = require('path');
+const { check, done, read, fakeXhr, scriptHelpers, phpServer } = require('./preview_pages_harness.js');
 
 const JQUERY = fs.readFileSync(require.resolve('jquery/dist/jquery.js'), 'utf8');
 // Part of a shipped file, from one of its own lines up to another: the rest of FolderView3.page and folderview3.js needs the whole settings page
@@ -62,10 +63,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     run(part('scripts/folderview3.js', 'const fv3SafeParse = ', 'if (typeof $ !== \'undefined\' && typeof csrf_token'), 'folderview3.js');
     run(part('scripts/folderview3.js', '// ---- Autostart tab ----', '// Page-level tab switching'), 'folderview3.js');
 
-    const names = (sel) => $(sel).toArray().map((tr) => tr.getAttribute('data-name'));
+    const drawn = (sel) => $(sel).toArray().map((tr) => tr.getAttribute('data-name'));
     await run('fv3LoadAutostart()');
     check('the tab loads the file: two rows in the sequence, one not autostarted, Folder mode',
-        same([names('#fv3-as-rows .fv3-as-item'), names('#fv3-as-off-rows .fv3-as-item'), $('#fv3-autostart-mode').val()], [['app-a', 'app-b'], ['app-c'], 'folder']));
+        same([drawn('#fv3-as-rows .fv3-as-item'), drawn('#fv3-as-off-rows .fv3-as-item'), $('#fv3-autostart-mode').val()], [['app-a', 'app-b'], ['app-c'], 'folder']));
 
     // One Apply with the mode set to `mode`: the dialog shown, how often the file was read, and what was posted
     const save = async (answer, mode = 'folder') => {
@@ -119,10 +120,82 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         const read = run('fv3LoadAutostart(true)');
         if (flip) $('.fv3-as-item[data-name="app-a"] .fv3-as-toggle').prop('checked', false);
         await read;
-        const got = [$('.fv3-as-item[data-name="app-a"] .fv3-as-toggle').prop('checked'), names('#fv3-as-rows .fv3-as-item').join()];
+        const got = [$('.fv3-as-item[data-name="app-a"] .fv3-as-toggle').prop('checked'), drawn('#fv3-as-rows .fv3-as-item').join()];
         check(flip ? 'a switch flipped while the tab is read again stays flipped' : 'with nothing changed the tab shows the file as it is now', same(got, flip ? [false, 'app-a,app-b'] : [true, 'app-a,app-b,app-c']), got);
         file.autostart.pop();
     }
+    await run('fv3LoadAutostart()');
+
+    // A place in a custom sequence, through the real read_autostart.php and update_autostart.php. Unraid's UpdateConfig.php adds a line at
+    // the end or takes one out. `steps` gets the tab's controls; each `apply` and the end give what the server saved and will start
+    w.CSS = { supports: () => false };
+    run('fv3AsBindOnce()', 'folderview3.js');
+    const stubs = [$.get, $.post, $.ajax];
+    const inTab = async (names, sequence, enabled, known, steps, mode = 'custom') => {
+        const host = phpServer('autostart-tab-test', { containers: names });
+        const file = (name) => path.join(host.config, name);
+        const autostart = file('../unraid-autostart');
+        const lines = () => fs.readFileSync(autostart, 'utf8').split('\n').filter(Boolean);
+        const write = (list) => fs.writeFileSync(autostart, list.map((line) => `${line}\n`).join(''));
+        fs.writeFileSync(file('../dockerMan/dockerMan.cfg'), `autostart-file="${autostart}"\n`);
+        fs.writeFileSync(file('autostart.json'), JSON.stringify({ mode, sequence }));
+        fs.writeFileSync(file('known-docker.json'), JSON.stringify(known));
+        write(enabled);
+        const containers = Object.fromEntries(names.map((n) => [n, info['app-a']]));
+        const reads = { 'read_autostart.php': () => host.server('read_autostart.php', 'GET', {}), 'read_info.php': () => JSON.stringify(containers), 'read_membership.php': () => '{"membership":{}}' };
+        $.get = (url) => $.Deferred().resolve(reads[url.split('/').pop().split('?')[0]]());
+        $.post = (url, { container, wait, auto }) => {
+            write(auto === 'true' ? [...lines(), `${container} ${wait}`.trim()] : lines().filter((line) => line !== `${container} ${wait}`.trim()));
+            return $.Deferred().resolve('');
+        };
+        $.ajax = (o) => $.Deferred().resolve(host.server(o.url.split('/').pop(), 'POST', o.data));
+        const row = (name) => $(`.fv3-as-item[data-name="${name}"]`);
+        const saved = () => [JSON.parse(fs.readFileSync(file('autostart.json'), 'utf8')).sequence.join(' '), lines().join(' ')];
+        const log = [];
+        const tab = {
+            flip: (...which) => which.forEach((n) => { const box = row(n).find('.fv3-as-toggle')[0]; box.checked = !box.checked; $(box).trigger('change'); }),
+            place: (name, pos) => row(name).find('.fv3-as-pos-input').val(pos).trigger('change'),
+            mode: (value) => $('#fv3-autostart-mode').val(value).trigger('change'),
+            see: () => log.push(drawn('#fv3-as-rows .fv3-as-item').join(' ')),
+            dirty: () => log.push(run('fv3IsAutostartDirty()')),
+            apply: async () => { dialogs.length = 0; await run('fv3SubmitAutostart()'); log.push(dialogs.map((d) => d.type).join(), ...saved()); }
+        };
+        try {
+            await run('fv3LoadAutostart()');
+            await steps(tab);
+            return log;
+        } finally { host.cleanup(); }
+    };
+    const four = ['a', 'b', 'c', 'd'];
+    const cases = [
+        ['a container switched off and applied keeps its place, and gets it back when it is switched on',
+            [four, four, four, {}, async (tab) => { tab.flip('b'); await tab.apply(); tab.see(); tab.flip('b'); tab.see(); await tab.apply(); }],
+            ['success', 'a b c d', 'a c d', 'a c d', 'a b c d', 'success', 'a b c d', 'a b c d']],
+        ['one switched off and on again before Apply is back in its place, and the tab has nothing to save',
+            [four, four, four, {}, async (tab) => { tab.flip('b', 'b'); tab.see(); tab.dirty(); }], ['a b c d', false]],
+        ['the first and the last one go back to their places too',
+            [four, four, ['b', 'c'], {}, async (tab) => { tab.flip('d', 'a'); tab.see(); await tab.apply(); }], ['a b c d', 'success', 'a b c d', 'a b c d']],
+        ['two that stood side by side go back in their order, whichever is switched on first',
+            [four, four, ['a', 'd'], {}, async (tab) => { tab.flip('c'); tab.see(); tab.flip('b'); tab.see(); await tab.apply(); }], ['a c d', 'a b c d', 'success', 'a b c d', 'a b c d']],
+        ['one that is off goes with the container it follows when that one is moved',
+            [four, four, four, {}, async (tab) => { tab.flip('b'); tab.place('a', 3); await tab.apply(); tab.flip('b'); tab.see(); }], ['success', 'c d a b', 'c d a', 'c d a b']],
+        ['one moved and then switched off keeps the place it was moved to',
+            [four, four, four, {}, async (tab) => { tab.place('b', 3); tab.flip('b'); await tab.apply(); tab.flip('b'); tab.see(); }], ['success', 'a c b d', 'a c d', 'a c b d']],
+        ['one that never had a place goes to the end',
+            [[...four, 'e'], four, four, {}, async (tab) => { tab.flip('e'); tab.see(); await tab.apply(); }], ['a b c d e', 'success', 'a b c d e', 'a b c d e']],
+        ['Folder mode shows the order of the autostart file, and a container switched on after a change to Custom goes to the end of it',
+            [four, four, ['a', 'd', 'c'], {}, async (tab) => { tab.see(); tab.mode('custom'); tab.flip('b'); tab.see(); await tab.apply(); }, 'folder'], ['a d c', 'a d c b', 'success', 'a d c b', 'a d c b']],
+        ['a removed container keeps its place in what is saved',
+            [['a', 'c'], ['a', 'gone', 'c'], ['a', 'c'], {}, async (tab) => { tab.place('c', 1); await tab.apply(); }], ['success', 'c a gone', 'c a']],
+        ['a renamed container gets its old name\'s place when it is switched on here',
+            [['a', 'new', 'z'], ['a', 'old', 'z'], ['a', 'z'], { a: { image: 'x' }, new: { image: 'x', was: ['old'] }, z: { image: 'x' } },
+                async (tab) => { tab.flip('new'); tab.see(); await tab.apply(); }], ['a new z', 'success', 'a new z', 'a new z']]
+    ];
+    for (const [name, args, want] of cases) {
+        const got = await inTab(...args);
+        check(name, same(got, want), got);
+    }
+    [$.get, $.post, $.ajax] = stubs;
     await run('fv3LoadAutostart()');
 
     // The same Apply through jQuery's own ajax: script.php's rule turns the empty 200 into the failure the tab shows

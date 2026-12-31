@@ -370,7 +370,7 @@
     "docker-only": "Tylko Docker",
     "preview-text-width-placeholder": "np. 80px, 6rem (puste = bez limitu)",
     "autostart-sequence-hint": "Przeciągnij wiersze lub wpisz numer pozycji, aby ustawić globalną kolejność uruchamiania (górny startuje pierwszy). Oczekiwanie to przerwa w sekundach po uruchomieniu danego kontenera. Edycja jest możliwa tylko, gdy tryb kolejności startu to Własna kolejność; zmiany obowiązują po kliknięciu Zastosuj.",
-    "autostart-not-started-hint": "Kontenery, które nie uruchamiają się automatycznie. Włącz jeden, aby dodać go na koniec kolejności.",
+    "autostart-not-started-hint": "Kontenery, które nie uruchamiają się automatycznie. Włącz jeden, aby przywrócić go na jego miejsce w kolejności, albo na koniec, jeśli go nie miał.",
     "css-theme-repo-placeholder": "owner/repo lub owner/repo/tree/branch",
     "css-theme-repo-tooltip": "Obsługiwane: owner/repo (domyślna gałąź), owner/repo/tree/branch lub owner/repo:branch",
     "css-presets-help": "Wybierz szablon, aby zastosować jego wartości. Potem możesz zmienić poszczególne zmienne poniżej.",

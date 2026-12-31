@@ -3,6 +3,11 @@
     fv3_get_init();
     header('Content-Type: application/json');
     $cfg = readAutostartConfig();
+    // A renamed container has its old name's place here too, before a sync saves it (fv3_custom_sequence)
+    if ($cfg['mode'] === 'custom') {
+        $ctNames = fv3_read_container_names(new DockerClient());
+        if ($ctNames['complete']) $cfg['sequence'] = fv3_follow_renamed($cfg['sequence'], $ctNames['names']);
+    }
     $autoStartFile = fv3_autostart_file();
     $entries = [];
     if (file_exists($autoStartFile)) {

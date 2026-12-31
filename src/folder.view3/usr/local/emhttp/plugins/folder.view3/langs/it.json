@@ -370,7 +370,7 @@
     "docker-only": "Solo Docker",
     "preview-text-width-placeholder": "es. 80px, 6rem (vuoto = nessun limite)",
     "autostart-sequence-hint": "Trascina le righe o digita un numero di posizione per impostare l'ordine di avvio globale (in alto parte per primo). Attesa è la pausa in secondi dopo l'avvio di quel container. Modificabile solo quando la modalità ordine di avvio è Sequenza personalizzata; le modifiche si applicano con Applica.",
-    "autostart-not-started-hint": "Container che non si avviano automaticamente. Attivane uno per aggiungerlo alla fine della sequenza.",
+    "autostart-not-started-hint": "Container che non si avviano automaticamente. Attivane uno per rimetterlo al suo posto nella sequenza, o alla fine se non ne aveva uno.",
     "css-theme-repo-placeholder": "owner/repo o owner/repo/tree/branch",
     "css-theme-repo-tooltip": "Supporta: owner/repo (branch predefinito), owner/repo/tree/branch o owner/repo:branch",
     "css-presets-help": "Seleziona una preimpostazione per applicarne i valori. Poi puoi modificare le singole variabili qui sotto.",
