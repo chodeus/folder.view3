@@ -308,6 +308,32 @@ const onVm = (action) => afterAction('dynamix.vm.manager/include/VMajax.php', { 
     delete refused['remove_member.php'];
     check('no other action does', others.every((got) => got === '[]'), others);
 
+    // Renamed while a custom start order is saved: two page loads, their posts sent on, then autostart switched on again, which puts the
+    // new name last, and the sync the page asks for then
+    const startAfterRename = (members) => {
+        const host = phpServer('rename-start-test', { containers: ['app-a', 'app-new', 'app-z'] });
+        const autostart = path.join(host.config, '../unraid-autostart');
+        const file = (name) => path.join(host.config, name);
+        fs.writeFileSync(path.join(host.config, '../dockerMan/dockerMan.cfg'), `autostart-file="${autostart}"\n`);
+        fs.writeFileSync(file('docker.json'), JSON.stringify({ s: folder('Stack', members) }));
+        fs.writeFileSync(file('autostart.json'), JSON.stringify({ mode: 'custom', sequence: ['app-a', 'app-old', 'app-z'] }));
+        for (const name of ['app-old', 'app-new']) {
+            posted.length = 0;
+            const [folders, seen] = [host.server('read.php', 'GET', { type: 'docker' }), host.server('read_known.php', 'GET', {})].map((text) => JSON.parse(text));
+            w.fv3ResolveRenamedContainers(folders, dockerInfo({ 'app-a': 'img/a', [name]: 'img/x', 'app-z': 'img/z' }), 'docker', seen);
+            posted.forEach((p) => host.server(p.file, 'POST', p.fields));
+        }
+        fs.writeFileSync(autostart, 'app-a\napp-z\napp-new\n');
+        const answer = host.server('sync_order.php', 'POST', { type: 'docker' });
+        const got = [answer, fs.readFileSync(autostart, 'utf8'), JSON.parse(fs.readFileSync(file('autostart.json'), 'utf8')).sequence.join()];
+        host.cleanup();
+        return got.join('|');
+    };
+    const inPlace = '{"success":true}|app-a\napp-new\napp-z\n|app-a,app-new,app-z';
+    const starts = { 'in a folder': startAfterRename(['app-old']), 'in no folder': startAfterRename([]) };
+    check('a renamed container, in a folder or in none, starts in its old place in a custom start order once its autostart is on again',
+        Object.values(starts).every((got) => got === inPlace), starts);
+
     const known = { old: { image: 'img/db', project: 'app', service: 'db', number: '1' } }, origin = { ...known.old, image: 'img/db:2' };
     const docker = await drawDocker({ folders: { d: { name: 'D', regex: '', containers: ['web', 'old'] } }, containers: ['web', 'db'], prefs: ['folder-d', 'web', 'db'], raw: { db: { origin } }, known });
     await docker.draw();

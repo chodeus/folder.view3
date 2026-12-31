@@ -160,8 +160,13 @@
         return ['mode' => $mode, 'sequence' => array_values(array_unique($sequence))];
     }
 
-    function updateAutostartConfig(string $mode, array $sequence, array $waits): array {
+    // The caller holds the file's lock
+    function fv3_write_autostart_config(string $mode, array $sequence): bool {
         global $configDir;
+        return fv3_atomic_write("$configDir/autostart.json", json_encode(['mode' => $mode, 'sequence' => $sequence], JSON_PRETTY_PRINT));
+    }
+
+    function updateAutostartConfig(string $mode, array $sequence, array $waits): array {
         if (!in_array($mode, ['folder', 'custom', 'off'], true)) return ['error' => 'Invalid mode'];
         $cleanSeq = [];
         foreach ($sequence as $name) {
@@ -169,39 +174,46 @@
             if (count($cleanSeq) >= 500) break;
         }
         $cleanSeq = array_values(array_unique($cleanSeq));
-        // Read before the write: an unreadable autostart file aborts the save rather than reporting
-        // success with the wait edits silently dropped
-        $autoStartFile = fv3_autostart_file();
-        $lines = null;
-        if (!empty($waits)) {
-            if (file_exists($autoStartFile)) {
-                // Zeros still have to reach the loop below: that is how a wait is cleared
-                $lines = fv3_read_autostart_lines($autoStartFile);
-                if ($lines === null) return ['error' => 'Could not read the autostart file — nothing was saved'];
-            } elseif (array_filter($waits, static fn($w) => (int)$w > 0)) {
-                // No file to apply them to; an all-zero map is the empty state and saves normally
-                return ['error' => 'Could not read the autostart file — nothing was saved'];
-            }
-        }
 
-        $ok = fv3_atomic_write("$configDir/autostart.json", json_encode(['mode' => $mode, 'sequence' => $cleanSeq], JSON_PRETTY_PRINT));
-        if (!$ok) return ['error' => 'Failed to write autostart config'];
-
-        // Fold wait edits into the live file — a name only matches a line that already has autostart enabled
-        $waitFailed = null;
-        if ($lines !== null) {
-            $changed = false;
-            foreach ($lines as $i => $line) {
-                $name = explode(' ', $line, 2)[0];
-                if (array_key_exists($name, $waits)) {
-                    $wait = max(0, min(3600, (int)$waits[$name]));
-                    $newLine = rtrim($name . ' ' . ($wait > 0 ? $wait : ''));
-                    if ($newLine !== $line) { $lines[$i] = $newLine; $changed = true; }
+        $lock = fv3_config_lock('autostart.json');
+        if (!$lock) return ['error' => 'Could not lock autostart.json — nothing was saved'];
+        try {
+            // Read before the write: an unreadable autostart file aborts the save rather than reporting
+            // success with the wait edits silently dropped
+            $autoStartFile = fv3_autostart_file();
+            $lines = null;
+            if (!empty($waits)) {
+                if (file_exists($autoStartFile)) {
+                    // Zeros still have to reach the loop below: that is how a wait is cleared
+                    $lines = fv3_read_autostart_lines($autoStartFile);
+                    if ($lines === null) return ['error' => 'Could not read the autostart file — nothing was saved'];
+                } elseif (array_filter($waits, static fn($w) => (int)$w > 0)) {
+                    // No file to apply them to; an all-zero map is the empty state and saves normally
+                    return ['error' => 'Could not read the autostart file — nothing was saved'];
                 }
             }
-            if ($changed && @file_put_contents($autoStartFile, implode("\n", $lines) . "\n", LOCK_EX) === false) {
-                $waitFailed = 'the wait edits could not be written to the autostart file';
+
+            if (!fv3_write_autostart_config($mode, $cleanSeq)) return ['error' => 'Failed to write autostart config'];
+
+            // Fold wait edits into the live file — a name only matches a line that already has autostart enabled
+            $waitFailed = null;
+            if ($lines !== null) {
+                $changed = false;
+                foreach ($lines as $i => $line) {
+                    $name = explode(' ', $line, 2)[0];
+                    if (array_key_exists($name, $waits)) {
+                        $wait = max(0, min(3600, (int)$waits[$name]));
+                        $newLine = rtrim($name . ' ' . ($wait > 0 ? $wait : ''));
+                        if ($newLine !== $line) { $lines[$i] = $newLine; $changed = true; }
+                    }
+                }
+                if ($changed && @file_put_contents($autoStartFile, implode("\n", $lines) . "\n", LOCK_EX) === false) {
+                    $waitFailed = 'the wait edits could not be written to the autostart file';
+                }
             }
+        } finally {
+            // Must be before the sync below, which can take this lock itself
+            fv3_config_unlock($lock);
         }
 
         // Re-assert order under the saved mode — saving folder mode instantly restores folder-derived order.
@@ -210,19 +222,40 @@
         return ['success' => true, 'mode' => $mode, 'sequence' => $cleanSeq] + ($warnings ? ['warning' => implode('; ', $warnings)] : []);
     }
 
+    // The saved custom sequence, renamed containers followed and saved like that: [the sequence, why it could not be saved or null].
+    // The sequence is null when the mode was changed meanwhile
+    function fv3_custom_sequence(array $names): array {
+        $sequence = readAutostartConfig()['sequence'];
+        if (fv3_follow_renamed($sequence, $names) === $sequence) return [$sequence, null];
+        $lock = fv3_config_lock('autostart.json');
+        // Read again: the lock may have waited for a save of another order or mode
+        $now = readAutostartConfig();
+        $sequence = $now['mode'] === 'custom' ? fv3_follow_renamed($now['sequence'], $names) : null;
+        $ok = $sequence === null || $sequence === $now['sequence'] || ($lock && fv3_write_autostart_config('custom', $sequence));
+        if ($lock) fv3_config_unlock($lock);
+        return [$sequence, $ok ? null : 'the new name of a renamed container could not be saved in autostart.json'];
+    }
+
     // The autostart lines in the saved custom sequence, waits kept; enabled containers it does not name keep their order at the end.
-    // Returns why the autostart file could not be put in that sequence, or null
+    // Returns why the autostart file could not be put in that sequence or a new name could not be saved in it, else null
     function fv3_apply_custom_autostart(array $allContainerNames, bool $ctListComplete): ?string {
         $autoStartFile = fv3_autostart_file();
         if (!file_exists($autoStartFile)) return null;
-        $sequence = readAutostartConfig()['sequence'];
+        // Must run before the autostart file is read: it can wait for the Autostart tab's save, which writes that file too
+        [$sequence, $unsaved] = $ctListComplete ? fv3_custom_sequence($allContainerNames) : [readAutostartConfig()['sequence'], null];
+        if ($sequence === null) return null;
+        $failed = array_filter([$unsaved]);
         $rawLines = fv3_read_autostart_lines($autoStartFile);
-        if ($rawLines === null) { fv3_debug_log("fv3_apply_custom_autostart: $autoStartFile unreadable, not rewriting"); return 'the autostart file could not be read'; }
+        if ($rawLines === null) {
+            fv3_debug_log("fv3_apply_custom_autostart: $autoStartFile unreadable, not rewriting");
+            return implode('; ', [...$failed, 'the autostart file could not be read']);
+        }
         $newAutoStart = fv3_reorder_autostart(fv3_prune_stale_autostart($rawLines, $allContainerNames, $ctListComplete), $sequence);
-        if ($newAutoStart === $rawLines) { return null; }
-        if (@file_put_contents($autoStartFile, implode("\n", $newAutoStart) . "\n", LOCK_EX) === false) { return 'the autostart file could not be written'; }
-        fv3_debug_log("fv3_apply_custom_autostart: wrote " . count($newAutoStart) . " entries (" . count($sequence) . " sequenced)");
-        return null;
+        if ($newAutoStart !== $rawLines) {
+            if (@file_put_contents($autoStartFile, implode("\n", $newAutoStart) . "\n", LOCK_EX) === false) $failed[] = 'the autostart file could not be written';
+            else fv3_debug_log("fv3_apply_custom_autostart: wrote " . count($newAutoStart) . " entries (" . count($sequence) . " sequenced)");
+        }
+        return $failed ? implode('; ', $failed) : null;
     }
 
     // The one definition of "drop autostart entries whose container is gone". A degraded Docker
