@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.31.2 (beta)
 
 - Improved: By touch, hold a row to drag it, and the page scrolls along at its edge. A swipe now scrolls the page instead of moving a container
 - Fixed: Long container and folder names show in full on the settings page
