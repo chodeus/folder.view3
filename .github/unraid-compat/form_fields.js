@@ -526,8 +526,10 @@ module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_I
         await answer(tab, 'read_autostart.php', (a) => ({ ...a, mode: 'custom', autostart: ['app-a', 'app-b', 'app-d'].map((name) => ({ name, wait: 0 })) }));
         const shown = (rows) => tab.locator(rows).filter({ visible: true });
         const names = (rows) => shown(rows).evaluateAll((all) => all.map((row) => row.dataset.name || row.querySelector('.container-switch').value).join(' '));
-        // The first row pressed for `rest` ms, then dragged past the last one or, as a swipe, 150 px to where the page has room; how far it has scrolled
-        const drag = async (rows, rest, past) => {
+        const finger = (type, x, y) => glass.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+        // The first row pressed for `rest` ms, then dragged past the last one, to the window's lower edge for a while or, as a swipe, 150 px to
+        // where the page has room; how far that has scrolled
+        const drag = async (rows, rest, to) => {
             const first = shown(rows).first(), last = shown(rows).last();
             // A swipe leaves the page gliding on
             const still = () => settled(tab, (row) => document.querySelector(row).closest('table').getBoundingClientRect().y, rows);
@@ -535,11 +537,12 @@ module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_I
             const before = await still(), [start, end] = [await first.boundingBox(), await last.boundingBox()];
             // On the name, inside the window: 7.0's page is wider than it
             const x = Math.max(start.x, 0) + 90, y = start.y + start.height / 2;
-            const by = past ? end.y + end.height - 2 - y : await tab.evaluate(() => (scrollY > 150 ? 150 : -150));
-            await glass.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            const by = { end: end.y + end.height - 2 - y, edge: 580 - y }[to] ?? await tab.evaluate(() => (scrollY > 150 ? 150 : -150));
+            await finger('touchStart', x, y);
             await tab.waitForTimeout(rest);
-            for (let i = 1; i <= 10; i++) await glass.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + by * i / 10 }] });
-            await glass.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            for (let i = 1; i <= 10; i++) await finger('touchMove', x, y + by * i / 10);
+            if (to === 'edge') await tab.waitForTimeout(500);
+            await finger('touchEnd');
             return Math.abs(Math.round(before - await still()));
         };
         const lists = { 'the folder editor': [url, '.sortable .item[draggable="true"]'], 'the Autostart tab': ['Settings/FolderView3', '#fv3-as-rows .fv3-as-item'] };
@@ -550,11 +553,19 @@ module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_I
             await shown(rows).first().waitFor({ timeout: 20000 });
             await tab.waitForTimeout(500);
             const was = await names(rows), [first, ...rest] = was.split(' ');
-            const swiped = await drag(rows, 0, false), after = await names(rows);
+            const swiped = await drag(rows, 0, 'swipe'), after = await names(rows);
             check(swiped > 50 && after === was, `${where}: a swipe scrolls the page by ${swiped} px, and the rows are ${after} after ${was}`);
-            const moved = await drag(rows, 500, true), now = await names(rows);
+            const moved = await drag(rows, 500, 'end'), now = await names(rows);
             check(!moved && now === [...rest, first].join(' '), `${where}: the first row held and dragged to the end leaves ${now} after ${was}, and scrolls the page by ${moved} px`);
+            const on = shown(rows).first().locator('.fv3-switch-cell').first(), at = await on.boundingBox();
+            await finger('touchStart', at.x + 20, at.y + at.height / 2);
+            await tab.waitForTimeout(500);
+            const held = await tab.locator('.dragging, .fv3-as-dragging').count();
+            await finger('touchEnd');
+            check(!held, `${where}: a slow press on a row's switch picks up the row`);
         }
+        const carried = await drag(lists['the Autostart tab'][1], 500, 'edge');
+        check(carried > 50, `${v.where}: the Autostart tab under a finger: a row held at the window's lower edge scrolls the page by ${carried} px`);
         await tab.unrouteAll({ behavior: 'wait' });
         await glass.detach();
     }

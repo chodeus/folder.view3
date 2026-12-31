@@ -663,7 +663,7 @@ require_once('/usr/local/emhttp/plugins/folder.view3/langs/script.php');
     </div>
 
     <dt class="fv3-section-heading" id="fv3-as-heading" data-i18n="autostart-sequence">Startup sequence</dt>
-    <p class="fv3-backup-hint" data-i18n="autostart-sequence-hint">Drag rows or type a position number to set the global start order (top starts first). Wait is the pause in seconds after that container starts. Editable only while Start order mode is set to Custom sequence; changes apply on Apply.</p>
+    <p class="fv3-backup-hint" data-i18n="autostart-sequence-hint">Drag rows (on a touch screen, hold one first) or type a position number to set the global start order (top starts first). Wait is the pause in seconds after that container starts. Editable only while Start order mode is set to Custom sequence; changes apply on Apply.</p>
     <div class="fv3-folder-table-wrap fv3-as-table-wrap">
         <table class="fv3-folder-table fv3-as-table fv3-as-seq-table">
             <thead>

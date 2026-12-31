@@ -98,31 +98,40 @@ const fv3PlaceDragged = (table, clientY, rows, dragged) => {
 
 const FV3_HOLD_MS = 300;
 const FV3_HOLD_SLOP = 10;
+const FV3_EDGE = 60;
 // A finger swiped over a row scrolls the page; one held still on it picks the row up
 const fv3TouchDrag = (table, rows, { pick, move, drop }) => {
-    let held = null, from = null, timer = 0;
+    let held = null, from = null, at = null, timer = 0;
     const end = () => {
         clearTimeout(timer);
         const row = held;
-        held = null;
+        held = at = null;
         if (row) drop(row);
+    };
+    // Near the window's top or bottom edge the page scrolls on under the held row
+    const scrollOn = () => {
+        if (!held) return;
+        const by = at === null ? 0 : at < FV3_EDGE ? -6 : at > window.innerHeight - FV3_EDGE ? 6 : 0;
+        if (by) { window.scrollBy(0, by); move(at); }
+        requestAnimationFrame(scrollOn);
     };
     table.addEventListener('touchstart', (e) => {
         end();
         const row = e.target.closest(rows);
-        if (!row || e.touches.length > 1 || e.target.closest('input')) return;
+        if (!row || e.touches.length > 1 || e.target.closest('input, .fv3-switch-cell')) return;
         from = e.touches[0];
-        timer = setTimeout(() => { held = row; pick(row); }, FV3_HOLD_MS);
+        timer = setTimeout(() => { held = row; pick(row); scrollOn(); }, FV3_HOLD_MS);
     }, { passive: true });
     // Must not be passive: the page would scroll and end the touch
     table.addEventListener('touchmove', (e) => {
         const { clientX, clientY } = e.touches[0];
         if (!held) { if (from && Math.hypot(clientX - from.clientX, clientY - from.clientY) > FV3_HOLD_SLOP) clearTimeout(timer); return; }
         e.preventDefault();
-        move(clientY);
+        at = clientY;
+        move(at);
     }, { passive: false });
     table.addEventListener('touchend', end);
     table.addEventListener('touchcancel', end);
     // A longer hold can become the browser's own drag, which cancels the touch: the row is dropped at the dragend
-    table.addEventListener('dragstart', () => { clearTimeout(timer); held = null; });
+    table.addEventListener('dragstart', () => { clearTimeout(timer); held = at = null; });
 };
