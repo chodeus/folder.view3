@@ -20,10 +20,12 @@ const readSwitches = () => [...document.querySelectorAll('.switch-button-backgro
     return { ...state, shown: words === (right ? 'ON' : 'OFF') ? right : `a knob ${right ? 'on' : 'off'} beside "${words}"` };
 });
 
-// A settings tab's lists as text, and what on screen runs past its cell or button, or past the tab's panel, with the headings in each language
+// A settings tab's lists as text, and what on screen runs past its cell or button, or past the tab's panel, with the headings, tabs and buttons in each
+// language; the names that start below their icon
 const readFit = ([root, languages]) => {
     const panel = document.querySelector(root), box = (el) => el.getBoundingClientRect();
-    const headings = [...panel.querySelectorAll('th[data-i18n]')], shown = headings.map((th) => th.textContent);
+    const labels = [...document.querySelectorAll(`.fv3-page-tabs [data-i18n], ${root} th[data-i18n], ${root} button[data-i18n], ${root} button [data-i18n]`)];
+    const shown = labels.map((el) => el.textContent);
     const boxes = [...document.querySelectorAll(`.fv3-page-tab, ${root} button, ${root} .fv3-folder-table :is(th, td)`)].filter((el) => el.getClientRects().length && el.hasChildNodes());
     const over = (els) => els.map((el) => {
         const text = document.createRange();
@@ -32,12 +34,17 @@ const readFit = ([root, languages]) => {
         return [el.title || el.innerText.trim() || el.className, Math.round(Math.max(inner.right - outer.right, inner.bottom - outer.bottom, outer.right - box(panel).right))];
     });
     const past = over(boxes).concat(languages.flatMap((words) => {
-        headings.forEach((th) => { th.textContent = words[th.dataset.i18n]; });
-        return over(headings.filter((th) => th.getClientRects().length));
+        labels.forEach((el) => { el.textContent = words[el.dataset.i18n]; });
+        return over(boxes.filter((el) => el.matches('th, button')));
     }));
-    headings.forEach((th, i) => { th.textContent = shown[i]; });
+    labels.forEach((el, i) => { el.textContent = shown[i]; });
+    const below = [...panel.querySelectorAll('td img.img')].filter((img) => {
+        const text = document.createRange();
+        text.selectNodeContents(img.nextSibling);
+        return text.getClientRects()[0]?.top >= box(img).bottom;
+    }).map((img) => img.nextSibling.textContent.trim());
     const texts = [...panel.querySelectorAll('tbody')].map((body) => [`#${body.id}`, [...body.rows].map((row) => row.innerText.replace(/\s+/g, ' ')).join(' | ')]);
-    return { past: past.filter(([, px]) => px > 0).map(([label, px]) => `"${label}" by ${px} px`), texts: Object.fromEntries(texts) };
+    return { past: past.filter(([, px]) => px > 0).map(([label, px]) => `"${label}" by ${px} px`), below, texts: Object.fromEntries(texts) };
 };
 
 module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_ICON }) => {
@@ -490,15 +497,19 @@ module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_I
         await tab.unroute('**/read_settings.php*');
     }
 
-    // Names longer than their columns at each window size: listed in full, and no cell's or button's text runs past it, nor it past the page's panel
+    // Names longer than their columns at each window size: listed in full, and no cell's or button's text runs past it, nor it past the page's panel;
+    // a row of the sequence dragged with the mouse goes where it is let go
     async function settingsNames(tab, v, sizes) {
         const on = 'my-very-long-container-name-for-photos-and-videos-backup', off = `${on}-2`, folder = 'Household photos, videos and documents';
-        await answer(tab, 'read_info.php?type=docker', (all) => ({ ...all, [on]: all['app-b'], [off]: all['app-b'] }), 1500);
-        await answer(tab, 'read_autostart.php', (a) => ({ ...a, autostart: [...a.autostart, { name: on, wait: 0 }] }));
+        const solid = 'LongContainerNameWithoutAnyBreakInItAnywhere', solidFolder = 'Household_photos_videos_and_documents_folder';
+        await answer(tab, 'read_info.php?type=docker', (all) => ({ ...all, [on]: all['app-b'], [off]: all['app-b'], [solid]: all['app-b'] }), 1500);
+        await answer(tab, 'read_autostart.php', (a) => ({ ...a, mode: 'custom', autostart: [...a.autostart, { name: on, wait: 0 }, { name: solid, wait: 0 }] }));
         await answer(tab, 'read_membership.php', (m) => ({ ...m, membership: { ...m.membership, [on]: folder } }));
-        await answer(tab, 'server/read.php', (all) => ({ ...all, LongFoldAbCdEfGhIjKl: { name: folder, icon: '', regex: '', containers: [], settings: {}, actions: [] } }));
-        const wanted = { backup: { '#docker': folder, '#vms': folder }, autostart: { '#fv3-as-rows': `${on} ${folder}`, '#fv3-as-off-rows': off } };
-        for (const [width, height] of sizes) {
+        const folders = Object.fromEntries([folder, solidFolder].map((name, i) => [`LongFoldAbCdEfGhIjK${i}`, { name, icon: '', regex: '', containers: [], settings: {}, actions: [] }]));
+        await answer(tab, 'server/read.php', (all) => ({ ...all, ...folders }));
+        const wanted = { backup: { '#docker': folder, '#vms': folder }, autostart: { '#fv3-as-rows': `${on} ${folder}`, '#fv3-as-off-rows': off }, dashboard: {}, defaults: {}, css: {} };
+        // The tabs at their widest are just above the phone layout
+        for (const [width, height] of [...sizes, [800, 900], [320, 640]]) {
             await tab.setViewportSize({ width, height });
             await load(tab, { ...v, page: 'Settings/FolderView3' });
             for (const [name, lists] of Object.entries(wanted)) {
@@ -513,7 +524,20 @@ module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_I
                 }
                 const seen = await settled(tab, readFit, [`#fv3-panel-${name}`, LANGUAGES]);
                 check(!seen.past.length, `${where}: past their cell, their button or the panel: ${seen.past.join(', ')}`);
+                check(!seen.below.length, `${where}: below their icon, not beside it: ${seen.below.join(', ')}`);
                 for (const [list, text] of Object.entries(lists)) check(seen.texts[list]?.includes(text), `${where}: ${list} does not list ${text}: ${seen.texts[list]}`);
+                if (name !== 'autostart') continue;
+                const rows = tab.locator('#fv3-as-rows .fv3-as-item'), names = () => rows.evaluateAll((all) => all.map((row) => row.dataset.name));
+                const was = await names();
+                await rows.first().evaluate((row) => row.scrollIntoView({ block: 'center' }));
+                const [start, next] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()], x = Math.max(start.x, 0) + 90;
+                await tab.mouse.move(x, start.y + start.height / 2);
+                await tab.mouse.down();
+                await tab.mouse.move(x, next.y + next.height - 4, { steps: 8 });
+                await tab.mouse.up();
+                const now = await names();
+                check(now.join() === [was[1], was[0], ...was.slice(2)].join(), `${where}: the first row dragged below the second leaves ${now.join(' ')} after ${was.join(' ')}`);
+                await resetRows(tab);
             }
         }
         await tab.unrouteAll({ behavior: 'wait' });

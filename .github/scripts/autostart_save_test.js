@@ -129,6 +129,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     // A place in a custom sequence, through the real read_autostart.php and update_autostart.php. Unraid's UpdateConfig.php adds a line at
     // the end or takes one out. `steps` gets the tab's controls; `apply` notes the dialog, the sequence saved and the autostart file
     w.CSS = { supports: () => false };
+    Object.assign(w, { visualViewport: { offsetTop: 0, height: 900, scale: 1 }, scrollBy: () => {} });
     run('fv3AsBindOnce()', 'folderview3.js');
     const stubs = [$.get, $.post, $.ajax];
     const inTab = async (names, sequence, enabled, known, steps, mode = 'custom') => {
@@ -161,13 +162,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
                 over.forEach((clientY) => $('.fv3-as-seq-table').trigger($.Event('dragover', { clientY })));
                 row(name).trigger('dragend');
             },
-            // The touch events a browser sends, 'hold' the time a finger rests; `fingers` on the glass
-            touch: async (name, clientY, types, fingers = 1) => {
+            // The touch events a browser sends, 'hold' the time a finger rests; `fingers` on the glass, on the row or `on` something in it
+            touch: async (name, clientY, types, fingers = 1, on = null) => {
                 for (const type of types.split(' ')) {
                     if (type === 'hold') await new Promise((held) => { setTimeout(held, 320); });
-                    else row(name)[0].dispatchEvent(Object.assign(new w.Event(type, { bubbles: true, cancelable: true }), { clientY, touches: Array(fingers).fill({ clientX: 0, clientY: type === 'touchstart' ? 0 : clientY }) }));
+                    else (on ? row(name).find(on) : row(name))[0].dispatchEvent(Object.assign(new w.Event(type, { bubbles: true, cancelable: true }), { clientY, touches: Array(fingers).fill({ clientX: 0, clientY: type === 'touchstart' ? 0 : clientY }) }));
                 }
             },
+            note: (value) => log.push(value),
             wait: (name) => log.push(row(name).find('.fv3-as-wait').val()),
             mode: (value) => $('#fv3-autostart-mode').val(value).trigger('change'),
             see: () => log.push(drawn('#fv3-as-rows .fv3-as-item').join(' ')),
@@ -207,9 +209,24 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
             [four, four, four, {}, async (tab) => { await tab.touch('a', 1, 'touchstart hold dragstart touchcancel dragover dragend'); tab.see(); await tab.apply(); }], ['b c d a', 'success', 'b c d a', 'b c d a']],
         ['a second finger drops the row of the first one where it is, and moves none',
             [four, four, four, {}, async (tab) => {
-                await tab.touch('a', 1, 'touchstart hold touchmove'); await tab.touch('b', 1, 'touchstart hold touchmove', 2); await tab.touch('a', 0, 'touchmove touchend', 2);
+                await tab.touch('a', 1, 'touchstart hold touchmove'); await tab.touch('b', 1, 'touchstart hold touchmove', 2); tab.see(); await tab.touch('a', 0, 'touchmove touchend', 2);
                 tab.see(); await tab.apply();
-            }], ['b c d a', 'success', 'b c d a', 'b c d a']],
+            }], ['b c d a', 'b c d a', 'success', 'b c d a', 'b c d a']],
+        ['a hold on a number field moves no row',
+            [four, four, four, {}, async (tab) => { for (const on of ['.fv3-as-pos-input', '.fv3-as-wait']) await tab.touch('a', 1, 'touchstart hold touchmove touchend', 1, on); tab.see(); tab.dirty(); }], ['a b c d', false]],
+        ['a list read again under a row held at the edge ends the scrolling',
+            [four, four, four, {}, async (tab) => {
+                await tab.touch('a', 1, 'touchstart hold touchmove');
+                await run('fv3LoadAutostart(true)');
+                let scrolled = 0;
+                w.scrollBy = () => { scrolled++; };
+                await new Promise((done) => { setTimeout(done, 100); });
+                w.scrollBy = () => {};
+                tab.see();
+                tab.note(scrolled);
+            }], ['a b c d', 0]],
+        ['on a page shown zoomed out, a finger that trembles still holds the row',
+            [four, four, four, {}, async (tab) => { w.visualViewport.scale = 0.3; await tab.touch('a', 20, 'touchstart touchmove hold touchmove touchend'); w.visualViewport.scale = 1; tab.see(); }], ['b c d a']],
         ['a new place for one that is off is something to save',
             [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.flip('b'); tab.place('b', 4); tab.flip('b'); tab.dirty(); await tab.apply(); tab.dirty(); }], [true, 'success', 'a c d b', 'a c d', false]],
         ['one that never had a place has none again when it is switched on and off',

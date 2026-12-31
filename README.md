@@ -23,7 +23,7 @@ Organize your Docker containers and VMs into collapsible folders on the Docker, 
 - **Open WebUI preview context** — clicking a container's icon in the collapsed preview opens its WebUI directly; containers without a WebUI fall back to the context menu
 - **Catch-all folders** — a folder whose regex is `^` collects every container not assigned to or matched by another folder; explicit assignments always beat regex captures
 - **Real-time stats** — live CPU/memory graphs in Advanced Preview via WebSocket (7.2+) or SSE, with configurable graph modes (Combined, Split, CPU-only, MEM-only) and time frame
-- **Drag-and-drop reordering** — reorder containers within folders via drag (mouse and touch supported)
+- **Drag-and-drop reordering** — reorder containers within folders via drag with the mouse, or by touch: hold a row, then drag it
 - **Unraid 7.2+ API integration** — hybrid GraphQL/PHP with automatic fallback for older versions
 - **Native organizer sync** — folder structure automatically syncs to Unraid's built-in Docker Organizer when available
 - **Bulk actions** — start, stop, restart, pause all containers in a folder

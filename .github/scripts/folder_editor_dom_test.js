@@ -34,6 +34,7 @@ const openEditor = async ({ id, folders, containers, answers = {}, raw = {}, typ
         url: `http://tower.local/Docker/Folder?type=${type}${id === undefined ? '' : `&id=${id}`}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc,
     });
     const w = dom.window;
+    Object.assign(w, { visualViewport: { offsetTop: 0, height: 900, scale: 1 }, scrollBy: () => {} });
     // Run as a classic script, so folder.js's top-level let/const are reachable as on the page
     const run = (src) => new vm.Script(src).runInContext(dom.getInternalVMContext());
     // jsdom has no form.<name> lookup, which folder.js uses (use_global_defaults is a box folder.js itself adds)
@@ -264,6 +265,10 @@ const check = (label, ok, detail) => {
             const places = want.split(', ').map((row) => row.split(' ')[0]).map((row) => `${row} ${ed.at(row, '.fv3-row-handle').getAttribute('aria-valuetext')}`).join(', ');
             check(`after a drag by ${how} each handle says the new place`, places === want, [places, ed.rows()]);
         }
+        ed.toTop('held');
+        await ed.drag('db', mouse, 0);
+        check('a row dragged to the top goes in front of the first one on screen, not of a hidden one', ed.rows() === '(held), db, web, (cache)', ed.rows());
+        await ed.drag('web', mouse, 0);
         ed.at('cache', '.fv3-row-handle').focus();
         ed.key('ArrowUp');
         ed.tick('cache');
