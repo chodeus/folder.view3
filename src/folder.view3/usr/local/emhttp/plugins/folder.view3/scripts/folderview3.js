@@ -845,15 +845,7 @@ const fv3AsNameFields = ($rows) => $rows.each(function() {
     }
 });
 
-const fv3AsSortTable = (e) => {
-    if (!$('#fv3-as-rows .fv3-as-dragging').length) return;
-    e.preventDefault();
-    const sib = [...$('#fv3-as-rows .fv3-as-item:not(.fv3-as-dragging)')];
-    const bound = e.delegateTarget.getBoundingClientRect();
-    const near = sib.find(el => e.clientY - bound.top <= el.offsetTop + el.offsetHeight / 2);
-    if (near) $(near).before($('.fv3-as-dragging'));
-    else $('#fv3-as-rows').append($('.fv3-as-dragging'));
-};
+const fv3AsSortRows = (table, clientY) => fv3PlaceDragged(table, clientY, '.fv3-as-item', '.fv3-as-dragging');
 
 // A row switched on goes back to its place, one that has none to the end
 const fv3AsPlaceRow = ($tr) => {
@@ -885,18 +877,14 @@ const fv3AsRenumber = () => {
 };
 
 const fv3AsDrop = (tr) => {
-    // Never picked up, or dropped already by a second finger
+    // Never picked up
     if (!tr.classList.contains('fv3-as-dragging')) return;
     tr.classList.remove('fv3-as-dragging');
     fv3AsMoved(tr);
     fv3AsRenumber();
 };
 
-// One row at a time: a second finger drops the first one's row where it is
-const fv3AsPickUp = (tr) => {
-    $('#fv3-as-rows .fv3-as-dragging').not(tr).each((_, other) => fv3AsDrop(other));
-    tr.classList.add('fv3-as-dragging');
-};
+const fv3AsPickUp = (tr) => tr.classList.add('fv3-as-dragging');
 
 // the sequence is only editable in custom mode — folder/off show a read-only view
 const fv3AsApplyModeState = () => {
@@ -910,27 +898,19 @@ const fv3AsApplyModeState = () => {
 
 const fv3AsBindOnce = () => {
     $('#fv3-autostart-mode').on('change', fv3AsApplyModeState);
-    $('.fv3-as-seq-table').on('dragover', fv3AsSortTable).on('dragenter', (e) => { e.preventDefault(); });
-    let nativeDrag = false;
+    $('.fv3-as-seq-table').on('dragover', function(e) {
+        if (!$('#fv3-as-rows .fv3-as-dragging').length) return;
+        e.preventDefault();
+        fv3AsSortRows(this, e.clientY);
+    }).on('dragenter', (e) => { e.preventDefault(); }).each(function() {
+        fv3TouchDrag(this, '.fv3-as-item[draggable="true"]', { pick: fv3AsPickUp, move: (clientY) => fv3AsSortRows(this, clientY), drop: fv3AsDrop });
+    });
     // a child (e.g. the icon img) can natively start a drag even when the row is draggable=false — block it
     $(document).on('dragstart', '#fv3-as-rows .fv3-as-item', function(e) {
         if (this.getAttribute('draggable') !== 'true') { e.preventDefault(); return; }
-        nativeDrag = true;
         fv3AsPickUp(this);
     });
-    $(document).on('dragend touchend touchcancel', '#fv3-as-rows .fv3-as-item', function(e) {
-        // A long press can become a native drag, which cancels the touch: the row is dropped at the dragend
-        if (e.type === 'touchcancel' && nativeDrag) return;
-        nativeDrag = false;
-        fv3AsDrop(this);
-    });
-    $(document).on('touchstart', '#fv3-as-rows .fv3-as-item[draggable="true"]', function() { fv3AsPickUp(this); });
-    $(document).on('touchmove', '#fv3-as-rows .fv3-as-item', function(e) {
-        if (!this.classList.contains('fv3-as-dragging')) return;
-        e.preventDefault();
-        const touch = e.originalEvent.touches[0];
-        fv3AsSortTable({ clientY: touch.clientY, preventDefault: () => {}, delegateTarget: this.closest('table') });
-    });
+    $(document).on('dragend', '#fv3-as-rows .fv3-as-item', function() { fv3AsDrop(this); });
     // toggling moves the row between the sequence (its place there) and the not-autostarted section
     $(document).on('change', '.fv3-as-table .fv3-as-toggle', function() {
         const $tr = $(this).closest('tr');

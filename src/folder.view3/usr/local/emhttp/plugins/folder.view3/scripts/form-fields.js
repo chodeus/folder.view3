@@ -1,4 +1,4 @@
-// The folder editor's and the settings page's switches and field names (loaded before folder.js and folderview3.js)
+// The folder editor's and the settings page's switches, field names and dragged rows (loaded before folder.js and folderview3.js)
 
 const FV3_TOGGLE_CLASSES = 'fv3-toggle fv3-toggle-rounded fv3-toggle-material fv3-toggle-pill';
 
@@ -85,4 +85,59 @@ const fv3ActAsButton = (el) => {
         if (pressed) el.click();
         pressed = false;
     });
+};
+
+// The dragged row goes in front of the first shown one whose middle is below the pointer, or to the end
+const fv3PlaceDragged = (table, clientY, rows, dragged) => {
+    const row = table.querySelector(dragged);
+    if (!row) return;
+    // Not offsetTop: Firefox measures it from another box once the table is not laid out as one
+    const next = [...table.querySelectorAll(rows)].find((el) => {
+        const { top, height } = el.getBoundingClientRect();
+        return el !== row && el.style.display !== 'none' && clientY <= top + height / 2;
+    });
+    row.parentElement.insertBefore(row, next ?? null);
+};
+
+const FV3_HOLD_MS = 300;
+const FV3_HOLD_SLOP = 10;
+const FV3_EDGE = 60;
+// A finger swiped over a row scrolls the page; one held still on it picks the row up. Distances are on the glass: a phone shows Unraid 7.0's
+// and 7.1's pages zoomed out
+const fv3TouchDrag = (table, rows, { pick, move, drop }) => {
+    let held = null, from = null, at = null, timer = 0;
+    const end = () => {
+        clearTimeout(timer);
+        const row = held;
+        held = at = null;
+        if (row) drop(row);
+    };
+    // Near the window's top or bottom edge the page scrolls on under the held row
+    const scrollOn = () => {
+        // A row that a redrawn list dropped gets no touchend
+        if (!held?.isConnected) return;
+        const { offsetTop: top, height, scale } = window.visualViewport, edge = FV3_EDGE / scale;
+        const by = at === null ? 0 : at < top + edge ? -6 : at > top + height - edge ? 6 : 0;
+        if (by) { window.scrollBy(0, by / scale); move(at); }
+        requestAnimationFrame(scrollOn);
+    };
+    table.addEventListener('touchstart', (e) => {
+        end();
+        const row = e.target.closest(rows);
+        if (!row || e.touches.length > 1 || e.target.closest('input, .fv3-switch-cell')) return;
+        from = e.touches[0];
+        timer = setTimeout(() => { held = row; pick(row); scrollOn(); }, FV3_HOLD_MS);
+    }, { passive: true });
+    // Must not be passive: the page would scroll and end the touch
+    table.addEventListener('touchmove', (e) => {
+        const { clientX, clientY } = e.touches[0];
+        if (!held) { if (from && Math.hypot(clientX - from.clientX, clientY - from.clientY) * window.visualViewport.scale > FV3_HOLD_SLOP) clearTimeout(timer); return; }
+        e.preventDefault();
+        at = clientY;
+        move(at);
+    }, { passive: false });
+    table.addEventListener('touchend', end);
+    table.addEventListener('touchcancel', end);
+    // A longer hold can become the browser's own drag, which cancels the touch: the row is dropped at the dragend
+    table.addEventListener('dragstart', () => { clearTimeout(timer); held = at = null; });
 };
