@@ -32,6 +32,8 @@ const ABSENT = [
 ];
 const pathOf = (url) => { try { return new URL(url).pathname; } catch { return ''; } };
 const absent = (url) => ABSENT.some(([re]) => re.test(pathOf(url)));
+// app-a's icon address (fixtures/docker.json) has no picture: a browser can drop its request before the end
+const NO_PICTURE = '/robots.txt';
 // Chromium refuses every unload handler: Unraid's dynamix.js adds some, and 7.0's inline page scripts. From dynamix.js or the
 // page itself the refusal is Unraid's while FV3's shipped files add none, which fv3Unload checks
 const plugin = `${__dirname}/../../src/folder.view3/usr/local/emhttp/plugins/folder.view3`;
@@ -897,7 +899,7 @@ function watched(tab, { page, errors }) {
     tab.on('requestfailed', (r) => {
         tab.inflight.delete(r);
         const cut = tab.left?.has(r) && /^(NS_BINDING_ABORTED|net::ERR_ABORTED)$/.test(r.failure()?.errorText || '');
-        if (!absent(r.url()) && !cut) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
+        if (!absent(r.url()) && !cut && pathOf(r.url()) !== NO_PICTURE) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`);
     });
     return tab;
 }
