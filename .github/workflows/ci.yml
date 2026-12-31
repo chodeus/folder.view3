@@ -27,6 +27,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # The lock guard needs the pull request's commits.
+          fetch-depth: 0
+
+      - name: Lock guard
+        uses: chodeus/chodeus-ops/.github/actions/lock-guard@cda93fcf8fbeb3ec3e4afce368ee31c6e857cd2f # main
 
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils

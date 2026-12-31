@@ -80,3 +80,18 @@
         }
         return $known;
     }
+
+    // $names with a renamed container's old name replaced by its new one, by `was`. $running must be Docker's whole list. Mirrors the
+    // restored folder step of fv3FollowContainers: an old name that another container had since, or that two running ones had, stays
+    function fv3_follow_renamed(array $names, array $running): array {
+        global $configDir;
+        $missing = array_diff($names, $running);
+        if (!$missing) return $names;
+        $known = fv3_known_containers((string)@file_get_contents("$configDir/known-docker.json"));
+        foreach ($missing as $at => $old) {
+            if (isset($known[$old])) continue;
+            $new = array_values(array_filter($running, fn($name) => in_array($old, $known[$name]->was ?? [], true)));
+            if (count($new) === 1 && !in_array($new[0], $names, true)) $names[$at] = $new[0];
+        }
+        return $names;
+    }
