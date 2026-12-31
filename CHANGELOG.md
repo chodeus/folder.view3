@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.31.1 (beta)
 
 - Fixed: A renamed container keeps its place in a custom autostart order
 - Fixed: On the Autostart tab, a container you switch on again goes back to its place in the custom order
