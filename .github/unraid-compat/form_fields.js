@@ -465,5 +465,42 @@ module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_I
         await restored(tab, `${where}'s Backup tab`);
         await tab.unroute('**/read_settings.php*');
     }
-    return { editor, settings };
+
+    // Names longer than their columns at each window size: listed in full, and no cell's or button's text runs past it, nor it past the page's panel
+    async function settingsNames(tab, v, sizes) {
+        const on = 'my-very-long-container-name-for-photos-and-videos-backup', off = `${on}-2`, folder = 'Household photos, videos and documents';
+        await answer(tab, 'read_info.php?type=docker', (all) => ({ ...all, [on]: all['app-b'], [off]: all['app-b'] }), 1500);
+        await answer(tab, 'read_autostart.php', (a) => ({ ...a, autostart: [...a.autostart, { name: on, wait: 0 }] }));
+        await answer(tab, 'read_membership.php', (m) => ({ ...m, membership: { ...m.membership, [on]: folder } }));
+        await answer(tab, 'server/read.php', (all) => ({ ...all, LongFoldAbCdEfGhIjKl: { name: folder, icon: '', regex: '', containers: [], settings: {}, actions: [] } }));
+        const wanted = { backup: { '#docker': folder, '#vms': folder }, autostart: { '#fv3-as-rows': `${on} ${folder}`, '#fv3-as-off-rows': off } };
+        for (const [width, height] of sizes) {
+            await tab.setViewportSize({ width, height });
+            await load(tab, { ...v, page: 'Settings/FolderView3' });
+            for (const [name, lists] of Object.entries(wanted)) {
+                const where = `${v.where}: the ${name} tab at ${width} px with long names`;
+                await press(tab.locator(`.fv3-page-tab[data-tab="${name}"]`), `the ${name} tab`);
+                if (name === 'autostart') {
+                    const turning = await tab.locator('.fv3-as-loading .spinner > *').first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+                    check(turning, `${where}: no spinner turns while the containers are read`);
+                    await tab.locator('#fv3-as-off-rows .fv3-as-item').first().waitFor({ timeout: 20000 });
+                }
+                const seen = await settled(tab, (root) => {
+                    const panel = document.querySelector(root), right = (el) => el.getBoundingClientRect().right;
+                    const boxes = [...document.querySelectorAll(`.fv3-page-tab, ${root} button, ${root} .fv3-folder-table :is(th, td)`)].filter((el) => el.getClientRects().length);
+                    const past = boxes.map((el) => {
+                        const text = document.createRange();
+                        text.selectNodeContents(el);
+                        return [el.title || el.innerText.trim(), Math.round(Math.max(right(text) - right(el), right(el) - right(panel)))];
+                    });
+                    const texts = [...panel.querySelectorAll('tbody')].map((body) => [`#${body.id}`, [...body.rows].map((row) => row.innerText.replace(/\s+/g, ' ')).join(' | ')]);
+                    return { past: past.filter(([, px]) => px > 0).map(([label, px]) => `"${label}" by ${px} px`), texts: Object.fromEntries(texts) };
+                }, `#fv3-panel-${name}`);
+                check(!seen.past.length, `${where}: past their cell, their button or the panel: ${seen.past.join(', ')}`);
+                for (const [list, text] of Object.entries(lists)) check(seen.texts[list]?.includes(text), `${where}: ${list} does not list ${text}: ${seen.texts[list]}`);
+            }
+        }
+        await tab.unrouteAll({ behavior: 'wait' });
+    }
+    return { editor, settings, settingsNames };
 };

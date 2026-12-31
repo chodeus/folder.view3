@@ -217,6 +217,19 @@
     white-space: nowrap;
 }
 
+/* Names too long for their column take more lines */
+.fv3-folder-table td:nth-child(2),
+.fv3-as-table td:nth-child(3) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* The icon (Unraid's 32px + 10px margin) hangs before the name's lines */
+.fv3-folder-table td:nth-child(2) {
+    padding-left: calc(1em + 42px);
+    text-indent: -42px;
+}
+
 .fv3-folder-table td:last-child {
     overflow: visible;
     text-align: right;
@@ -507,6 +520,7 @@
 /* Mobile overrides — reset Unraid button styles on tabs */
 @media (max-width: 768px) {
     .fv3-page-tabs {
+        flex-wrap: wrap;
         justify-content: space-around;
     }
     .fv3-page-tab {
@@ -545,14 +559,18 @@
     .fv3-folder-table td:first-child {
         display: none;
     }
+    .fv3-folder-table td:last-child button {
+        min-width: 40px;
+    }
     .fv3-section-heading-row {
         flex-wrap: wrap;
     }
     .fv3-section-heading-actions {
         flex: 1 1 100%;
+        flex-wrap: wrap;
     }
     .fv3-section-heading-actions button {
-        flex: 1;
+        flex: 1 1 auto;
     }
     .fv3-page-panel .basic dd {
         display: flex;
@@ -573,6 +591,31 @@
 }
 
 /* Autostart tab */
+.fv3-as-table-wrap {
+    max-width: 800px;
+}
+/* Both lists' columns line up; the container names get the rest */
+.fv3-as-table :is(th, td) {
+    box-sizing: border-box;
+}
+.fv3-as-table :is(th, td):nth-child(3) {
+    width: 28%;
+}
+.fv3-as-table :is(th, td):nth-child(4) {
+    width: 130px;
+}
+.fv3-as-table :is(th, td):nth-child(5) {
+    width: 110px;
+}
+.fv3-as-table .fv3-scope-badge {
+    display: inline-block;
+    line-height: 1.5;
+}
+/* The 24px icon and its 8px margin */
+.fv3-as-table td.fv3-as-name {
+    padding-left: calc(1em + 32px);
+    text-indent: -32px;
+}
 .fv3-as-table .fv3-as-item[draggable="true"] {
     cursor: move;
 }
@@ -588,6 +631,12 @@
 /* Firefox puts an inline box after the drawn switch's floats, not over them */
 .fv3-as-table input.fv3-switch-box {
     display: block;
+}
+/* Fields stay inside their cell; Unraid 7.0 gives them a 20px right margin */
+.fv3-as-table input[type="number"] {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 0;
 }
 .fv3-as-table input.fv3-as-wait {
     width: 5em;
@@ -609,6 +658,7 @@
 }
 .fv3-as-table .fv3-as-loading td {
     padding: 24px 0;
+    text-indent: 0;
 }
 /* Unraid pins .unraid_mark to the viewport centre; keep it in the empty table instead */
 .fv3-as-table .fv3-as-loading .unraid_mark {
@@ -621,7 +671,26 @@
     margin: 0;
 }
 .fv3-as-table .fv3-as-pos {
-    width: 2.5em;
+    width: 70px;
     opacity: 0.7;
     text-align: right;
+}
+@media (max-width: 600px) {
+    .fv3-as-table :is(th, td) {
+        padding-left: 6px;
+        padding-right: 6px;
+        overflow-wrap: anywhere;
+    }
+    .fv3-as-table td.fv3-as-name {
+        padding-left: 38px;
+    }
+    .fv3-as-table :is(th, td):nth-child(3) {
+        width: 24%;
+    }
+    .fv3-as-table :is(th, td):nth-child(4) {
+        width: 90px;
+    }
+    .fv3-as-table :is(th, td):nth-child(5) {
+        width: 64px;
+    }
 }
