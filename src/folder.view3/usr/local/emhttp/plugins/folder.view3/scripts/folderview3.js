@@ -810,6 +810,8 @@ let fv3AsInfo = {};
 let fv3AsMembership = null;
 // The whole order: the rows under Startup sequence as drawn, and between them the custom sequence's names without a row (switched off or removed)
 let fv3AsFull = [];
+// fv3AsFull as last read or switched: with the rows back in this order, a moved row was moved back
+let fv3AsFullBefore = [];
 let fv3AsLoadStarted = false;
 
 const fv3AsFolderOf = (name) => {
@@ -870,8 +872,10 @@ const fv3AsPlaceRow = ($tr) => {
 const fv3AsMoved = (tr) => {
     const name = tr.getAttribute('data-name');
     const rows = fv3AsRowNames();
+    const drawn = (order) => order.filter(n => rows.includes(n));
+    if (drawn(fv3AsFullBefore).every((n, i) => n === rows[i])) { fv3AsFull = fv3AsFullBefore; return; }
     const to = rows.indexOf(name);
-    const from = fv3AsFull.filter(n => rows.includes(n)).indexOf(name);
+    const from = drawn(fv3AsFull).indexOf(name);
     if (to === from) return;
     const full = fv3AsFull.filter(n => n !== name);
     full.splice(to > from ? full.indexOf(rows[to - 1]) + 1 : full.indexOf(rows[to + 1]), 0, name);
@@ -930,6 +934,7 @@ const fv3AsBindOnce = () => {
             $tr.find('.fv3-as-pos').empty();
             $('#fv3-as-off-rows').append($tr);
         }
+        fv3AsFullBefore = fv3AsFull;
         // Moving the row dropped the focus. The page follows it for the keyboard only: a mouse user's stays where it is
         if (focused) this.focus({ preventScroll: !byKeyboard });
         fv3AsNameFields($tr);
@@ -991,6 +996,7 @@ const fv3LoadAutostart = async (keepEdits = false) => {
         // custom mode displays the saved sequence; other modes show the true live-file order
         const seq = (as.mode === 'custom') ? (as.sequence || []) : [];
         fv3AsFull = seq.concat(enabledNames.filter(n => !seq.includes(n)));
+        fv3AsFullBefore = fv3AsFull;
         const ordered = fv3AsFull.filter(n => enabledNames.includes(n));
         const disabled = Object.keys(fv3AsInfo).filter(n => !enabledNames.includes(n))
             .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
