@@ -69,7 +69,7 @@ printf 'app-a\napp-d 10\n' > /var/lib/docker/unraid-autostart
 # app-a's icon address (fixtures/docker.json) has no picture any more; Unraid saved a copy when it had. An empty file: Firefox can cut
 # off the request for one that holds something else, which fails the page
 mkdir -p /var/lib/docker/unraid/images && cp $docroot/plugins/dynamix.docker.manager/images/tailscale.png /var/lib/docker/unraid/images/app-a-icon.png
-: > /var/lib/docker/unraid/images/no-picture.png
+: > $docroot/no-picture.png
 cat > /boot/config/plugins/dockerMan/templates-user/my-app-a.xml <<'EOF'
 <?xml version="1.0"?>
 <Container version="2">
