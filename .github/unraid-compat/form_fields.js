@@ -16,6 +16,19 @@ const readSwitches = () => [...document.querySelectorAll('.switch-button-backgro
     return { ...state, shown: words === (right ? 'ON' : 'OFF') ? right : `a knob ${right ? 'on' : 'off'} beside "${words}"` };
 });
 
+// A settings tab's lists as text, and what on screen runs past its cell or button, or past the tab's panel
+const readFit = (root) => {
+    const panel = document.querySelector(root), right = (el) => el.getBoundingClientRect().right;
+    const boxes = [...document.querySelectorAll(`.fv3-page-tab, ${root} button, ${root} .fv3-folder-table :is(th, td)`)].filter((el) => el.getClientRects().length);
+    const past = boxes.map((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return [el.title || el.innerText.trim() || el.className, Math.round(Math.max(right(text) - right(el), right(el) - right(panel)))];
+    });
+    const texts = [...panel.querySelectorAll('tbody')].map((body) => [`#${body.id}`, [...body.rows].map((row) => row.innerText.replace(/\s+/g, ' ')).join(' | ')]);
+    return { past: past.filter(([, px]) => px > 0).map(([label, px]) => `"${label}" by ${px} px`), texts: Object.fromEntries(texts) };
+};
+
 module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_ICON }) => {
     const state = (tab, field) => settled(tab, readSwitches).then((all) => all.find((s) => s.field === field));
     const is = (s, on) => !!s && s.saved === on && s.shown === on;
@@ -485,17 +498,7 @@ module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_I
                     check(turning, `${where}: no spinner turns while the containers are read`);
                     await tab.locator('#fv3-as-off-rows .fv3-as-item').first().waitFor({ timeout: 20000 });
                 }
-                const seen = await settled(tab, (root) => {
-                    const panel = document.querySelector(root), right = (el) => el.getBoundingClientRect().right;
-                    const boxes = [...document.querySelectorAll(`.fv3-page-tab, ${root} button, ${root} .fv3-folder-table :is(th, td)`)].filter((el) => el.getClientRects().length);
-                    const past = boxes.map((el) => {
-                        const text = document.createRange();
-                        text.selectNodeContents(el);
-                        return [el.title || el.innerText.trim(), Math.round(Math.max(right(text) - right(el), right(el) - right(panel)))];
-                    });
-                    const texts = [...panel.querySelectorAll('tbody')].map((body) => [`#${body.id}`, [...body.rows].map((row) => row.innerText.replace(/\s+/g, ' ')).join(' | ')]);
-                    return { past: past.filter(([, px]) => px > 0).map(([label, px]) => `"${label}" by ${px} px`), texts: Object.fromEntries(texts) };
-                }, `#fv3-panel-${name}`);
+                const seen = await settled(tab, readFit, `#fv3-panel-${name}`);
                 check(!seen.past.length, `${where}: past their cell, their button or the panel: ${seen.past.join(', ')}`);
                 for (const [list, text] of Object.entries(lists)) check(seen.texts[list]?.includes(text), `${where}: ${list} does not list ${text}: ${seen.texts[list]}`);
             }
