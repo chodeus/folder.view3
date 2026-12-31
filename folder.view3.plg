@@ -16,6 +16,12 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+###2027.01.01
+- Improved: Better on phones and touch screens: hold a row to drag it, swipe to scroll, and the Autostart tab shows position numbers
+- Fixed: A custom start order is kept when you rename a container, switch its autostart off and on, or change the start order mode
+- Fixed: On the settings page, long names show in full, tabs no longer overlap and button texts stay inside their buttons
+- Fixed: In the folder editor, a container can be dragged to the last place
+
 ###2026.12.31.3
 - Fixed: On the Autostart tab, an Apply in Folder-based or Off mode keeps your custom start order: it is back when you choose Custom sequence again
 
