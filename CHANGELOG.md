@@ -4,14 +4,11 @@ After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache
 
 ## Unreleased
 
-- Fixed: A renamed container keeps its place in a custom autostart order
-- Fixed: On the Autostart tab, a container you switch on again goes back to its place in the custom order
-- Improved: By touch, hold a row to drag it, and the page scrolls along at its edge. A swipe now scrolls the page instead of moving a container
-- Fixed: Long container and folder names show in full on the settings page
+- Improved: By touch, hold a row to drag it. A swipe now scrolls the page instead of moving a container
+- Fixed: Your custom start order is kept when a container is renamed or switched off and on, and after an Apply in another mode
+- Fixed: On the settings page, long names show in full, tabs no longer overlap and button texts stay inside their buttons
 - Fixed: On a phone, the Autostart tab shows each container's position number
 - Fixed: In the folder editor, a container can be dragged to the last place
-- Fixed: On the settings page, tabs no longer overlap and button texts stay inside their buttons
-- Fixed: On the Autostart tab, an Apply in Folder-based or Off mode keeps your custom start order: it is back when you choose Custom sequence again
 
 ## 2026.12.31.3 (beta)
 
