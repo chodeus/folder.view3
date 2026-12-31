@@ -835,3 +835,10 @@ body[data-fv3-toggle="flat"] td.fv3-autostart-mixed .switch-button-button {
 body[data-fv3-preset][data-fv3-toggle] td.fv3-autostart-mixed .switch-button-button {
     background: var(--fv3-accent-color, #f0a30a);
 }
+
+/* A held finger drags these rows: it must not select their text or open iOS's picture menu */
+.sortable > tbody > .item[draggable="true"],
+.fv3-as-item[draggable="true"] {
+    user-select: none;
+    -webkit-touch-callout: none;
+}

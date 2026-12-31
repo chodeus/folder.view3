@@ -1,4 +1,4 @@
-// The folder editor's and the settings page's switches and field names (loaded before folder.js and folderview3.js)
+// The folder editor's and the settings page's switches, field names and dragged rows (loaded before folder.js and folderview3.js)
 
 const FV3_TOGGLE_CLASSES = 'fv3-toggle fv3-toggle-rounded fv3-toggle-material fv3-toggle-pill';
 
@@ -85,4 +85,44 @@ const fv3ActAsButton = (el) => {
         if (pressed) el.click();
         pressed = false;
     });
+};
+
+// The dragged row goes in front of the first shown one whose middle is below the pointer, or to the end
+const fv3PlaceDragged = (table, clientY, rows, dragged) => {
+    const row = table.querySelector(dragged);
+    if (!row) return;
+    const y = clientY - table.getBoundingClientRect().top;
+    const next = [...table.querySelectorAll(rows)].find((el) => el !== row && el.style.display !== 'none' && y <= el.offsetTop + el.offsetHeight / 2);
+    row.parentElement.insertBefore(row, next ?? null);
+};
+
+const FV3_HOLD_MS = 300;
+const FV3_HOLD_SLOP = 10;
+// A finger swiped over a row scrolls the page; one held still on it picks the row up
+const fv3TouchDrag = (table, rows, { pick, move, drop }) => {
+    let held = null, from = null, timer = 0;
+    const end = () => {
+        clearTimeout(timer);
+        const row = held;
+        held = null;
+        if (row) drop(row);
+    };
+    table.addEventListener('touchstart', (e) => {
+        end();
+        const row = e.target.closest(rows);
+        if (!row || e.touches.length > 1 || e.target.closest('input')) return;
+        from = e.touches[0];
+        timer = setTimeout(() => { held = row; pick(row); }, FV3_HOLD_MS);
+    }, { passive: true });
+    // Must not be passive: the page would scroll and end the touch
+    table.addEventListener('touchmove', (e) => {
+        const { clientX, clientY } = e.touches[0];
+        if (!held) { if (from && Math.hypot(clientX - from.clientX, clientY - from.clientY) > FV3_HOLD_SLOP) clearTimeout(timer); return; }
+        e.preventDefault();
+        move(clientY);
+    }, { passive: false });
+    table.addEventListener('touchend', end);
+    table.addEventListener('touchcancel', end);
+    // A longer hold can become the browser's own drag, which cancels the touch: the row is dropped at the dragend
+    table.addEventListener('dragstart', () => { clearTimeout(timer); held = null; });
 };

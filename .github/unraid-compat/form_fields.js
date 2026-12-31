@@ -1,6 +1,10 @@
 // The folder editor's and the settings page's fields as the keyboard and a screen reader get them, on Unraid's own switchButton.
 // browser_test.js runs these and hands over its own helpers
 'use strict';
+const fs = require('fs');
+
+const LANGS = `${__dirname}/../../src/folder.view3/usr/local/emhttp/plugins/folder.view3/langs`;
+const LANGUAGES = fs.readdirSync(LANGS).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(`${LANGS}/${f}`, 'utf8')));
 
 // Each switch on screen: its field, what a save would send, and what its knob (and Unraid's word beside it) shows
 const readSwitches = () => [...document.querySelectorAll('.switch-button-background, input.fv3-toggle')].filter((el) => el.getClientRects().length).map((el) => {
@@ -16,15 +20,22 @@ const readSwitches = () => [...document.querySelectorAll('.switch-button-backgro
     return { ...state, shown: words === (right ? 'ON' : 'OFF') ? right : `a knob ${right ? 'on' : 'off'} beside "${words}"` };
 });
 
-// A settings tab's lists as text, and what on screen runs past its cell or button, or past the tab's panel
-const readFit = (root) => {
-    const panel = document.querySelector(root), right = (el) => el.getBoundingClientRect().right;
-    const boxes = [...document.querySelectorAll(`.fv3-page-tab, ${root} button, ${root} .fv3-folder-table :is(th, td)`)].filter((el) => el.getClientRects().length);
-    const past = boxes.map((el) => {
+// A settings tab's lists as text, and what on screen runs past its cell or button, or past the tab's panel, with the headings in each language
+const readFit = ([root, languages]) => {
+    const panel = document.querySelector(root), box = (el) => el.getBoundingClientRect();
+    const headings = [...panel.querySelectorAll('th[data-i18n]')], shown = headings.map((th) => th.textContent);
+    const boxes = [...document.querySelectorAll(`.fv3-page-tab, ${root} button, ${root} .fv3-folder-table :is(th, td)`)].filter((el) => el.getClientRects().length && el.hasChildNodes());
+    const over = (els) => els.map((el) => {
         const text = document.createRange();
         text.selectNodeContents(el);
-        return [el.title || el.innerText.trim() || el.className, Math.round(Math.max(right(text) - right(el), right(el) - right(panel)))];
+        const [inner, outer] = [box(text), box(el)];
+        return [el.title || el.innerText.trim() || el.className, Math.round(Math.max(inner.right - outer.right, inner.bottom - outer.bottom, outer.right - box(panel).right))];
     });
+    const past = over(boxes).concat(languages.flatMap((words) => {
+        headings.forEach((th) => { th.textContent = words[th.dataset.i18n]; });
+        return over(headings.filter((th) => th.getClientRects().length));
+    }));
+    headings.forEach((th, i) => { th.textContent = shown[i]; });
     const texts = [...panel.querySelectorAll('tbody')].map((body) => [`#${body.id}`, [...body.rows].map((row) => row.innerText.replace(/\s+/g, ' ')).join(' | ')]);
     return { past: past.filter(([, px]) => px > 0).map(([label, px]) => `"${label}" by ${px} px`), texts: Object.fromEntries(texts) };
 };
@@ -497,13 +508,55 @@ module.exports = ({ check, leaves, load, press, settled, showsSavedIcon, SAVED_I
                     const turning = await tab.locator('.fv3-as-loading .spinner > *').first().waitFor({ timeout: 5000 }).then(() => true, () => false);
                     check(turning, `${where}: no spinner turns while the containers are read`);
                     await tab.locator('#fv3-as-off-rows .fv3-as-item').first().waitFor({ timeout: 20000 });
+                    const place = await tab.locator(`#fv3-as-rows [data-name="${on}"] .fv3-as-pos-input`).isVisible();
+                    check(place, `${where}: the position number to type is not on screen`);
                 }
-                const seen = await settled(tab, readFit, `#fv3-panel-${name}`);
+                const seen = await settled(tab, readFit, [`#fv3-panel-${name}`, LANGUAGES]);
                 check(!seen.past.length, `${where}: past their cell, their button or the panel: ${seen.past.join(', ')}`);
                 for (const [list, text] of Object.entries(lists)) check(seen.texts[list]?.includes(text), `${where}: ${list} does not list ${text}: ${seen.texts[list]}`);
             }
         }
         await tab.unrouteAll({ behavior: 'wait' });
     }
-    return { editor, settings, settingsNames };
+    // Real touches on the container rows of the folder editor (at `url`) and of the Autostart tab. Chromium only: Playwright has none for Firefox
+    async function fingers(tab, v, url) {
+        const glass = await tab.context().newCDPSession(tab);
+        await glass.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        await tab.setViewportSize({ width: 400, height: 600 });
+        await answer(tab, 'read_autostart.php', (a) => ({ ...a, mode: 'custom', autostart: ['app-a', 'app-b', 'app-d'].map((name) => ({ name, wait: 0 })) }));
+        const shown = (rows) => tab.locator(rows).filter({ visible: true });
+        const names = (rows) => shown(rows).evaluateAll((all) => all.map((row) => row.dataset.name || row.querySelector('.container-switch').value).join(' '));
+        // The first row pressed for `rest` ms, then dragged past the last one or, as a swipe, 150 px to where the page has room; how far it has scrolled
+        const drag = async (rows, rest, past) => {
+            const first = shown(rows).first(), last = shown(rows).last();
+            // A swipe leaves the page gliding on
+            const still = () => settled(tab, (row) => document.querySelector(row).closest('table').getBoundingClientRect().y, rows);
+            await first.evaluate((row) => row.scrollIntoView({ block: 'center' }));
+            const before = await still(), [start, end] = [await first.boundingBox(), await last.boundingBox()];
+            // On the name, inside the window: 7.0's page is wider than it
+            const x = Math.max(start.x, 0) + 90, y = start.y + start.height / 2;
+            const by = past ? end.y + end.height - 2 - y : await tab.evaluate(() => (scrollY > 150 ? 150 : -150));
+            await glass.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            await tab.waitForTimeout(rest);
+            for (let i = 1; i <= 10; i++) await glass.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + by * i / 10 }] });
+            await glass.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            return Math.abs(Math.round(before - await still()));
+        };
+        const lists = { 'the folder editor': [url, '.sortable .item[draggable="true"]'], 'the Autostart tab': ['Settings/FolderView3', '#fv3-as-rows .fv3-as-item'] };
+        for (const [name, [page, rows]] of Object.entries(lists)) {
+            const where = `${v.where}: ${name} under a finger`;
+            await load(tab, { ...v, page });
+            if (name === 'the Autostart tab') await press(tab.locator('.fv3-page-tab[data-tab="autostart"]'), 'the Autostart tab');
+            await shown(rows).first().waitFor({ timeout: 20000 });
+            await tab.waitForTimeout(500);
+            const was = await names(rows), [first, ...rest] = was.split(' ');
+            const swiped = await drag(rows, 0, false), after = await names(rows);
+            check(swiped > 50 && after === was, `${where}: a swipe scrolls the page by ${swiped} px, and the rows are ${after} after ${was}`);
+            const moved = await drag(rows, 500, true), now = await names(rows);
+            check(!moved && now === [...rest, first].join(' '), `${where}: the first row held and dragged to the end leaves ${now} after ${was}, and scrolls the page by ${moved} px`);
+        }
+        await tab.unrouteAll({ behavior: 'wait' });
+        await glass.detach();
+    }
+    return { editor, settings, settingsNames, fingers };
 };

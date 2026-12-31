@@ -217,7 +217,6 @@
     white-space: nowrap;
 }
 
-/* Names too long for their column take more lines */
 .fv3-folder-table td:nth-child(2),
 .fv3-as-table td:nth-child(3) {
     white-space: normal;
@@ -555,8 +554,7 @@
     .fv3-button-bar {
         flex-wrap: wrap;
     }
-    .fv3-folder-table th:first-child,
-    .fv3-folder-table td:first-child {
+    .fv3-folder-table:not(.fv3-as-table) :is(th, td):first-child {
         display: none;
     }
     .fv3-folder-table td:last-child button {
@@ -592,20 +590,25 @@
 
 /* Autostart tab */
 .fv3-as-table-wrap {
-    max-width: 800px;
+    max-width: 80rem;
 }
-/* Both lists' columns line up; the container names get the rest */
 .fv3-as-table :is(th, td) {
     box-sizing: border-box;
 }
-.fv3-as-table :is(th, td):nth-child(3) {
-    width: 28%;
-}
-.fv3-as-table :is(th, td):nth-child(4) {
-    width: 130px;
-}
-.fv3-as-table :is(th, td):nth-child(5) {
-    width: 110px;
+/* The second list has no headings: these widths line its columns up with the first's */
+@media (min-width: 769px) {
+    .fv3-as-table :is(th, td):first-child {
+        width: 7rem;
+    }
+    .fv3-as-table :is(th, td):nth-child(3) {
+        width: 28%;
+    }
+    .fv3-as-table :is(th, td):nth-child(4) {
+        width: 13rem;
+    }
+    .fv3-as-table :is(th, td):nth-child(5) {
+        width: 11rem;
+    }
 }
 .fv3-as-table .fv3-scope-badge {
     display: inline-block;
@@ -671,26 +674,40 @@
     margin: 0;
 }
 .fv3-as-table .fv3-as-pos {
-    width: 70px;
     opacity: 0.7;
-    text-align: right;
 }
-@media (max-width: 600px) {
+/* Each row is a grid, with the folder under the container's name */
+@media (max-width: 768px) {
+    .fv3-as-table,
+    .fv3-as-table :is(thead, tbody) {
+        display: block;
+    }
+    .fv3-as-table tr {
+        display: grid;
+        grid-template-columns: 4.6rem 1fr 9rem 6.4rem;
+        align-items: center;
+        padding: 0.7em 0;
+        border-bottom: var(--fv3-border, 1px solid rgba(128,128,128,0.15));
+    }
     .fv3-as-table :is(th, td) {
-        padding-left: 6px;
-        padding-right: 6px;
+        grid-row: 1 / span 2;
+        /* Unraid's 2.6rem, a table cell's minimum, would cut a grid cell */
+        height: auto;
+        padding: 0 6px;
+        border-bottom: 0;
         overflow-wrap: anywhere;
     }
-    .fv3-as-table td.fv3-as-name {
-        padding-left: 38px;
+    .fv3-as-table :is(th, td):nth-child(2) {
+        grid-row: 1;
     }
     .fv3-as-table :is(th, td):nth-child(3) {
-        width: 24%;
+        grid-area: 2 / 2;
     }
-    .fv3-as-table :is(th, td):nth-child(4) {
-        width: 90px;
+    .fv3-as-table td.fv3-as-name,
+    .fv3-as-table td:nth-child(3) {
+        padding-left: 38px;
     }
-    .fv3-as-table :is(th, td):nth-child(5) {
-        width: 64px;
+    .fv3-as-table td[colspan] {
+        grid-area: 1 / 1 / 2 / -1;
     }
 }

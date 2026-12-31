@@ -499,18 +499,6 @@ const updateList = () => {
 
     $('.item').on('dragstart', (e) => { e.target.classList.add("dragging") }).on('dragend', (e) => { e.target.classList.remove("dragging"); fv3NumberRows(); });
 
-    $('.item[draggable="true"]').on('touchstart', function() {
-        this.classList.add('dragging');
-    }).on('touchmove', function(e) {
-        if (!this.classList.contains('dragging')) return;
-        e.preventDefault();
-        const touch = e.originalEvent.touches[0];
-        sortTable({ clientY: touch.clientY, preventDefault: () => {}, delegateTarget: this.closest('table') });
-    }).on('touchend', function() {
-        this.classList.remove('dragging');
-        fv3NumberRows();
-    });
-
     fv3FinishRowSwitches();
 };
 
@@ -521,20 +509,14 @@ const fv3FinishRowSwitches = () => {
     fv3DrawSwitches();
 };
 
-const sortTable = (e) => {
-    e.preventDefault();
-
-    const sib = [...$('.item:not(.dragging)')];
-
-    const bound = e.delegateTarget.getBoundingClientRect();
-
-    const near = sib.find(el => {
-        return e.clientY - bound.top <= el.offsetTop + el.offsetHeight / 2;
+const fv3SortRows = (table, clientY) => fv3PlaceDragged(table, clientY, '.item', '.dragging');
+$('.sortable').on('dragover', function(e) { e.preventDefault(); fv3SortRows(this, e.clientY); }).on('dragenter', (e) => { e.preventDefault(); }).each(function() {
+    fv3TouchDrag(this, '.item[draggable="true"]', {
+        pick: (row) => row.classList.add('dragging'),
+        move: (clientY) => fv3SortRows(this, clientY),
+        drop: (row) => { row.classList.remove('dragging'); fv3NumberRows(); }
     });
-
-    $(near).before($('.dragging'));
-}
-$('.sortable').on('dragover', sortTable).on('dragenter', (e) => { e.preventDefault(); });
+});
 
 const syncHidePreview = ($row) => {
     const $cb = $row.find('input.container-switch');

@@ -288,6 +288,8 @@ const fieldsView = (v) => LIST[v.page] && v.theme === THEMES[2] && v.width === S
 const FIELDS = { Docker: { spare: 'app-b', caught: 'app-d', folder: MEDIA }, VMs: { spare: 'Windows 11', caught: 'Home Assistant', folder: LAB } };
 // Long names on the settings page, at each window size: the VMs page's second width in the third theme has time left for them
 const settingsNamesView = (v) => v.page === 'VMs' && v.theme === THEMES[2] && v.width === SIZES[1][0];
+// Container rows under a finger: the second theme's narrowest view has time left
+const fingersView = (v) => v.page === 'Docker' && v.kind === 'chromium' && v.theme === THEMES[1] && v.width === SIZES[2][0];
 // List reloads painted before FV3 draws them: every page in each browser, at the first theme and width
 const flashView = (v) => v.theme === THEMES[0] && v.width === SIZES[0][0];
 // One click in a folder's menu, one action: every page in each browser, at the first theme and the narrowest width
@@ -1114,6 +1116,7 @@ async function fv3Steps(tab, v) {
         if (page === 'Docker') await formFields.settings(tab, v, withCssTool);
     }
     if (settingsNamesView(v)) await formFields.settingsNames(tab, v, SIZES);
+    if (fingersView(v)) await formFields.fingers(tab, v, EDITOR[page]);
     if (dragView(v)) await listRequestsFail(tab, v);
     if (dragView(v)) await foldersDrag(tab, v);
 }
