@@ -2,7 +2,7 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
-## Unreleased
+## 2026.12.31.3 (beta)
 
 - Fixed: On the Autostart tab, an Apply in Folder-based or Off mode keeps your custom start order: it is back when you choose Custom sequence again
 
