@@ -885,6 +885,8 @@ const fv3AsRenumber = () => {
 };
 
 const fv3AsDrop = (tr) => {
+    // Never picked up, or dropped already by a second finger
+    if (!tr.classList.contains('fv3-as-dragging')) return;
     tr.classList.remove('fv3-as-dragging');
     fv3AsMoved(tr);
     fv3AsRenumber();

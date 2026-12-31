@@ -203,6 +203,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
                 tab.touch('a', 1, 'touchstart', 'touchmove'); tab.touch('b', 1, 'touchstart', 'touchmove'); tab.touch('a', 1, 'touchmove');
                 tab.touch('b', 1, 'touchend'); tab.touch('a', 1, 'touchend'); tab.see(); await tab.apply();
             }], ['c d a b', 'success', 'c d a b', 'c d a b']],
+        ['also when the first finger is lifted first',
+            [four, four, four, {}, async (tab) => {
+                tab.touch('a', 1, 'touchstart', 'touchmove'); tab.touch('b', 1, 'touchstart', 'touchmove');
+                tab.touch('a', 1, 'touchend'); tab.touch('b', 1, 'touchend'); tab.see(); await tab.apply();
+            }], ['c d a b', 'success', 'c d a b', 'c d a b']],
         ['a new place for one that is off is something to save',
             [four, four, ['a', 'c', 'd'], {}, async (tab) => { tab.flip('b'); tab.place('b', 4); tab.flip('b'); tab.dirty(); await tab.apply(); tab.dirty(); }], [true, 'success', 'a c d b', 'a c d', false]],
         ['one that never had a place has none again when it is switched on and off',
