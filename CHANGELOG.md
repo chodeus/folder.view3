@@ -2,6 +2,10 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- fix: long names in the settings lists, dragging by touch, and texts that ran out of their tabs and buttons (#290)
+
 ## 2026.12.31.1 (beta)
 
 - Fixed: A renamed container keeps its place in a custom autostart order
