@@ -24,7 +24,9 @@ const readSwitches = () => [...document.querySelectorAll('.switch-button-backgro
 // language; the names that start below their icon
 const readFit = ([root, languages]) => {
     const panel = document.querySelector(root), box = (el) => el.getBoundingClientRect();
-    const labels = [...document.querySelectorAll(`.fv3-page-tabs [data-i18n], ${root} th[data-i18n], ${root} button[data-i18n], ${root} button [data-i18n]`)];
+    const labels = [...document.querySelectorAll(`.fv3-page-tabs [data-i18n], ${root} th[data-i18n], ${root} button[data-i18n], ${root} button [data-i18n]`)]
+        // "[title]key" sets no text: such a button holds an icon
+        .filter((el) => !el.dataset.i18n.startsWith('['));
     const shown = labels.map((el) => el.textContent);
     const boxes = [...document.querySelectorAll(`.fv3-page-tab, ${root} button, ${root} .fv3-folder-table :is(th, td)`)].filter((el) => el.getClientRects().length && el.hasChildNodes());
     const over = (els) => els.map((el) => {
