@@ -2,6 +2,11 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- Fixed: A renamed container keeps its place in a custom autostart order
+- Fixed: On the Autostart tab, a container you switch on again goes back to its place in the custom order
+
 ## 2026.12.26.3 (beta)
 
 - Fixed: A container whose icon address no longer works shows the icon Unraid saved instead of a question mark
