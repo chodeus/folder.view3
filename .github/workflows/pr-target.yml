@@ -1,0 +1,26 @@
+# Fails a fork's pull request whose base is main: a change goes to beta, and a release moves beta into main.
+# Runs the base branch's copy of this file, and no code of the pull request.
+
+name: PR target
+
+on:
+  pull_request_target:
+    # edited: a changed base; synchronize: each new head gets the verdict
+    types: [opened, reopened, edited, synchronize]
+
+permissions: {}
+
+jobs:
+  base:
+    name: Base branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: A fork's pull request is not against main
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$BASE" = main ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::This pull request is against main. A change goes to beta: press Edit beside the title, choose beta in the base menu, then Change base. See CONTRIBUTING.md."
+            exit 1
+          fi
