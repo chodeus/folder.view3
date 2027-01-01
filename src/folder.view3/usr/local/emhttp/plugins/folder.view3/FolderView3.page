@@ -1,6 +1,7 @@
 Menu="Utilities"
 Title="FolderView3"
-Icon="folder-open-o"
+Icon="icons/folder.view3.png"
+Tag="folder.view3.png"
 Type="xmenu"
 Tabs="true"
 Markdown="false"

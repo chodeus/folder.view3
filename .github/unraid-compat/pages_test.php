@@ -264,6 +264,16 @@ foreach (['black', 'white', 'azure', 'gray'] as $theme) {
 @unlink('/boot/config/plugins/dynamix/dynamix.cfg');
 $leaves("FV3's pages");
 
+// Unraid shows its own generic icon when it finds no file for the one the .page or the .plg names. Its page titles look in icons/ alone
+$pluginIcon = '/plugins/folder.view3/icons/folder.view3.png';
+@mkdir('/var/log/plugins', 0777, true);
+symlink(getcwd() . '/folder.view3.plg', '/var/log/plugins/folder.view3.plg');
+foreach (['Settings page' => '/Settings', "FV3's page title" => '/Settings/FolderView3', 'plugins list' => '/plugins/dynamix.plugin.manager/include/ShowPlugins.php?init=1'] as $where => $page)
+    check(preg_match("#<img src=['\"]" . preg_quote($pluginIcon) . "['\"]#", req('GET', $page)[1]) === 1, "$where: FV3 is not shown with its own icon");
+unlink('/var/log/plugins/folder.view3.plg');
+[$status, $body] = req('GET', $pluginIcon);
+check($status === 200 && str_starts_with($body, "\x89PNG"), "FV3's icon: status $status, not a PNG");
+
 // Writes go through Unraid's CSRF check: a create without the right token saves nothing and FV3 never answers
 $create = ['type' => 'docker', 'content' => json_encode($folder('New', ['app-d']))];
 foreach (['missing' => null, 'wrong' => 'not-the-token'] as $case => $token) {
