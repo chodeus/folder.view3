@@ -2,6 +2,10 @@
 
 After updating, hard-refresh your browser (Ctrl/Cmd+Shift+R) and clear its cache if the page doesn't display correctly — before submitting a debug .json.
 
+## Unreleased
+
+- feat: FolderView3 has its own icon in the Plugins list and under Settings (#294)
+
 ## 2027.01.01
 
 - Improved: Better on phones and touch screens: hold a row to drag it, swipe to scroll, and the Autostart tab shows position numbers
