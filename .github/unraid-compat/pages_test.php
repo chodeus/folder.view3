@@ -264,11 +264,11 @@ foreach (['black', 'white', 'azure', 'gray'] as $theme) {
 @unlink('/boot/config/plugins/dynamix/dynamix.cfg');
 $leaves("FV3's pages");
 
-// Unraid shows its own generic icon when it finds no file for the one the .page or the .plg names
-$pluginIcon = '/plugins/folder.view3/images/folder.view3.png';
+// Unraid shows its own generic icon when it finds no file for the one the .page or the .plg names. Its page titles look in icons/ alone
+$pluginIcon = '/plugins/folder.view3/icons/folder.view3.png';
 @mkdir('/var/log/plugins', 0777, true);
 symlink(getcwd() . '/folder.view3.plg', '/var/log/plugins/folder.view3.plg');
-foreach (['Settings page' => '/Settings', 'plugins list' => '/plugins/dynamix.plugin.manager/include/ShowPlugins.php?init=1'] as $where => $page)
+foreach (['Settings page' => '/Settings', "FV3's page title" => '/Settings/FolderView3', 'plugins list' => '/plugins/dynamix.plugin.manager/include/ShowPlugins.php?init=1'] as $where => $page)
     check(preg_match("#<img src=['\"]" . preg_quote($pluginIcon) . "['\"]#", req('GET', $page)[1]) === 1, "$where: FV3 is not shown with its own icon");
 unlink('/var/log/plugins/folder.view3.plg');
 [$status, $body] = req('GET', $pluginIcon);
