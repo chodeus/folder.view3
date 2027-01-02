@@ -24,7 +24,7 @@ jobs:
       BRANCH: ${{ github.base_ref || inputs.base || github.ref_name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The lock guard needs the pull request's commits.
@@ -121,7 +121,7 @@ jobs:
         run: python3 .github/scripts/vendor.py check
 
       - name: Checkout release scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: chodeus/chodeus-ops
           ref: 65484add1113c1bbc00827af7237ebe7a1837bbb # main, the commit release.yml runs
@@ -166,7 +166,7 @@ jobs:
         php: ['8.3', '8.4', '8.5']
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -204,13 +204,13 @@ jobs:
 
       - name: Checkout
         if: env.RUNS == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Checkout the last stable release
         if: env.RUNS == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: main
@@ -218,7 +218,7 @@ jobs:
 
       - name: Checkout the Unraid webGUI at this version
         if: env.RUNS == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: unraid/webgui
