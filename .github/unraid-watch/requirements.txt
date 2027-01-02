@@ -1,3 +1,3 @@
-graphql-core==3.3.2 \
-    --hash=sha256:15d6eee7d4364fbc202833bc6bd0d504004d8ae7c0aaf620fa884d8e437622f2 \
-    --hash=sha256:d83f49ee18d2db89fb575dab6ffefa8aa1bf5f60dff8a6781db6f63420041348
+graphql-core==3.3.3 \
+    --hash=sha256:767a890a979db62c32c75663893a027a6be166c47fb8f74abbe8b9a5b798f69f \
+    --hash=sha256:f35094b21e7e905baeaa3be3b510c48d635413588c3a44d73154c66433ec0b8c
