@@ -4,7 +4,7 @@
   "libraries": [
     {
       "npm": "chart.js",
-      "version": "4.6.3",
+      "version": "4.6.4",
       "files": {
         "dist/chart.umd.min.js": "scripts/include/chart.min.js"
       }
